@@ -1,0 +1,3264 @@
+#!/usr/bin/env python3
+"""
+MogWatch Windows Viewer
+------------------------
+A standalone desktop window that listens for the MogWatch UDP status frames
+the Windower addon (mogwatch.lua) sends, and displays them live. Meant for
+the loopback / same-machine case (default 127.0.0.1:8080), which needs no
+pairing or encryption.
+
+Run with a normal Python 3 install (no extra packages required for
+PNG/GIF/PPM/PGM maps -- install Pillow with `pip install Pillow` to also
+support JPEG/BMP/TIFF/WEBP map images):
+    python mogwatch_viewer.py
+    python mogwatch_viewer.py --port 9090        (if you changed the port)
+
+Drag the window to your second monitor and leave it open while you play.
+Click "Open Map" for a separate window that shows whichever map image(s)
+you've supplied for your current zone, from a "Maps" folder next to this
+script -- see scan_maps_folder() below for the naming convention. Each map
+can be calibrated (two or more clicks where you're standing) to show your
+live position on it -- see MapWindow.
+"""
+
+import argparse
+import json
+import math
+import os
+import re
+import socket
+import struct
+import sys
+import threading
+import time
+import queue
+import webbrowser
+import urllib.request
+import urllib.error
+from fractions import Fraction
+import tkinter as tk
+from tkinter import ttk, messagebox, simpledialog
+
+# Bump this with every release. Compared against GitHub's latest release
+# tag to check for updates -- see check_for_updates() below.
+MOGWATCH_VERSION = '1.0.0'
+
+# Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
+# are skipped entirely (no network call, no error) if this is left as the
+# placeholder, so this is safe to ship before the repo is actually live.
+GITHUB_REPO = 'wisdomcheese4/mogwatch'
+
+try:
+    from PIL import Image, ImageTk
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
+
+# Formats Tkinter can open natively (no extra libraries needed) vs. formats
+# that need Pillow. Both are matched by scan_maps_folder() so a map still
+# *shows up* in the dropdown even without Pillow installed -- it just won't
+# load until it's either converted to PNG or Pillow is installed (or, once
+# this is packaged as a standalone .exe via PyInstaller, Pillow just needs
+# to be installed in the environment PyInstaller runs in -- it gets bundled
+# into the .exe automatically, no separate install step for end users).
+NATIVE_IMAGE_EXTENSIONS = ('png', 'gif', 'ppm', 'pgm')
+PILLOW_IMAGE_EXTENSIONS = ('jpg', 'jpeg', 'bmp', 'tiff', 'tif', 'webp')
+
+
+def app_dir():
+    """Directory the script (or, once packaged, the .exe) lives in -- used
+    for finding the Maps folder and settings files alongside it. Handles
+    both the normal `python mogwatch_viewer.py` case and a PyInstaller
+    --onefile .exe, where __file__ points into a temporary extraction
+    directory rather than next to the actual .exe on disk."""
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def bundled_asset_dir():
+    """Directory for read-only assets bundled INTO the .exe itself (like
+    mogwatch.ico) via PyInstaller's --add-data, as opposed to app_dir()'s
+    user-writable files that live next to the portable .exe. PyInstaller
+    extracts --add-data files to a temporary folder at runtime, exposed as
+    sys._MEIPASS -- NOT the same location as sys.executable, so this is
+    deliberately a separate helper from app_dir() rather than reusing it.
+    Falls back to app_dir() when not frozen, since running the plain
+    script just needs mogwatch.ico sitting next to it."""
+    if getattr(sys, 'frozen', False):
+        return getattr(sys, '_MEIPASS', app_dir())
+    return app_dir()
+
+
+class ImageLoadError(Exception):
+    pass
+
+
+def load_base_image(path):
+    """Returns a tk.PhotoImage for natively-supported formats, or a PIL
+    Image for everything else (if Pillow is installed -- bundled
+    automatically once this is packaged with PyInstaller). Raises
+    ImageLoadError with a clear, actionable message otherwise."""
+    ext = os.path.splitext(path)[1].lower().lstrip('.')
+    # Prefer Pillow whenever it's installed, even for PNG/GIF: it resizes
+    # to any exact ratio with proper filtering, where native Tk images can
+    # only zoom/subsample by whole-number fractions.
+    if PIL_AVAILABLE:
+        try:
+            return Image.open(path).convert('RGB')
+        except Exception:
+            pass  # fall through to the native loader / error below
+    if ext in NATIVE_IMAGE_EXTENSIONS:
+        try:
+            return tk.PhotoImage(file=path)
+        except tk.TclError as exc:
+            raise ImageLoadError('Could not open %s: %s' % (path, exc))
+    if PIL_AVAILABLE:
+        try:
+            return Image.open(path).convert('RGB')
+        except Exception as exc:
+            raise ImageLoadError('Could not open %s: %s' % (path, exc))
+    raise ImageLoadError(
+        '.%s files need the Pillow library -- Tkinter alone can only open '
+        'PNG/GIF/PPM/PGM directly.\n\nEither convert this file to PNG, or '
+        'install Pillow once with:\n    pip install Pillow\nand restart '
+        'the viewer.' % ext.upper())
+
+PROTOCOL_MAGIC = b'MOG'
+TYPE_STATUS = 1
+TYPE_COMMAND = 2
+TYPE_HELLO = 3
+
+VALUE_NULL = 0
+VALUE_FALSE = 1
+VALUE_TRUE = 2
+VALUE_POS_INT = 3
+VALUE_NEG_INT = 4
+VALUE_FLOAT = 5
+VALUE_STRING = 6
+VALUE_LIST = 7
+VALUE_MAP = 8
+
+# --- Color palette -----------------------------------------------------
+# "Vana'diel classic": deep navy windows, lighter navy panels with a
+# silver-blue frame, gold trim for anything active or selected -- modelled
+# on FFXI's own menu windows.
+BG = '#0b1530'              # window background (deep navy)
+PANEL_BG = '#142352'        # panels / cards
+PANEL_BORDER = '#6d7fb3'    # panel frame (silver-blue)
+INSET_BG = '#0a1430'        # bar troughs, text fields, lists
+INSET_BORDER = '#3b4d80'
+TEXT = '#ffffff'
+MUTED = '#93a2cc'
+GOLD = '#c9a75a'            # trim, active/selected state
+GOLD_LIGHT = '#f3dfa8'      # gold text (labels, button text)
+BUTTON_BG = '#1d2f5e'
+BUTTON_HOVER = '#26407a'
+HP_COLOR = '#7fd27f'        # 75-100% HP (green)
+HP_MID_COLOR = '#e8d36a'    # 50-74% HP (yellow)
+HP_ORANGE_COLOR = '#e8995a' # 25-49% HP (orange)
+HP_LOW_COLOR = '#e07060'    # <25% HP (red), and the "on" state of the <=10% flash
+HP_FLASH_DIM_COLOR = '#4a1a20'  # the "off" state of the <=10% flash
+MP_COLOR = '#e7a4d8'        # always pink, as in game
+TP_COLOR = '#7fb8f0'        # always light blue
+TARGET_COLOR = '#e07060'
+ACCENT = GOLD
+GRID = INSET_BG
+
+# Georgia ships with every Windows install and gives the serif, storybook
+# feel of FFXI's menus. FFXI character and mob names are Latin-only, so
+# they're safe in it; chat (which can contain Japanese) keeps CJK_FONT.
+UI_FONT = 'Georgia'
+
+# Tkinter's default UI font (Segoe UI) has no Japanese glyphs, so Japanese
+# text (player names, chat) shows up as empty boxes even though the
+# underlying text is valid UTF-8 -- Windower already converts everything
+# from Shift-JIS before it reaches an addon. MS Gothic covers both Latin
+# and Japanese and ships with every version of Windows since XP, so it's
+# used anywhere player/NPC-supplied text (names, chat) might appear.
+CJK_FONT = 'MS Gothic'
+
+
+class DecodeError(Exception):
+    pass
+
+
+def _parse_version(version_string):
+    """Parses 'v1.2.3' or '1.2.3' into (1, 2, 3) for proper numeric
+    comparison -- a plain string comparison would wrongly say "1.9.0" is
+    newer than "1.10.0"."""
+    cleaned = version_string.strip().lstrip('vV')
+    parts = []
+    for part in cleaned.split('.'):
+        digits = ''.join(ch for ch in part if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def check_for_updates(timeout=5):
+    """Checks GitHub's public releases API for a newer version than
+    MOGWATCH_VERSION. Returns (is_newer, latest_version_tag, release_url),
+    or (False, None, None) on absolutely any failure -- no repo configured
+    yet, no internet, rate-limited, malformed response, whatever. This is
+    a background convenience check and must never surface an error or
+    interrupt normal use; the whole point is that not being able to check
+    is indistinguishable from "no update available" to the rest of the
+    app."""
+    if '/' not in GITHUB_REPO or GITHUB_REPO.startswith('YOUR_'):
+        return False, None, None
+    url = 'https://api.github.com/repos/%s/releases/latest' % GITHUB_REPO
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'MogWatch-UpdateCheck'})
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            data = json.loads(response.read().decode('utf-8'))
+        tag = data.get('tag_name', '')
+        release_url = data.get('html_url') or ('https://github.com/%s/releases' % GITHUB_REPO)
+        if not tag:
+            return False, None, None
+        is_newer = _parse_version(tag) > _parse_version(MOGWATCH_VERSION)
+        return is_newer, tag, release_url
+    except Exception:
+        # Deliberately broad: any failure here (network, JSON, timeout,
+        # unexpected response shape) should just mean "couldn't check",
+        # never a crash or a visible error for what's a background
+        # convenience feature.
+        return False, None, None
+
+
+def decode_varuint(data, index):
+    value = 0
+    multiplier = 1
+    while True:
+        if index >= len(data):
+            raise DecodeError('truncated varuint')
+        byte = data[index]
+        value += (byte % 128) * multiplier
+        index += 1
+        if byte < 128:
+            return value, index
+        multiplier *= 128
+
+
+def decode_string(data, index):
+    length, index = decode_varuint(data, index)
+    end = index + length
+    if end > len(data):
+        raise DecodeError('truncated string')
+    return data[index:end].decode('utf-8', errors='replace'), end
+
+
+def decode_value(data, index):
+    if index >= len(data):
+        raise DecodeError('truncated value')
+    value_type = data[index]
+    index += 1
+
+    if value_type == VALUE_NULL:
+        return None, index
+    if value_type == VALUE_FALSE:
+        return False, index
+    if value_type == VALUE_TRUE:
+        return True, index
+    if value_type == VALUE_POS_INT:
+        return decode_varuint(data, index)
+    if value_type == VALUE_NEG_INT:
+        v, index = decode_varuint(data, index)
+        return -v, index
+    if value_type == VALUE_FLOAT:
+        s, index = decode_string(data, index)
+        return float(s), index
+    if value_type == VALUE_STRING:
+        return decode_string(data, index)
+    if value_type == VALUE_LIST:
+        length, index = decode_varuint(data, index)
+        values = []
+        for _ in range(length):
+            item, index = decode_value(data, index)
+            values.append(item)
+        return values, index
+    if value_type == VALUE_MAP:
+        length, index = decode_varuint(data, index)
+        values = {}
+        for _ in range(length):
+            key, index = decode_string(data, index)
+            item, index = decode_value(data, index)
+            values[key] = item
+        return values, index
+
+    raise DecodeError('unknown value type %d' % value_type)
+
+
+def decode_frame(data):
+    if len(data) < 10 or data[0:3] != PROTOCOL_MAGIC:
+        raise DecodeError('not a MogWatch frame')
+    payload_length = struct.unpack('>I', data[6:10])[0]
+    if len(data) != 10 + payload_length:
+        raise DecodeError('frame length mismatch')
+    message_type = data[4]
+    payload, end = decode_value(data, 10)
+    if end != len(data):
+        raise DecodeError('trailing bytes')
+    return message_type, payload
+
+
+def udp_listener(port, out_queue, stop_event):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(('0.0.0.0', port))
+    sock.settimeout(0.5)
+    out_queue.put(('status_text', 'Listening on UDP %d ...' % port))
+    while not stop_event.is_set():
+        try:
+            data, _addr = sock.recvfrom(65535)
+        except socket.timeout:
+            continue
+        except OSError:
+            break
+        try:
+            message_type, payload = decode_frame(data)
+        except DecodeError as exc:
+            out_queue.put(('status_text', 'Bad frame: %s' % exc))
+            continue
+        except Exception as exc:
+            # An unexpected (non-DecodeError) failure here used to be able
+            # to kill this entire background thread silently -- no more
+            # UDP data would ever be processed again, with nothing visible
+            # anywhere to explain why the whole app just stopped updating.
+            import traceback
+            traceback.print_exc()
+            out_queue.put(('status_text', 'Unexpected decode error: %s (see console)' % exc))
+            continue
+        if message_type == TYPE_STATUS and isinstance(payload, dict):
+            out_queue.put(('payload', payload))
+    sock.close()
+
+
+class CommandServer:
+    """Lets the viewer send plain text commands (e.g. "//counter reset x")
+    back into the game. The addon connects OUT to us as a TCP client (see
+    connect_client() in mogwatch.lua) -- we're the server here, accepting
+    that connection and writing newline-terminated command lines to it.
+
+    This only implements the loopback/unencrypted case, matching how the
+    addon's own receive_commands() falls back to treating each line as a
+    plain command when no pairing is required -- the same default setup
+    this whole tool is built around. If the addon hasn't connected yet (not
+    loaded, mid-reload, etc), send_command() just silently does nothing
+    rather than erroring -- there's nothing actionable for the user to do
+    about a momentarily-missing connection."""
+
+    def __init__(self, port, status_queue):
+        self.port = port
+        self.status_queue = status_queue
+        self._server_sock = None
+        self._client_sock = None
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self._thread.start()
+
+    def stop(self):
+        self._stop_event.set()
+        with self._lock:
+            for sock in (self._client_sock, self._server_sock):
+                if sock:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+
+    def _run(self):
+        try:
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(('0.0.0.0', self.port))
+            srv.listen(1)
+            srv.settimeout(0.5)
+        except OSError as exc:
+            self.status_queue.put(
+                ('status_text', 'Command server could not start on port %d: %s' % (self.port, exc)))
+            return
+        self._server_sock = srv
+        while not self._stop_event.is_set():
+            try:
+                conn, _addr = srv.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            with self._lock:
+                if self._client_sock:
+                    try:
+                        self._client_sock.close()
+                    except OSError:
+                        pass
+                self._client_sock = conn
+        try:
+            srv.close()
+        except OSError:
+            pass
+
+    def send_command(self, command_text):
+        with self._lock:
+            sock = self._client_sock
+        if not sock:
+            return False
+        try:
+            sock.sendall((command_text.strip() + '\n').encode('utf-8'))
+            return True
+        except OSError:
+            with self._lock:
+                if self._client_sock is sock:
+                    self._client_sock = None
+            return False
+
+
+# --- Small drawn widgets (nicer than plain ttk labels/progressbars) ----
+
+class StatBar(tk.Canvas):
+    """A rounded, labeled HP/MP/TP-style bar drawn on a canvas.
+
+    Pass dynamic_hp=True for an HP-style bar that changes color by percent
+    (51-100% green, 26-50% yellow, 11-25% red, <=10% flashing red) instead
+    of a fixed color. MP/TP bars should NOT set this -- they stay whatever
+    fixed color they're constructed with."""
+
+    def __init__(self, parent, color, low_color=None, height=20, dynamic_hp=False, **kwargs):
+        super().__init__(parent, height=height, bg=PANEL_BG,
+                          highlightthickness=0, **kwargs)
+        self.color = color
+        self.low_color = low_color
+        self.dynamic_hp = dynamic_hp
+        self.fraction = 0.0
+        self.label_text = ''
+        self._flash_on = True
+        self._flash_job = None
+        self.bind('<Configure>', lambda e: self._redraw())
+        self.bind('<Destroy>', lambda e: self._stop_flash())
+
+    def set(self, current, maximum, label=None):
+        try:
+            current = float(current)
+            maximum = float(maximum)
+            self.fraction = max(0.0, min(1.0, current / maximum)) if maximum > 0 else 0.0
+        except (TypeError, ValueError):
+            self.fraction = 0.0
+        if label is not None:
+            self.label_text = label
+        else:
+            self.label_text = '%s / %s' % (int(current), int(maximum)) if maximum else '--'
+        if self.dynamic_hp:
+            self._manage_flashing()
+        self._redraw()
+
+    def set_fraction(self, fraction, label=''):
+        self.fraction = max(0.0, min(1.0, fraction))
+        self.label_text = label
+        if self.dynamic_hp:
+            self._manage_flashing()
+        self._redraw()
+
+    def _hp_color_for_fraction(self, fraction):
+        pct = fraction * 100
+        if pct <= 10:
+            return HP_LOW_COLOR if self._flash_on else HP_FLASH_DIM_COLOR
+        elif pct < 25:
+            return HP_LOW_COLOR
+        elif pct < 50:
+            return HP_ORANGE_COLOR
+        elif pct < 75:
+            return HP_MID_COLOR
+        else:
+            return HP_COLOR
+
+    def _manage_flashing(self):
+        is_critical = 0 < self.fraction * 100 <= 10
+        if is_critical and self._flash_job is None:
+            self._start_flash()
+        elif not is_critical and self._flash_job is not None:
+            self._stop_flash()
+
+    def _start_flash(self):
+        def tick():
+            self._flash_on = not self._flash_on
+            self._redraw()
+            self._flash_job = self.after(400, tick)
+        self._flash_job = self.after(400, tick)
+
+    def _stop_flash(self):
+        if self._flash_job is not None:
+            try:
+                self.after_cancel(self._flash_job)
+            except Exception:
+                pass
+            self._flash_job = None
+        self._flash_on = True
+
+    def _redraw(self):
+        """FFXI-style gauge: a square-edged dark trough with a thin frame,
+        the fill inset by a pixel, a lighter sheen along the top of the
+        fill, and the value in white with a dark drop shadow so it reads
+        over any fill color."""
+        self.delete('all')
+        w = self.winfo_width()
+        h = self.winfo_height()
+        if w <= 1 or h <= 1:
+            return
+        self.create_rectangle(0, 0, w - 1, h - 1, fill=INSET_BG, outline=INSET_BORDER)
+        if self.dynamic_hp:
+            color = self._hp_color_for_fraction(self.fraction)
+        else:
+            color = self.color
+            if self.low_color and self.fraction <= 0.25:
+                color = self.low_color
+        fill_w = (w - 4) * self.fraction
+        if fill_w > 0:
+            self.create_rectangle(2, 2, 2 + fill_w, h - 2, fill=color, outline='')
+            sheen_h = max(1, (h - 4) // 3)
+            self.create_rectangle(2, 2, 2 + fill_w, 2 + sheen_h,
+                                  fill=self._lighten(color, 0.35), outline='')
+        if self.label_text:
+            font = (UI_FONT, 9)
+            self.create_text(w / 2 + 1, h / 2 + 1, text=self.label_text, fill='#000000', font=font)
+            self.create_text(w / 2, h / 2, text=self.label_text, fill=TEXT, font=font)
+
+    @staticmethod
+    def _lighten(hex_color, amount):
+        r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+        r, g, b = (int(c + (255 - c) * amount) for c in (r, g, b))
+        return '#%02x%02x%02x' % (r, g, b)
+
+    def _round_rect(self, x1, y1, x2, y2, r, **kwargs):
+        r = min(r, (x2 - x1) / 2, (y2 - y1) / 2)
+        if r <= 0:
+            self.create_rectangle(x1, y1, x2, y2, **kwargs)
+            return
+        points = [
+            x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+            x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+            x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+        ]
+        self.create_polygon(points, smooth=True, **kwargs)
+
+
+# --- Map image discovery ------------------------------------------------
+#
+# Map images live in a "Maps" folder next to this script. Nothing here
+# downloads, bundles, or reproduces anyone's map art -- you put files there
+# yourself, named to match the in-game zone name:
+#
+#   Maps/Bastok Markets.png              <- single map, no suffix needed
+#   Maps/Beadeaux - Map 1.png            <- first floor/area of a multi-map zone
+#   Maps/Beadeaux - Map 2.png            <- second floor/area
+#
+# The area name must match the zone name MogWatch reports (case and
+# whitespace don't matter, everything else does -- e.g. apostrophes in
+# names like "Ru'Lude Gardens" must match exactly).
+
+# --- Map image discovery ------------------------------------------------
+#
+# Map images live in a "Maps" folder next to this script. Nothing here
+# downloads, bundles, or reproduces anyone's map art -- you put files there
+# yourself, named to match the in-game zone name:
+#
+#   Maps/Bastok Markets.png                  <- single map, no suffix needed
+#   Maps/Beadeaux - Map 1.png                <- multi-map area, first map
+#   Maps/Beadeaux - Map 2.png                <- second map
+#   Maps/Beadeaux - Map 1 v2.png             <- an alternate version of Map 1
+#                                                (e.g. different info drawn on it)
+#
+# The area name must match the zone you're currently in (case/whitespace
+# don't matter, everything else does -- e.g. apostrophes in names like
+# "Ru'Lude Gardens" matter).
+
+MAPS_FOLDER = os.path.join(app_dir(), 'Maps')
+NPC_TRACKING_FILE = os.path.join(app_dir(), 'mogwatch_npc_tracking.json')
+MAP_FILENAME_RE = re.compile(
+    r'^(?P<area>.+?)'
+    r'(?:\s*-\s*Map\s*(?P<num>\d+))?'
+    r'(?:\s*v(?P<version>\d+))?'
+    r'\.(?P<ext>' + '|'.join(NATIVE_IMAGE_EXTENSIONS + PILLOW_IMAGE_EXTENSIONS) + r')$',
+    re.IGNORECASE)
+
+
+def normalize_zone_name(name):
+    # Windower names past/alternate zones "Bastok Markets [S]"; the map
+    # pack files are named "Bastok Markets (S)" (brackets aren't safe in
+    # every tool). Treat the two bracket styles as the same.
+    name = (name or '').replace('[', '(').replace(']', ')')
+    return ' '.join(name.strip().casefold().split())
+
+
+def scan_maps_folder():
+    """Returns {normalized_area_name: [{'label', 'path', 'num', 'version'}, ...]},
+    each inner list sorted by (map number, version), built by matching every
+    image file in MAPS_FOLDER against the naming convention above."""
+    found = {}
+    if not os.path.isdir(MAPS_FOLDER):
+        return found
+    for fname in sorted(os.listdir(MAPS_FOLDER)):
+        match = MAP_FILENAME_RE.match(fname)
+        if not match:
+            continue
+        area = match.group('area').strip()
+        num = int(match.group('num')) if match.group('num') else 1
+        version = int(match.group('version')) if match.group('version') else 1
+        label = 'Map %d' % num
+        if version != 1:
+            label += ' (v%d)' % version
+        key = normalize_zone_name(area)
+        found.setdefault(key, []).append({
+            'label': label,
+            'path': os.path.join(MAPS_FOLDER, fname),
+            'num': num,
+            'version': version,
+        })
+    for key in found:
+        found[key].sort(key=lambda e: (e['num'], e['version']))
+    return found
+
+
+def _colorref(hex_color):
+    r, g, b = int(hex_color[1:3], 16), int(hex_color[3:5], 16), int(hex_color[5:7], 16)
+    return b << 16 | g << 8 | r
+
+
+def theme_title_bar(window):
+    """Windows 11: paint the window's title bar navy with gold text so it
+    matches the theme instead of the default white. Silently does nothing
+    on older Windows or other platforms."""
+    if sys.platform != 'win32':
+        return
+    try:
+        import ctypes
+        window.update_idletasks()
+        hwnd = int(window.wm_frame(), 16)
+        dwm = ctypes.windll.dwmapi
+        for attribute, value in ((20, 1),                         # dark mode (Win10 fallback)
+                                 (34, _colorref(INSET_BORDER)),   # border
+                                 (35, _colorref(BG)),             # caption background
+                                 (36, _colorref(GOLD_LIGHT))):    # caption text
+            v = ctypes.c_int(value)
+            dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(v), ctypes.sizeof(v))
+    except Exception:
+        pass
+
+
+VIEWER_SETTINGS_FILE = os.path.join(app_dir(), 'mogwatch_viewer_settings.json')
+
+
+def load_viewer_settings():
+    try:
+        with open(VIEWER_SETTINGS_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_viewer_settings(settings):
+    try:
+        with open(VIEWER_SETTINGS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(settings, f, indent=2)
+    except OSError:
+        pass
+
+
+def desktop_folder():
+    """The real Desktop folder, including when Windows has moved it into
+    OneDrive (a hard-coded ~/Desktop would miss that)."""
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(260)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0:  # CSIDL_DESKTOPDIRECTORY
+                return buf.value
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser('~'), 'Desktop')
+
+
+def desktop_shortcut_path():
+    return os.path.join(desktop_folder(), 'MogWatch.lnk')
+
+
+def create_desktop_shortcut():
+    """Creates (or refreshes) a MogWatch shortcut on the Desktop pointing at
+    this .exe -- or, when running the .py, at pythonw + this script so no
+    console window appears. Uses Windows' own shortcut maker through
+    PowerShell, so no extra libraries are needed. Returns (ok, message)."""
+    if sys.platform != 'win32':
+        return False, 'Desktop shortcuts are only supported on Windows.'
+    if getattr(sys, 'frozen', False):
+        target, arguments = sys.executable, ''
+        icon = sys.executable + ',0'
+    else:
+        pythonw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+        target = pythonw if os.path.exists(pythonw) else sys.executable
+        script = os.path.abspath(__file__)
+        arguments = '"%s"' % script
+        ico = os.path.join(os.path.dirname(script), 'mogwatch.ico')
+        icon = (ico + ',0') if os.path.exists(ico) else target + ',0'
+    # Paths travel as environment variables, never pasted into the command
+    # text, so folder names with spaces or quotes can't break it.
+    script_text = (
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:MW_LINK);"
+        "$s.TargetPath = $env:MW_TARGET; $s.Arguments = $env:MW_ARGS;"
+        "$s.WorkingDirectory = $env:MW_DIR; $s.IconLocation = $env:MW_ICON;"
+        "$s.Description = 'MogWatch companion viewer'; $s.Save()")
+    env = dict(os.environ, MW_LINK=desktop_shortcut_path(), MW_TARGET=target,
+               MW_ARGS=arguments, MW_DIR=app_dir(), MW_ICON=icon)
+    try:
+        import subprocess
+        result = subprocess.run(
+            ['powershell', '-NoProfile', '-NonInteractive', '-Command', script_text],
+            env=env, capture_output=True, text=True, timeout=30,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except Exception as exc:
+        return False, 'Could not create the shortcut: %s' % exc
+    if result.returncode != 0 or not os.path.exists(desktop_shortcut_path()):
+        detail = (result.stderr or result.stdout or '').strip().splitlines()
+        return False, 'Could not create the shortcut.' + ('\n\n' + detail[-1] if detail else '')
+    return True, 'Added "MogWatch" to your desktop.'
+
+
+CREDITS_TEXT = (
+    "MogWatch, Counter, and LootPopup by wisdomcheese4.\n\n"
+    "Maps: Brehanin's community map pack, drawn by many Japanese, North "
+    "American, and European players, with many maps from FFXIAtlas.com "
+    "(Vana'diel Atlas).\n\n"
+    "Map calibration: the community map.ini, built by the FFXI community "
+    "and maintained by KenshiDRK.\n\n"
+    "Techniques from the Windower addons widescantool (Mujihina), InfoBar "
+    "(Kenshi), and DistancePlus (Sammeh). Built on Windower, Python, "
+    "Tkinter, Pillow, and PyInstaller.\n\n"
+    "FINAL FANTASY XI is a registered trademark of Square Enix Holdings "
+    "Co., Ltd. MogWatch is a fan-made tool, not affiliated with Square Enix.")
+
+
+def apply_theme(root):
+    """ttk styling for the whole app (buttons, dropdowns, scrollbars...).
+    The stock Windows look ignores colors, so this uses the 'clam' theme,
+    which honours them."""
+    style = ttk.Style(root)
+    try:
+        style.theme_use('clam')
+    except tk.TclError:
+        pass
+    font = (UI_FONT, 9)
+    style.configure('TFrame', background=BG)
+    style.configure('Panel.TFrame', background=PANEL_BG)
+    style.configure('TLabel', background=BG, foreground=TEXT, font=font)
+    style.configure('Panel.TLabel', background=PANEL_BG, foreground=TEXT)
+    style.configure('Muted.TLabel', background=PANEL_BG, foreground=MUTED)
+    style.configure('TButton', background=BUTTON_BG, foreground=GOLD_LIGHT, font=font,
+                    bordercolor=INSET_BORDER, lightcolor=BUTTON_BG, darkcolor=BUTTON_BG,
+                    focuscolor=BUTTON_BG, relief='flat', padding=(10, 3))
+    style.map('TButton',
+              background=[('pressed', INSET_BG), ('active', BUTTON_HOVER)],
+              lightcolor=[('pressed', INSET_BG), ('active', BUTTON_HOVER)],
+              darkcolor=[('pressed', INSET_BG), ('active', BUTTON_HOVER)],
+              bordercolor=[('active', GOLD)],
+              foreground=[('disabled', MUTED)])
+    style.configure('TCombobox', fieldbackground=INSET_BG, background=BUTTON_BG,
+                    foreground=TEXT, arrowcolor=GOLD_LIGHT, bordercolor=INSET_BORDER,
+                    lightcolor=INSET_BG, darkcolor=INSET_BG, insertcolor=TEXT,
+                    selectbackground=INSET_BG, selectforeground=TEXT, padding=(4, 2))
+    style.map('TCombobox',
+              fieldbackground=[('readonly', INSET_BG)],
+              foreground=[('readonly', TEXT)],
+              background=[('active', BUTTON_HOVER)],
+              bordercolor=[('focus', GOLD), ('active', GOLD)])
+    root.option_add('*TCombobox*Listbox.background', INSET_BG)
+    root.option_add('*TCombobox*Listbox.foreground', TEXT)
+    root.option_add('*TCombobox*Listbox.selectBackground', GOLD)
+    root.option_add('*TCombobox*Listbox.selectForeground', BG)
+    root.option_add('*TCombobox*Listbox.font', font)
+    for orient in ('Vertical', 'Horizontal'):
+        name = '%s.TScrollbar' % orient
+        style.configure(name, background=BUTTON_BG, troughcolor=INSET_BG,
+                        bordercolor=INSET_BG, lightcolor=BUTTON_BG, darkcolor=BUTTON_BG,
+                        arrowcolor=GOLD_LIGHT, gripcount=0, arrowsize=12)
+        style.map(name, background=[('active', BUTTON_HOVER), ('pressed', GOLD)])
+    style.configure('Treeview', background=PANEL_BG, fieldbackground=PANEL_BG,
+                    foreground=TEXT, borderwidth=0, rowheight=24, font=(CJK_FONT, 9))
+    style.configure('Treeview.Heading', background=BG, foreground=MUTED, borderwidth=0)
+    style.map('Treeview', background=[('selected', BUTTON_HOVER)])
+    style.configure('TRadiobutton', background=BG, foreground=TEXT, font=font)
+    style.configure('TNotebook', background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
+    style.configure('TNotebook.Tab', background=BUTTON_BG, foreground=MUTED,
+                    font=(UI_FONT, 10), padding=(12, 5), bordercolor=INSET_BORDER,
+                    lightcolor=BUTTON_BG, darkcolor=BUTTON_BG, focuscolor=BUTTON_BG)
+    style.map('TNotebook.Tab',
+              background=[('selected', PANEL_BG), ('active', BUTTON_HOVER)],
+              foreground=[('selected', GOLD_LIGHT), ('active', TEXT)],
+              lightcolor=[('selected', GOLD)],
+              bordercolor=[('selected', PANEL_BORDER)])
+    theme_title_bar(root)
+    # Every pop-out window gets the themed title bar once Windows has
+    # actually created it (theming before that point is silently ignored).
+    root.bind_class('Toplevel', '<Map>', lambda e: theme_title_bar(e.widget), add='+')
+
+
+def add_topmost_toggle(window):
+    """Adds a small 'Stay on top' checkbox to the very top of a window, so
+    it can be overlaid on the game and stay visible instead of dropping
+    behind it when the game regains focus. Off by default -- normal
+    window behavior until explicitly turned on. Works the same way across
+    every window in the app (the main viewer and every pop-out), since
+    tk.Tk and tk.Toplevel both support the same -topmost attribute."""
+    var = tk.BooleanVar(value=False)
+
+    def on_toggle():
+        window.attributes('-topmost', var.get())
+
+    row = tk.Frame(window, bg=BG)
+    row.pack(fill='x', side='top')
+    tk.Checkbutton(
+        row, text='Stay on top', variable=var, command=on_toggle,
+        bg=BG, fg=MUTED, selectcolor=PANEL_BG, activebackground=BG,
+        activeforeground=TEXT, font=(UI_FONT, 8),
+    ).pack(side='right', padx=6, pady=(4, 0))
+    # Every window calls this, so it's the one place to theme title bars.
+    window.after_idle(lambda: theme_title_bar(window))
+    return var
+
+
+def calibration_path(image_path):
+    """Calibration for a map image lives next to it, e.g.
+    'Bastok Markets.png' -> 'Bastok Markets.png.calib.json'."""
+    return image_path + '.calib.json'
+
+
+def load_calibration(image_path):
+    try:
+        with open(calibration_path(image_path), 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        points = [p for p in data.get('points', [])
+                  if all(isinstance(p.get(k), (int, float)) for k in ('wx', 'wy', 'px', 'py'))]
+        return points
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def _read_calibration_file(image_path):
+    try:
+        with open(calibration_path(image_path), 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_calibration_file(image_path, data):
+    try:
+        with open(calibration_path(image_path), 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2)
+        return True
+    except OSError:
+        return False
+
+
+def save_calibration(image_path, points):
+    data = _read_calibration_file(image_path)
+    data['points'] = points
+    return _write_calibration_file(image_path, data)
+
+
+def load_ini_offset(image_path):
+    """Fine-tune correction (base-image pixels) added on top of map.ini's
+    offset for this image. map.ini's scales are right but its offsets are
+    rounded community values, typically a pixel or two off."""
+    off = _read_calibration_file(image_path).get('ini_offset')
+    if (isinstance(off, list) and len(off) == 2
+            and all(isinstance(v, (int, float)) for v in off)):
+        return float(off[0]), float(off[1])
+    return 0.0, 0.0
+
+
+def save_ini_offset(image_path, dx, dy):
+    data = _read_calibration_file(image_path)
+    data['ini_offset'] = [round(dx, 2), round(dy, 2)]
+    data.setdefault('points', [])
+    return _write_calibration_file(image_path, data)
+
+
+# Minimum spread (in yalms) the calibration points must cover on EACH world
+# axis. Two points close together on one axis make that axis's scale wildly
+# sensitive to a few pixels of click error -- the "random directions"
+# failure mode -- so we refuse to use a calibration until it's spread out.
+CALIBRATION_MIN_SPREAD = 15.0
+
+
+def solve_calibration(points):
+    """Fits pixel = scale * world + offset independently per axis (FFXI
+    maps are drawn north-up and axis-aligned, so no rotation term is
+    needed). Least squares, so extra points average out click error.
+
+    Returns ((ax, bx), (ay, by)) mapping world x -> pixel x and world y ->
+    pixel y, or None plus a reason string if the points can't support it."""
+    if len(points) < 2:
+        return None, 'need at least 2 points (have %d)' % len(points)
+
+    def fit(ws, ps):
+        n = len(ws)
+        mw = sum(ws) / n
+        mp = sum(ps) / n
+        var = sum((w - mw) ** 2 for w in ws)
+        cov = sum((w - mw) * (p - mp) for w, p in zip(ws, ps))
+        a = cov / var
+        return a, mp - a * mw
+
+    wxs = [p['wx'] for p in points]
+    wys = [p['wy'] for p in points]
+    spread_x = max(wxs) - min(wxs)
+    spread_y = max(wys) - min(wys)
+    if spread_x < CALIBRATION_MIN_SPREAD or spread_y < CALIBRATION_MIN_SPREAD:
+        return None, ('points too close together (east-west spread %.0f, north-south '
+                      'spread %.0f yalms; need %.0f+ on both -- pick spots diagonally '
+                      'apart)' % (spread_x, spread_y, CALIBRATION_MIN_SPREAD))
+    ax, bx = fit(wxs, [p['px'] for p in points])
+    ay, by = fit(wys, [p['py'] for p in points])
+    if ax == 0 or ay == 0:
+        return None, 'degenerate calibration (two clicks on the same pixel?)'
+    return ((ax, bx), (ay, by)), None
+
+
+MAP_INI_FILE = os.path.join(MAPS_FOLDER, 'map.ini')
+MAP_INI_LINE_RE = re.compile(r'^\s*([0-9a-fA-F]+)_(\d+)\s*=\s*([-0-9.,\s]+)$')
+
+
+def load_map_ini():
+    """Parses the community map.ini (Mappy/FFAssist format) that ships with
+    the map pack. Each line is
+
+        <zone id hex>_<map index>=A,B,C,D, x1,h1,z1,x2,h2,z2 [, more boxes]
+
+    where, in 256-pixel map units, pixel_x = A*x + B and pixel_y = C*y + D
+    (A..D verified against hand calibration of Eastern Adoulin to within
+    ~2px). The ini's own axis names put height in the middle of each box,
+    so a box's (x, h, z) is Windower's (x, z, y). Boxes say which map of a
+    multi-map zone a position belongs to.
+
+    Returns {(zone_id, map_index): {'coef': (A, B, C, D), 'boxes': [...]}}."""
+    table = {}
+    try:
+        with open(MAP_INI_FILE, 'r', encoding='utf-8', errors='replace') as f:
+            lines = f.readlines()
+    except OSError:
+        return table
+    for line in lines:
+        match = MAP_INI_LINE_RE.match(line)
+        if not match:
+            continue
+        try:
+            nums = [float(v) for v in match.group(3).split(',') if v.strip()]
+        except ValueError:
+            continue
+        if len(nums) < 4:
+            continue
+        boxes = []
+        rest = nums[4:]
+        for i in range(0, len(rest) - 5, 6):
+            x1, h1, y1, x2, h2, y2 = rest[i:i + 6]
+            boxes.append((min(x1, x2), max(x1, x2), min(h1, h2), max(h1, h2),
+                          min(y1, y2), max(y1, y2)))
+        table[(int(match.group(1), 16), int(match.group(2)))] = {
+            'coef': tuple(nums[:4]), 'boxes': boxes}
+    return table
+
+
+def map_index_for_position(ini_table, zone_id, x, y, height):
+    """Which map index of this zone the position falls in, per map.ini's
+    bounding boxes, or None. Height sign convention between map.ini and
+    Windower isn't verified, so if nothing matches with Windower's z as-is,
+    it retries with the sign flipped."""
+    if zone_id is None or x is None or y is None:
+        return None
+    candidates = sorted(idx for (zid, idx) in ini_table if zid == zone_id)
+    heights = [height, -height] if isinstance(height, (int, float)) else [None]
+    for h in heights:
+        for idx in candidates:
+            for (x1, x2, h1, h2, y1, y2) in ini_table[(zone_id, idx)]['boxes']:
+                if x1 <= x <= x2 and y1 <= y <= y2 and (h is None or h1 <= h <= h2):
+                    return idx
+    return None
+
+
+# Map dot colors, matching the in-game map: NPCs/objects green, mobs red,
+# players blue. Mobs claimed by someone outside your party are purple, as
+# their names are in game. Edit here to taste.
+DOT_STYLES = {
+    'npc':   {'fill': '#3ddc5a', 'label': 'NPCs / objects'},
+    'mob':   {'fill': '#ff4040', 'label': 'Mobs'},
+    'pc':    {'fill': '#3d7bff', 'label': 'Players'},
+    'party': {'fill': '#7fd8ff', 'label': 'Party / trusts'},
+}
+DOT_CLAIMED_OTHER = '#b04dff'
+DOT_TARGET = '#ffffff'          # whatever you have selected
+WS_TRACK_COLOR = '#ffd54f'      # the entity you're tracking with widescan
+# Widescan result kinds (packet 0x0F4 'Type'): 0 other, 1 friendly, 2 enemy.
+WS_KIND_COLORS = {0: DOT_STYLES['npc']['fill'], 1: DOT_STYLES['npc']['fill'],
+                  2: DOT_STYLES['mob']['fill']}
+WS_FADE_SECONDS = 60            # rings turn dashed after this long
+WS_HIDE_SECONDS = 150           # ...and disappear 2.5 minutes after the scan
+
+
+WATCH_COLOR = '#ff4fd8'
+
+
+def watch_lists_path():
+    """Saved named lists live in the file the old Nearby NPCs window used,
+    so lists saved there carry over.
+    When running the .py from the addon folder, the .exe's copy in dist\\
+    is used if that's the only one, so lists saved there aren't lost."""
+    if os.path.exists(NPC_TRACKING_FILE):
+        return NPC_TRACKING_FILE
+    dist_copy = os.path.join(app_dir(), 'dist', os.path.basename(NPC_TRACKING_FILE))
+    return dist_copy if os.path.exists(dist_copy) else NPC_TRACKING_FILE
+
+
+def load_watch_lists():
+    try:
+        with open(watch_lists_path(), 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return {k: [n for n in v if isinstance(n, str)]
+                    for k, v in data.items() if isinstance(v, list)}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_watch_lists(lists):
+    try:
+        with open(watch_lists_path(), 'w', encoding='utf-8') as f:
+            json.dump(lists, f, indent=2)
+        return True
+    except OSError:
+        return False
+
+
+def current_watch_path():
+    return os.path.join(os.path.dirname(watch_lists_path()), 'mogwatch_map_watch.json')
+
+
+def load_current_watch():
+    try:
+        with open(current_watch_path(), 'r', encoding='utf-8') as f:
+            names = json.load(f).get('current', [])
+        return [n for n in names if isinstance(n, str)]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def save_current_watch(names):
+    try:
+        with open(current_watch_path(), 'w', encoding='utf-8') as f:
+            json.dump({'current': sorted(names, key=str.lower)}, f, indent=2)
+    except OSError:
+        pass
+
+
+def watch_matches(name, patterns):
+    """Case-insensitive, part-of-name match: 'bhoot' matches
+    'Cachaemic Bhoot'. patterns are pre-lowercased."""
+    if not name or not patterns:
+        return False
+    lowered = name.lower()
+    if any(p in lowered for p in patterns):
+        return True
+    # Spacing-insensitive fallback, for shortened widescan names like
+    # "Cachaemic_Bhoot" / "CachaemicBhoot".
+    squashed = re.sub(r'[\s_]+', '', lowered)
+    return any(re.sub(r'[\s_]+', '', p) in squashed for p in patterns)
+
+
+class WatchListWindow(tk.Toplevel):
+    """Edit which mob/NPC names the map highlights. Changes apply
+    immediately via on_change(names)."""
+
+    def __init__(self, master, names, on_change):
+        super().__init__(master)
+        self.title('MogWatch - Watch List')
+        self.geometry('440x460')
+        self.configure(bg=BG)
+        self.on_change = on_change
+        self.names = list(names)
+
+        tk.Label(self, text='Names to highlight on the map (part of a name works, '
+                 'capitals don\'t matter):', bg=BG, fg=MUTED, font=(UI_FONT, 8),
+                 wraplength=310, justify='left').pack(anchor='w', padx=10, pady=(10, 4))
+
+        add_row = tk.Frame(self, bg=BG)
+        add_row.pack(fill='x', padx=10)
+        self.entry = tk.Entry(add_row, bg=INSET_BG, fg=TEXT, insertbackground=TEXT, relief='flat',
+                              highlightthickness=1, highlightbackground=INSET_BORDER,
+                              highlightcolor=GOLD, font=(UI_FONT, 10))
+        self.entry.pack(side='left', fill='x', expand=True, ipady=3)
+        self.entry.bind('<Return>', lambda e: self._add())
+        ttk.Button(add_row, text='Add', command=self._add).pack(side='left', padx=(4, 0))
+        self.entry.focus_set()
+
+        self.listbox = tk.Listbox(self, bg=INSET_BG, fg=WATCH_COLOR, selectmode='extended',
+                                  relief='flat', highlightthickness=1,
+                                  highlightbackground=INSET_BORDER, highlightcolor=INSET_BORDER,
+                                  font=(UI_FONT, 10), activestyle='none',
+                                  selectbackground=GOLD, selectforeground=BG)
+        self.listbox.pack(fill='both', expand=True, padx=10, pady=6)
+        self.listbox.bind('<Delete>', lambda e: self._remove())
+
+        btn_row = tk.Frame(self, bg=BG)
+        btn_row.pack(fill='x', padx=10)
+        ttk.Button(btn_row, text='Remove Selected', command=self._remove).pack(side='left')
+        ttk.Button(btn_row, text='Clear All', command=self._clear).pack(side='left', padx=(4, 0))
+
+        tk.Label(self, text='SAVED LISTS', bg=BG, fg=MUTED,
+                 font=(UI_FONT, 8, 'bold')).pack(anchor='w', padx=10, pady=(10, 2))
+        lists_row = tk.Frame(self, bg=BG)
+        lists_row.pack(fill='x', padx=10, pady=(0, 10))
+        self.list_var = tk.StringVar(value='')
+        self.list_combo = ttk.Combobox(lists_row, textvariable=self.list_var,
+                                       state='readonly', width=14)
+        self.list_combo.pack(side='left')
+        ttk.Button(lists_row, text='Load', command=self._load).pack(side='left', padx=(4, 0))
+        ttk.Button(lists_row, text='Save As...', command=self._save_as).pack(side='left', padx=(4, 0))
+        ttk.Button(lists_row, text='Delete', command=self._delete).pack(side='left', padx=(4, 0))
+
+        self._refresh_lists()
+        self._render()
+
+    def _render(self):
+        self.names.sort(key=str.lower)
+        self.listbox.delete(0, 'end')
+        for n in self.names:
+            self.listbox.insert('end', n)
+
+    def _changed(self):
+        self._render()
+        self.on_change(list(self.names))
+
+    def _add(self):
+        name = self.entry.get().strip()
+        if name and name.lower() not in {n.lower() for n in self.names}:
+            self.names.append(name)
+            self._changed()
+        self.entry.delete(0, 'end')
+
+    def _remove(self):
+        drop = {self.listbox.get(i) for i in self.listbox.curselection()}
+        if drop:
+            self.names = [n for n in self.names if n not in drop]
+            self._changed()
+
+    def _clear(self):
+        if self.names:
+            self.names = []
+            self._changed()
+
+    def _refresh_lists(self):
+        self.list_combo.config(values=sorted(load_watch_lists().keys(), key=str.lower))
+
+    def _load(self):
+        names = load_watch_lists().get(self.list_var.get())
+        if names is not None:
+            # Merge, so you can combine lists (e.g. two Sortie bosses sets).
+            have = {n.lower() for n in self.names}
+            self.names += [n for n in names if n.lower() not in have]
+            self._changed()
+
+    def _save_as(self):
+        name = simpledialog.askstring('Save Watch List', 'Name for this list:', parent=self,
+                                      initialvalue=self.list_var.get())
+        if not name or not name.strip():
+            return
+        lists = load_watch_lists()
+        lists[name.strip()] = sorted(self.names, key=str.lower)
+        if not save_watch_lists(lists):
+            messagebox.showerror('Save Watch List', 'Could not write %s' % watch_lists_path(),
+                                 parent=self)
+            return
+        self._refresh_lists()
+        self.list_var.set(name.strip())
+
+    def _delete(self):
+        name = self.list_var.get()
+        lists = load_watch_lists()
+        if name in lists and messagebox.askyesno('Delete List', 'Delete saved list "%s"?' % name,
+                                                 parent=self):
+            del lists[name]
+            save_watch_lists(lists)
+            self._refresh_lists()
+            self.list_var.set('')
+
+
+class PopoutWindow(tk.Toplevel):
+    """A separate window hosting one view (map, party, counter, chat).
+    Unknown attributes are forwarded to the view, so a pop-out can be used
+    like the view itself (popout.canvas, popout.update_payload, ...)."""
+
+    def __init__(self, master, title, geometry, build_view, on_close=None):
+        super().__init__(master)
+        self.title(title)
+        self.geometry(geometry)
+        self.configure(bg=BG)
+        add_topmost_toggle(self)
+        self.view = build_view(self)
+        self.view.pack(fill='both', expand=True)
+        self.protocol('WM_DELETE_WINDOW', on_close or self.destroy)
+
+    def update_payload(self, payload):
+        self.view.update_payload(payload)
+
+    def __getattr__(self, name):
+        view = self.__dict__.get('view')
+        if view is None:
+            raise AttributeError(name)
+        return getattr(view, name)
+
+
+def MapWindow(master):
+    """The map in its own window (also what older code/tests open)."""
+    return PopoutWindow(master, 'MogWatch - Map', '620x720', MapView)
+
+
+class MapView(tk.Frame):
+    """Map browser for the zone you're currently in (images auto-matched
+    by name from the Maps folder), with zoom and a dropdown for zones that
+    have more than one map or version. Lives either in the dashboard's Map
+    tab or in its own pop-out window.
+
+    Live position: map.ini calibrates most maps automatically; any map can
+    also be calibrated by standing on a spot in game and clicking the same
+    spot on the map. Uses Windower's x/y (ground plane); z is height and
+    is only used to tell floors apart."""
+
+    def __init__(self, master):
+        super().__init__(master, bg=BG)
+        self.zoom_factor = 1.0
+        self.auto_fit = True
+        self._map_photo_cache = {}
+        self._scaled_photo_cache = {}
+        self._current_display_photo = None
+        self._last_payload = None
+        self._current_zone_key = None
+        self._current_zone_name = ''
+        self._available_maps = []
+        self._maps_by_zone = scan_maps_folder()
+        self._calibrations = {}      # image path -> list of points
+        self._calibrating = False
+        self._player_pos = None      # (x, y) world, ground plane
+        self._player_heading = None  # radians, Windower convention
+        self._player_height = None   # Windower z
+        self._zone_id = None
+        self._map_ini = load_map_ini()
+        self._base_sizes = {}        # image path -> (w, h)
+        self._offsets = {}           # image path -> (dx, dy) map.ini fine-tune
+        self._manual_hold_idx = None # map index you were on when you picked by hand
+        self._dots = []              # mapDots from the addon
+        self._drawn_dots = []        # (canvas x, canvas y, tooltip text) this frame
+        self._mouse = None           # canvas coords of the pointer, for tooltips
+        self.dot_vars = {kind: tk.BooleanVar(value=True) for kind in DOT_STYLES}
+        self.widescan_var = tk.BooleanVar(value=True)
+        self._target_index = None
+        self._widescan = None        # {'s': age secs, 'm': mode, 'd': [...]}
+        self._ws_track = None        # {'i', 'n', 'x', 'y', 'z'}
+        self._pulse = 0
+        self._watch_names = load_current_watch()
+        self._watch_patterns = [n.lower() for n in self._watch_names]
+        self.watch_window = None
+        self._finetuning = False
+        self.auto_map_var = tk.BooleanVar(value=True)
+
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill='x', padx=8, pady=(8, 4))
+        tk.Label(top, text='Map:', bg=BG, fg=MUTED, font=(UI_FONT, 9)).pack(side='left')
+        self.variant_var = tk.StringVar(value='')
+        self.variant_combo = ttk.Combobox(top, textvariable=self.variant_var,
+                                           state='readonly', width=18)
+        self.variant_combo.bind('<<ComboboxSelected>>', self._on_variant_selected)
+        self.variant_combo.pack(side='left', padx=(6, 6))
+        self.map_count_label = tk.Label(top, text='', bg=BG, fg=MUTED, font=(UI_FONT, 8))
+        self.map_count_label.pack(side='left', padx=(0, 10))
+        self.watch_btn = ttk.Button(top, command=self._open_watch_list)
+        self.watch_btn.pack(side='right')
+        self.options_btn = ttk.Button(top, text='Options \u25be', command=self._show_options_menu)
+        self.options_btn.pack(side='right', padx=(0, 4))
+        self._update_watch_button()
+
+        # Rarely-needed map tools live in this menu now that map.ini
+        # calibrates almost every map on its own.
+        menu_style = dict(tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD,
+                          activeforeground=BG, selectcolor=GOLD_LIGHT, bd=1,
+                          relief='solid', font=(UI_FONT, 9))
+        self.options_menu = tk.Menu(self, **menu_style)
+        self.options_menu.add_checkbutton(label='Auto-switch map by floor',
+                                          variable=self.auto_map_var, command=self._draw)
+        self.options_menu.add_separator()
+        self.options_menu.add_command(label='Calibrate this map by hand...',
+                                      command=self._toggle_calibrate)
+        self.options_menu.add_command(label='Fine-tune position (one click)...',
+                                      command=self._toggle_finetune)
+        self.options_menu.add_command(label='Clear calibration', command=self._clear_calibration)
+        self.options_menu.add_separator()
+        self.options_menu.add_command(label='Rescan Maps folder', command=self._rescan)
+
+        status_row = tk.Frame(self, bg=BG)
+        status_row.pack(fill='x', padx=8, pady=(0, 2))
+        # Only shown while calibrating / fine-tuning, next to the instructions.
+        self.calib_btn = ttk.Button(status_row, text='Done', command=self._toggle_calibrate)
+        self.finetune_btn = ttk.Button(status_row, text='Cancel', command=self._toggle_finetune)
+        self.calib_status = tk.Label(status_row, text='', bg=BG, fg=MUTED, anchor='w',
+                                     justify='left', font=(UI_FONT, 8))
+        self.calib_status.pack(side='left', fill='x', expand=True)
+        # Wrap to the window's width rather than a fixed guess.
+        status_row.bind('<Configure>',
+                        lambda e: self.calib_status.config(wraplength=max(200, e.width - 90)))
+
+        dots_row = tk.Frame(self, bg=BG)
+        dots_row.pack(fill='x', padx=8, pady=(0, 2))
+        tk.Label(dots_row, text='Show:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(side='left')
+        for kind, style in DOT_STYLES.items():
+            tk.Checkbutton(
+                dots_row, text='● ' + style['label'], variable=self.dot_vars[kind],
+                command=self._draw, bg=BG, fg=style['fill'], selectcolor=PANEL_BG,
+                activebackground=BG, activeforeground=style['fill'], font=(UI_FONT, 8),
+            ).pack(side='left', padx=(4, 0))
+        tk.Checkbutton(
+            dots_row, text='○ Widescan', variable=self.widescan_var,
+            command=self._draw, bg=BG, fg=WS_TRACK_COLOR, selectcolor=PANEL_BG,
+            activebackground=BG, activeforeground=WS_TRACK_COLOR, font=(UI_FONT, 8),
+        ).pack(side='left', padx=(4, 0))
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill='both', expand=True, padx=8, pady=8)
+        hbar = ttk.Scrollbar(body, orient='horizontal')
+        vbar = ttk.Scrollbar(body, orient='vertical')
+        self.canvas = tk.Canvas(body, bg=PANEL_BG, highlightthickness=0,
+                                 xscrollcommand=hbar.set, yscrollcommand=vbar.set)
+        hbar.config(command=self.canvas.xview)
+        vbar.config(command=self.canvas.yview)
+        hbar.pack(side='bottom', fill='x')
+        vbar.pack(side='right', fill='y')
+        self.canvas.pack(side='left', fill='both', expand=True)
+
+        # Floating panels over the map, in the in-game window style.
+        def overlay(**place):
+            frame = tk.Frame(body, bg=PANEL_BG, highlightthickness=1,
+                             highlightbackground=PANEL_BORDER)
+            frame.place(in_=self.canvas, **place)
+            return frame
+
+        zoom_box = overlay(x=8, y=8)
+        small = dict(bg=PANEL_BG, fg=GOLD_LIGHT, activebackground=BUTTON_HOVER,
+                     activeforeground=GOLD_LIGHT, bd=0, relief='flat', cursor='hand2',
+                     font=(UI_FONT, 10), padx=7, pady=1)
+        self.zoom_out_btn = tk.Button(zoom_box, text='−', command=self._zoom_out, **small)
+        self.zoom_out_btn.pack(side='left')
+        self.zoom_label = tk.Label(zoom_box, text='Fit', bg=PANEL_BG, fg=TEXT, width=9,
+                                   font=(UI_FONT, 9))
+        self.zoom_label.pack(side='left')
+        self.zoom_in_btn = tk.Button(zoom_box, text='+', command=self._zoom_in, **small)
+        self.zoom_in_btn.pack(side='left')
+        tk.Frame(zoom_box, bg=INSET_BORDER, width=1).pack(side='left', fill='y', pady=3)
+        self.zoom_reset_btn = tk.Button(zoom_box, text='Fit', command=self._zoom_fit, **small)
+        self.zoom_reset_btn.pack(side='left')
+
+        key_box = overlay(relx=1.0, rely=1.0, x=-8, y=-8, anchor='se')
+        for text, color in (('● claimed by others', DOT_CLAIMED_OTHER),
+                            ('● your target', DOT_TARGET),
+                            ('○ widescan result', MUTED),
+                            ('◎ widescan tracked', WS_TRACK_COLOR),
+                            ('◎ watched', WATCH_COLOR)):
+            tk.Label(key_box, text=text, bg=PANEL_BG, fg=color, anchor='w',
+                     font=(UI_FONT, 8)).pack(fill='x', padx=8, pady=0)
+        tk.Frame(key_box, bg=PANEL_BG, height=4).pack()
+        self.canvas.bind('<Configure>', lambda e: self._draw())
+        self.canvas.bind('<MouseWheel>', self._on_mousewheel_zoom)
+        self.canvas.bind('<Control-MouseWheel>', self._on_mousewheel_zoom)
+        self.canvas.bind('<Button-1>', self._on_canvas_click)
+        self.canvas.bind('<B1-Motion>', self._on_drag)
+        self.canvas.bind('<Motion>', self._on_mouse_move)
+        self.canvas.bind('<Leave>', self._on_mouse_leave)
+        # The canvas takes keyboard focus when a calibration mode starts,
+        # so Esc reaches it whether the map is docked or popped out.
+        self.canvas.bind('<Escape>', lambda e: (self._stop_calibrate(), self._stop_finetune()))
+
+        self._draw()
+
+    # -- Folder / zone matching ------------------------------------------
+
+    def _rescan(self):
+        self._maps_by_zone = scan_maps_folder()
+        self._map_ini = load_map_ini()
+        self._calibrations.clear()
+        self._offsets.clear()
+        self._refresh_variant_list()
+        self._draw()
+
+    def update_payload(self, payload):
+        """Called by the main viewer on every status frame: picks the
+        zone's maps and records the player's ground position/heading."""
+        self._last_payload = payload
+        player = payload.get('player') or {}
+        zone_name = player.get('location') or ''
+        zone_key = normalize_zone_name(zone_name)
+        if zone_key != self._current_zone_key:
+            self._current_zone_key = zone_key
+            self._current_zone_name = zone_name
+            self._stop_calibrate()
+            self._stop_finetune()
+            self._manual_hold_idx = None
+            self._refresh_variant_list()
+        x, y = player.get('locationX'), player.get('locationY')
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            self._player_pos = (float(x), float(y))
+        else:
+            self._player_pos = None
+        heading = player.get('heading')
+        self._player_heading = float(heading) if isinstance(heading, (int, float)) else None
+        elevation = player.get('elevation')
+        self._player_height = float(elevation) if isinstance(elevation, (int, float)) else None
+        zone_id = player.get('zoneId')
+        self._zone_id = int(zone_id) if isinstance(zone_id, (int, float)) else None
+        dots = payload.get('mapDots')
+        self._dots = [d for d in dots if isinstance(d, dict)] if isinstance(dots, list) else []
+        target = payload.get('target')
+        self._target_index = target.get('index') if isinstance(target, dict) else None
+        ws = payload.get('widescan')
+        self._widescan = ws if isinstance(ws, dict) and isinstance(ws.get('d'), list) else None
+        track = payload.get('wsTrack')
+        self._ws_track = track if isinstance(track, dict) else None
+        self._pulse = (self._pulse + 1) % 6
+        if self.auto_map_var.get() and not self._calibrating:
+            self._auto_select_map()
+        self._draw()
+
+    def _auto_select_map(self):
+        """Multi-map zones: switch to whichever map map.ini's boxes say
+        you're standing in. If you picked a map by hand, that choice holds
+        until the detected map changes (i.e. you move to another floor),
+        then auto-switching resumes. Keeps your version choice (v2 etc.)
+        when the new map number has the same version."""
+        if len(self._available_maps) < 2 or self._player_pos is None:
+            self._set_floor_label('')
+            return
+        idx = map_index_for_position(self._map_ini, self._zone_id,
+                                     self._player_pos[0], self._player_pos[1],
+                                     self._player_height)
+        if idx is None:
+            height = ('%.1f' % self._player_height) if self._player_height is not None else '?'
+            self._set_floor_label('auto: no floor match (height %s)' % height)
+            return
+        want_num = idx + 1
+        self._set_floor_label('auto: Map %d' % want_num)
+
+        if self._manual_hold_idx is not None:
+            if idx == self._manual_hold_idx:
+                self._set_floor_label('auto: Map %d (holding your pick)' % want_num)
+                return
+            self._manual_hold_idx = None  # you changed floors -- resume
+
+        current = self._current_map_entry()
+        if current is not None and current['num'] == want_num:
+            return
+        want_version = current['version'] if current is not None else 1
+        same_num = [m for m in self._available_maps if m['num'] == want_num]
+        if not same_num:
+            self._set_floor_label('auto: Map %d (no image for it)' % want_num)
+            return
+        chosen = next((m for m in same_num if m['version'] == want_version), same_num[0])
+        self.variant_var.set(chosen['label'])
+        self._update_calib_status()
+        self.auto_fit = True
+
+    def _set_floor_label(self, text):
+        if len(self._available_maps) > 1:
+            text = '(%d maps) %s' % (len(self._available_maps), text)
+        if self.map_count_label.cget('text') != text:
+            self.map_count_label.config(text=text)
+
+    # -- Watch list --------------------------------------------------------
+
+    def _show_options_menu(self):
+        btn = self.options_btn
+        self.options_menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+
+    def _update_watch_button(self):
+        n = len(self._watch_names)
+        self.watch_btn.config(text='Watch list (%d)' % n if n else 'Watch list...')
+
+    def _open_watch_list(self):
+        if self.watch_window is not None and self.watch_window.winfo_exists():
+            self.watch_window.lift()
+            return
+        self.watch_window = WatchListWindow(self, self._watch_names, self._set_watch_names)
+
+    def _set_watch_names(self, names):
+        self._watch_names = names
+        self._watch_patterns = [n.lower() for n in names]
+        save_current_watch(names)
+        self._update_watch_button()
+        self._draw()
+
+    def _draw_watch_ring(self, px, py):
+        # Pulses with the 5-per-second status updates, offset from the
+        # widescan-track pulse so the two never look identical.
+        phase = (self._pulse + 3) % 6
+        rr = 7 + (phase if phase <= 3 else 6 - phase) * 1.5
+        self.canvas.create_oval(px - rr, py - rr, px + rr, py + rr,
+                                outline=WATCH_COLOR, width=2)
+
+    # -- Calibration -------------------------------------------------------
+
+    def _points_for(self, entry):
+        path = entry['path']
+        if path not in self._calibrations:
+            self._calibrations[path] = load_calibration(path)
+        return self._calibrations[path]
+
+    def _toggle_finetune(self):
+        if self._finetuning:
+            self._stop_finetune()
+            return
+        entry = self._current_map_entry()
+        if entry is None:
+            return
+        _t, source, _r = self._transform_for(entry)
+        if source == 'manual':
+            self.calib_status.config(
+                text='This map is calibrated by hand, which overrides map.ini. Use Calibrate '
+                     'to add points instead, or Clear Calibration to go back to map.ini.',
+                fg=HP_LOW_COLOR)
+            return
+        if self._transform_for(entry, raw_ini=True)[0] is None:
+            self.calib_status.config(
+                text='Fine-tune needs a map.ini entry for this map; use Calibrate instead.',
+                fg=HP_LOW_COLOR)
+            return
+        self._stop_calibrate()
+        self._finetuning = True
+        self.canvas.focus_set()
+        self.finetune_btn.pack(side='right', padx=(6, 0), before=self.calib_status)
+        self.canvas.config(cursor='crosshair')
+        self.calib_status.config(
+            text='FINE-TUNE: stand still, then click exactly where you are on this map '
+                 '(compare with the in-game map). One click; Esc to cancel.', fg=ACCENT)
+
+    def _stop_finetune(self):
+        if not self._finetuning:
+            return
+        self._finetuning = False
+        self.finetune_btn.pack_forget()
+        self.canvas.config(cursor='')
+        self._update_calib_status()
+
+    def _apply_finetune_click(self, entry, px, py):
+        raw, _s, _r = self._transform_for(entry, raw_ini=True)
+        if raw is None or self._player_pos is None:
+            self._stop_finetune()
+            return
+        (ax, bx), (ay, by) = raw
+        wx, wy = self._player_pos
+        dx = px - (ax * wx + bx)
+        dy = py - (ay * wy + by)
+        if save_ini_offset(entry['path'], dx, dy):
+            self._offsets[entry['path']] = (dx, dy)
+        else:
+            self.calib_status.config(text='Could not save fine-tune next to the map image.',
+                                     fg=HP_LOW_COLOR)
+        self._finetuning = False
+        self.finetune_btn.pack_forget()
+        self.canvas.config(cursor='')
+        self._update_calib_status()
+        self._draw()
+
+    def _toggle_calibrate(self):
+        if self._calibrating:
+            self._stop_calibrate()
+            return
+        entry = self._current_map_entry()
+        if entry is None:
+            return
+        self._stop_finetune()
+        self._calibrating = True
+        self.canvas.focus_set()
+        self.calib_btn.pack(side='right', padx=(6, 0), before=self.calib_status)
+        self.canvas.config(cursor='crosshair')
+        self._update_calib_status()
+
+    def _stop_calibrate(self):
+        if not self._calibrating:
+            return
+        self._calibrating = False
+        self.calib_btn.pack_forget()
+        self.canvas.config(cursor='')
+        self._update_calib_status()
+
+    def _clear_calibration(self):
+        entry = self._current_map_entry()
+        if entry is None:
+            return
+        if not messagebox.askyesno('Clear Calibration',
+                                   'Remove all calibration points for %s?' % entry['label'],
+                                   parent=self):
+            return
+        self._calibrations[entry['path']] = []
+        self._offsets[entry['path']] = (0.0, 0.0)
+        try:
+            os.remove(calibration_path(entry['path']))
+        except OSError:
+            pass
+        self._update_calib_status()
+        self._draw()
+
+    def _on_canvas_click(self, event):
+        # Outside calibration modes a click starts a drag-to-pan.
+        if not self._finetuning and not self._calibrating:
+            self._on_drag_start(event)
+            return
+        if self._finetuning:
+            entry = self._current_map_entry()
+            if entry is not None:
+                self._apply_finetune_click(entry, *self._canvas_to_base(event))
+            return
+        if not self._calibrating:
+            return
+        entry = self._current_map_entry()
+        if entry is None:
+            return
+        if self._player_pos is None:
+            self.calib_status.config(
+                text='No position from the addon yet -- reload the addon after updating it.',
+                fg=HP_LOW_COLOR)
+            return
+        # Store in base-image pixels so the calibration is independent of zoom.
+        px, py = self._canvas_to_base(event)
+        wx, wy = self._player_pos
+        points = self._points_for(entry)
+        points.append({'wx': round(wx, 2), 'wy': round(wy, 2),
+                       'px': round(px, 1), 'py': round(py, 1)})
+        if not save_calibration(entry['path'], points):
+            self.calib_status.config(text='Could not save calibration file next to the map image.',
+                                     fg=HP_LOW_COLOR)
+            return
+        self._update_calib_status()
+        self._draw()
+
+    def _transform_for(self, entry, raw_ini=False):
+        """Returns (transform, source, reason). Your own clicks win when
+        they form a valid calibration; otherwise map.ini's line for this
+        zone and map number is used, scaled from its 256px units to the
+        image's real size. map.ini only describes the game's square map
+        framing, so non-square images (custom/remastered art) need clicks."""
+        points = self._points_for(entry)
+        manual, manual_reason = solve_calibration(points)
+        if manual is not None and not raw_ini:
+            return manual, 'manual', None
+        ini = self._map_ini.get((self._zone_id, entry['num'] - 1)) if self._zone_id is not None else None
+        if ini is None:
+            return None, None, ('no map.ini entry for this map' if not points else manual_reason)
+        size = self._base_sizes.get(entry['path'])
+        if size is None:
+            return None, None, 'image not loaded yet'
+        w, h = size
+        if w != h:
+            return None, None, ('image is %dx%d, not square, so map.ini doesn\'t fit it '
+                                '-- click Calibrate' % (w, h))
+        f = w / 256.0
+        a, b, c, d = ini['coef']
+        if raw_ini:
+            return ((a * f, b * f), (c * f, d * f)), 'ini', None
+        dx, dy = self._offset_for(entry)
+        source = 'ini-tuned' if (dx or dy) else 'ini'
+        return ((a * f, b * f + dx), (c * f, d * f + dy)), source, None
+
+    def _offset_for(self, entry):
+        path = entry['path']
+        if path not in self._offsets:
+            self._offsets[path] = load_ini_offset(path)
+        return self._offsets[path]
+
+    def _update_calib_status(self):
+        entry = self._current_map_entry()
+        if entry is None:
+            self.calib_status.config(text='')
+            return
+        points = self._points_for(entry)
+        transform, source, reason = self._transform_for(entry)
+        if self._finetuning:
+            return
+        if source == 'ini' and not self._calibrating:
+            self.calib_status.config(
+                text='Auto-calibrated from map.ini. Slightly off? Click Fine-tune once.', fg=MUTED)
+            return
+        if source == 'ini-tuned' and not self._calibrating:
+            dx, dy = self._offset_for(entry)
+            self.calib_status.config(
+                text='Auto-calibrated from map.ini, fine-tuned (%+.1f, %+.1f px).' % (dx, dy),
+                fg=MUTED)
+            return
+        if self._calibrating:
+            transform, reason = solve_calibration(points)
+            text = ('CALIBRATING (%d point%s): stand on a spot you can recognise on the map, '
+                    'then click that exact spot. Use spots far apart diagonally. Click Done '
+                    'or press Esc when finished.' % (len(points), '' if len(points) == 1 else 's'))
+            if transform is None and points:
+                text += '  [%s]' % reason
+            self.calib_status.config(text=text, fg=ACCENT)
+        elif transform is None:
+            self.calib_status.config(
+                text='Not calibrated (%s). Click Calibrate to set it by hand.' % reason, fg=MUTED)
+        else:
+            self.calib_status.config(
+                text='Calibrated by hand (%d points) -- Clear Calibration to use map.ini '
+                     'instead, if it has this map.' % len(points), fg=MUTED)
+
+    def _refresh_variant_list(self):
+        self._available_maps = self._maps_by_zone.get(self._current_zone_key, [])
+        labels = [m['label'] for m in self._available_maps]
+        self.variant_combo.config(values=labels)
+        if labels:
+            if self.variant_var.get() not in labels:
+                self.variant_var.set(labels[0])
+            self.map_count_label.config(
+                text=('(%d maps found)' % len(labels)) if len(labels) > 1 else '')
+        else:
+            self.variant_var.set('')
+            self.map_count_label.config(text='')
+        self._update_calib_status()
+
+    def _on_variant_selected(self, event=None):
+        # Picking a map by hand means you want that one -- hold it while
+        # you stay on the floor you're on now, so auto-switch doesn't flip
+        # it straight back; moving to another floor resumes auto-switching.
+        if self._player_pos is not None:
+            self._manual_hold_idx = map_index_for_position(
+                self._map_ini, self._zone_id, self._player_pos[0], self._player_pos[1],
+                self._player_height)
+        self._stop_calibrate()
+        self._update_calib_status()
+        self._zoom_fit()
+
+    def _current_map_entry(self):
+        label = self.variant_var.get()
+        for m in self._available_maps:
+            if m['label'] == label:
+                return m
+        return None
+
+    # -- Zoom (manual, and auto-fit-to-window as the default) ------------
+
+    def _zoom_in(self):
+        self.auto_fit = False
+        self.zoom_factor = min(4.0, self.zoom_factor * 1.25)
+        self._draw()
+
+    def _zoom_out(self):
+        self.auto_fit = False
+        self.zoom_factor = max(0.1, self.zoom_factor / 1.25)
+        self._draw()
+
+    def _zoom_fit(self):
+        self.auto_fit = True
+        self._draw()
+
+    def _on_mousewheel_zoom(self, event):
+        """Wheel zooms toward the point under the cursor, so whatever you're
+        pointing at stays under the pointer. Returns 'break' so the Counter
+        window's app-wide wheel binding doesn't also scroll it."""
+        if self._current_map_entry() is None or not hasattr(self, '_display_scale'):
+            return 'break'
+        base_x, base_y = self._canvas_to_base(event)
+        step = 1.15 if event.delta > 0 else 1 / 1.15
+        new_zoom = max(0.1, min(4.0, self.zoom_factor * step))
+        if new_zoom == self.zoom_factor:
+            return 'break'
+        self.auto_fit = False
+        self.zoom_factor = new_zoom
+        self._draw()
+        sx, sy = self._display_scale
+        region = self.canvas.cget('scrollregion').split()
+        if len(region) == 4:
+            rx0, ry0, rx1, ry1 = (float(v) for v in region)
+            if rx1 > rx0:
+                self.canvas.xview_moveto(max(0.0, (base_x * sx - event.x - rx0) / (rx1 - rx0)))
+            if ry1 > ry0:
+                self.canvas.yview_moveto(max(0.0, (base_y * sy - event.y - ry0) / (ry1 - ry0)))
+        self._draw_tooltip()
+        return 'break'
+
+    def _on_drag_start(self, event):
+        self._drag_from = (event.x, event.y)
+        self.canvas.scan_mark(event.x, event.y)
+
+    def _on_drag(self, event):
+        if self._calibrating or self._finetuning or getattr(self, '_drag_from', None) is None:
+            return
+        self.canvas.scan_dragto(event.x, event.y, gain=1)
+        self._mouse = None
+        self.canvas.delete('tooltip')
+
+    # -- Drawing -----------------------------------------------------------
+
+    def _message(self, text, color=MUTED):
+        w = max(self.canvas.winfo_width(), 1)
+        h = max(self.canvas.winfo_height(), 1)
+        self.canvas.config(scrollregion=(0, 0, w, h))
+        self.canvas.create_text(12, 12, anchor='nw', fill=color, font=(UI_FONT, 10),
+                                 width=w - 24 if w > 40 else 420, text=text)
+
+    def _image_size(self, img):
+        if PIL_AVAILABLE and isinstance(img, Image.Image):
+            return img.size
+        return img.width(), img.height()
+
+    def _draw(self):
+        self.canvas.delete('all')
+
+        if not self._current_zone_name:
+            self._message('Waiting for a status update from the addon...')
+            return
+
+        if not self._available_maps:
+            self._message(
+                'No map image found for "%s".\n\n'
+                'Add one to the Maps folder named either:\n'
+                '  %s.png\n'
+                'or, for multiple maps in this area:\n'
+                '  %s - Map 1.png\n'
+                '  %s - Map 2.png\n'
+                'or, for alternate versions of the same map:\n'
+                '  %s - Map 1 v2.png\n\n'
+                'Maps folder: %s' % (
+                    self._current_zone_name, self._current_zone_name,
+                    self._current_zone_name, self._current_zone_name,
+                    self._current_zone_name, MAPS_FOLDER))
+            return
+
+        entry = self._current_map_entry()
+        if entry is None:
+            self._message('Select a map from the dropdown above.')
+            return
+
+        base_photo = self._map_photo_cache.get(entry['path'])
+        if base_photo is None:
+            try:
+                base_photo = load_base_image(entry['path'])
+            except ImageLoadError as exc:
+                self._message(str(exc), HP_LOW_COLOR)
+                return
+            self._map_photo_cache[entry['path']] = base_photo
+
+        bw, bh = self._image_size(base_photo)
+        if entry['path'] not in self._base_sizes:
+            self._base_sizes[entry['path']] = (bw, bh)
+            self._update_calib_status()
+
+        if self.auto_fit:
+            cw = max(self.canvas.winfo_width(), 1)
+            ch = max(self.canvas.winfo_height(), 1)
+            # Fit the whole image to fill the window, preserving aspect
+            # ratio (never stretched non-uniformly) -- scales up as well as
+            # down. Capped at 4x so a small image in a huge window doesn't
+            # get scaled up into a massive intermediate image.
+            fit = min(cw / bw, ch / bh) if bw and bh else 1.0
+            self.zoom_factor = max(0.1, min(4.0, fit))
+            self.zoom_label.config(text='%d%% (fit)' % round(self.zoom_factor * 100))
+        else:
+            self.zoom_label.config(text='%d%%' % round(self.zoom_factor * 100))
+
+        display_photo = self._get_display_photo(entry['path'], base_photo)
+        self._current_display_photo = display_photo
+
+        dw, dh = self._image_size(display_photo)
+        self.canvas.create_image(0, 0, anchor='nw', image=display_photo)
+        # Center the map when it's smaller than the view: widen the scroll
+        # region equally on both sides instead of moving the image, so all
+        # image/canvas coordinate math stays the same.
+        cw = max(self.canvas.winfo_width(), 1)
+        ch = max(self.canvas.winfo_height(), 1)
+        x0 = -(cw - dw) / 2.0 if dw < cw else 0
+        y0 = -(ch - dh) / 2.0 if dh < ch else 0
+        self.canvas.config(scrollregion=(x0, y0, x0 + max(dw, cw), y0 + max(dh, ch)))
+        # The scale the image was ACTUALLY drawn at. Not zoom_factor:
+        # native Tk images can only scale by small fractions (e.g. 0.82
+        # becomes 4/5), and pixel rounding does the rest -- using the
+        # requested zoom made the dot drift every time the window resized.
+        self._display_scale = (dw / float(bw), dh / float(bh))
+        self._draw_overlay(entry)
+
+    def _canvas_to_base(self, event):
+        sx, sy = getattr(self, '_display_scale', (self.zoom_factor, self.zoom_factor))
+        return self.canvas.canvasx(event.x) / sx, self.canvas.canvasy(event.y) / sy
+
+    def _draw_overlay(self, entry):
+        sx, sy = self._display_scale
+        points = self._points_for(entry)
+
+        # Calibration clicks, shown while calibrating so you can see them.
+        if self._calibrating:
+            for p in points:
+                cx, cy = p['px'] * sx, p['py'] * sy
+                self.canvas.create_line(cx - 6, cy, cx + 6, cy, fill=ACCENT, width=2)
+                self.canvas.create_line(cx, cy - 6, cx, cy + 6, fill=ACCENT, width=2)
+
+        self._drawn_dots = []
+        transform, _source, _reason = self._transform_for(entry)
+        if transform is None or self._player_pos is None:
+            return
+        (ax, bx), (ay, by) = transform
+
+        self._draw_dots(entry, ax, bx, ay, by, sx, sy)
+
+        wx, wy = self._player_pos
+        cx = (ax * wx + bx) * sx
+        cy = (ay * wy + by) * sy
+
+        r = 6
+        self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r,
+                                fill='#4fc3f7', outline='white', width=2)
+        if self._player_heading is not None:
+            # Facing direction in world x/y, verified against in-game
+            # readings: heading h faces (cos h, -sin h). Pushed through the
+            # calibration's per-axis scales so a flipped image axis (map y
+            # grows downward, world y grows north) flips the arrow too.
+            h = self._player_heading
+            dx = ax * math.cos(h)
+            dy = ay * -math.sin(h)
+            length = math.hypot(dx, dy)
+            if length > 0:
+                dx, dy = dx / length, dy / length
+                tip = 18
+                self.canvas.create_line(cx, cy, cx + dx * tip, cy + dy * tip,
+                                        fill='white', width=3, arrow='last',
+                                        arrowshape=(8, 10, 4))
+        self._draw_tooltip()
+
+    def _draw_dots(self, entry, ax, bx, ay, by, sx, sy):
+        # In multi-map zones, only show entities on the map being viewed
+        # (same map.ini boxes the auto-switch uses). Entities that match no
+        # box are shown rather than hidden, so gaps in map.ini don't lose dots.
+        current_idx = entry['num'] - 1
+        filter_floors = (len({m['num'] for m in self._available_maps}) > 1
+                         and (self._zone_id, current_idx) in self._map_ini)
+        live_indexes = {d.get('i') for d in self._dots if d.get('i') is not None}
+        self._draw_widescan(live_indexes, ax, bx, ay, by, sx, sy)
+
+        r = 3.5
+        # mobs drawn over NPCs, and your target over everything
+        mobs_last = sorted(self._dots, key=lambda d: (
+            d.get('i') is not None and d.get('i') == self._target_index, d.get('t') == 'mob'))
+        for d in mobs_last:
+            kind = d.get('t')
+            style = DOT_STYLES.get(kind)
+            x, y = d.get('x'), d.get('y')
+            if (style is None or not self.dot_vars[kind].get()
+                    or not isinstance(x, (int, float)) or not isinstance(y, (int, float))):
+                continue
+            if filter_floors:
+                idx = map_index_for_position(self._map_ini, self._zone_id, x, y, d.get('z'))
+                if idx is not None and idx != current_idx:
+                    continue
+            fill = style['fill']
+            outline = '#1a1a1a'
+            width = 1
+            dr = r
+            is_target = d.get('i') is not None and d.get('i') == self._target_index
+            if is_target:
+                fill, dr, width = DOT_TARGET, r + 1, 1.5
+            elif kind == 'mob' and d.get('c') == 2:
+                fill = DOT_CLAIMED_OTHER
+            elif kind == 'mob' and d.get('c') == 1:
+                outline, width = 'white', 1.5  # claimed by you / your party
+            px = (ax * x + bx) * sx
+            py = (ay * y + by) * sy
+            watched = watch_matches(d.get('n'), self._watch_patterns)
+            if watched:
+                self._draw_watch_ring(px, py)
+            self.canvas.create_oval(px - dr, py - dr, px + dr, py + dr, fill=fill,
+                                    outline=outline, width=width)
+            text = ('★ ' if watched else '') + (d.get('n') or '?')
+            if kind == 'mob' and isinstance(d.get('h'), (int, float)):
+                text += '  %d%%' % d['h']
+            if is_target:
+                text += '  (target)'
+            self._drawn_dots.append((px, py, text))
+
+        self._draw_ws_track(ax, bx, ay, by, sx, sy)
+
+    def _draw_widescan(self, live_indexes, ax, bx, ay, by, sx, sy):
+        """Hollow rings for the last widescan's results. Anything also in
+        live range is skipped -- its live dot is more current."""
+        ws = self._widescan
+        if not ws or not self.widescan_var.get():
+            return
+        age = ws.get('s') if isinstance(ws.get('s'), (int, float)) else 0
+        if age > WS_HIDE_SECONDS:
+            return
+        dash = (2, 3) if age > WS_FADE_SECONDS else None
+        r = 4
+        for e in ws['d']:
+            if not isinstance(e, dict) or e.get('i') in live_indexes:
+                continue
+            x, y = e.get('x'), e.get('y')
+            if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+                continue
+            px = (ax * x + bx) * sx
+            py = (ay * y + by) * sy
+            is_target = e.get('i') is not None and e.get('i') == self._target_index
+            color = DOT_TARGET if is_target else WS_KIND_COLORS.get(e.get('k'), DOT_STYLES['npc']['fill'])
+            watched = watch_matches(e.get('n'), self._watch_patterns)
+            if watched:
+                self._draw_watch_ring(px, py)
+            self.canvas.create_oval(px - r, py - r, px + r, py + r, outline=color,
+                                    width=2, dash=dash)
+            text = ('★ ' if watched else '') + (e.get('n') or '?')
+            if isinstance(e.get('l'), (int, float)) and e['l'] > 0:
+                text += '  Lv.%d' % e['l']
+            text += '  (scanned %s ago)' % self._format_age(age)
+            self._drawn_dots.append((px, py, text))
+
+    @staticmethod
+    def _format_age(seconds):
+        seconds = int(seconds)
+        return '%ds' % seconds if seconds < 60 else '%dm %02ds' % (seconds // 60, seconds % 60)
+
+    def _draw_ws_track(self, ax, bx, ay, by, sx, sy):
+        """The widescan-tracked entity: a pulsing ring, live at any range."""
+        t = self._ws_track
+        if not t or not self.widescan_var.get():
+            return
+        x, y = t.get('x'), t.get('y')
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            return
+        px = (ax * x + bx) * sx
+        py = (ay * y + by) * sy
+        pulse = 6 + (self._pulse if self._pulse <= 3 else 6 - self._pulse) * 1.5
+        self.canvas.create_oval(px - pulse, py - pulse, px + pulse, py + pulse,
+                                outline=WS_TRACK_COLOR, width=2)
+        self.canvas.create_oval(px - 2.5, py - 2.5, px + 2.5, py + 2.5,
+                                fill=WS_TRACK_COLOR, outline='#1a1a1a')
+        text = (t.get('n') or '?') + '  (tracking)'
+        if self._player_pos is not None:
+            text += '  %.0f yalms' % math.hypot(x - self._player_pos[0], y - self._player_pos[1])
+        self._drawn_dots.append((px, py, text))
+
+    # -- Hover names -------------------------------------------------------
+
+    def _on_mouse_move(self, event):
+        self._mouse = (self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))
+        self._draw_tooltip()
+
+    def _on_mouse_leave(self, event=None):
+        self._mouse = None
+        self.canvas.delete('tooltip')
+
+    def _draw_tooltip(self):
+        self.canvas.delete('tooltip')
+        if self._mouse is None or not self._drawn_dots:
+            return
+        mx, my = self._mouse
+        near = [(math.hypot(px - mx, py - my), px, py, text)
+                for px, py, text in self._drawn_dots]
+        near = [n for n in near if n[0] <= 8]
+        if not near:
+            return
+        near.sort()
+        # Stack names when several dots overlap (e.g. a pack of mobs).
+        lines = []
+        for _dist, _px, _py, text in near[:6]:
+            if text not in lines:
+                lines.append(text)
+        if len(near) > 6:
+            lines.append('+%d more' % (len(near) - 6))
+        _d, px, py = near[0][:3]
+        label = self.canvas.create_text(px + 10, py - 10, anchor='sw', text='\n'.join(lines),
+                                        fill='white', font=(UI_FONT, 9), tags='tooltip')
+        x1, y1, x2, y2 = self.canvas.bbox(label)
+        # Keep the tooltip inside the visible map: flip it to the left of
+        # the dot near the right edge, and below the dot near the top.
+        view_left = self.canvas.canvasx(0)
+        view_top = self.canvas.canvasy(0)
+        view_right = view_left + self.canvas.winfo_width()
+        dx = (px - 10 - x2) if x2 + 6 > view_right else 0
+        dy = (py + 10 - y1) if y1 - 4 < view_top else 0
+        if dx or dy:
+            self.canvas.move(label, dx, dy)
+            x1, y1, x2, y2 = self.canvas.bbox(label)
+        bg = self.canvas.create_rectangle(x1 - 5, y1 - 3, x2 + 5, y2 + 3, fill=PANEL_BG,
+                                          outline=PANEL_BORDER, tags='tooltip')
+        self.canvas.tag_lower(bg, label)
+
+    def _get_display_photo(self, cache_key, base_photo):
+        """Returns a Tk-displayable image at the current zoom level.
+
+        For Pillow-backed images, this resizes to an exact arbitrary ratio
+        (much better quality than Tkinter's native approach, and precise
+        rather than approximated). For native tk.PhotoImage, Tkinter only
+        scales by integer zoom()/subsample() factors, so an arbitrary zoom
+        like 1.4x is approximated as a ratio (e.g. 7/5)."""
+        target = round(self.zoom_factor, 3)
+        full_key = (cache_key, target)
+        cached = self._scaled_photo_cache.get(full_key)
+        if cached is not None:
+            return cached
+
+        if PIL_AVAILABLE and isinstance(base_photo, Image.Image):
+            if target == 1.0:
+                result = ImageTk.PhotoImage(base_photo)
+            else:
+                w, h = base_photo.size
+                new_w = max(1, round(w * target))
+                new_h = max(1, round(h * target))
+                resized = base_photo.resize((new_w, new_h), Image.LANCZOS)
+                result = ImageTk.PhotoImage(resized)
+        elif target == 1.0:
+            result = base_photo
+        else:
+            frac = Fraction(target).limit_denominator(8)
+            num, den = frac.numerator, frac.denominator
+            result = base_photo
+            if num != 1:
+                result = result.zoom(num, num)
+            if den != 1:
+                result = result.subsample(den, den)
+
+        self._scaled_photo_cache[full_key] = result
+        if len(self._scaled_photo_cache) > 60:
+            self._scaled_photo_cache.clear()
+            self._scaled_photo_cache[full_key] = result
+        return result
+
+class ChatView(tk.Frame):
+    """Relayed chat log. Best-effort: this rides the same UDP status
+    frames as everything else, so a dropped packet means a dropped line --
+    fine for a glance-at-it companion display, not a substitute for the
+    game's own chat log if you need every line guaranteed.
+
+    history: lines received before this view existed (the app keeps them,
+    so popping the chat out or docking it back loses nothing)."""
+
+    def __init__(self, master, history=None):
+        super().__init__(master, bg=BG)
+
+        tk.Label(self, text='Best-effort relay over UDP: a dropped packet means a dropped line.',
+                 bg=BG, fg=MUTED, font=(UI_FONT, 8),
+                 justify='left').pack(anchor='w', padx=10, pady=(8, 4))
+
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
+        vbar = ttk.Scrollbar(body, orient='vertical')
+        self.text = tk.Text(body, bg=INSET_BG, fg=TEXT, wrap='word',
+                             yscrollcommand=vbar.set, state='disabled',
+                             font=(CJK_FONT, 10), relief='flat', padx=8, pady=6,
+                             highlightthickness=1, highlightbackground=INSET_BORDER,
+                             highlightcolor=INSET_BORDER)
+        vbar.config(command=self.text.yview)
+        vbar.pack(side='right', fill='y')
+        self.text.pack(side='left', fill='both', expand=True)
+        self.text.tag_configure('outgoing', foreground=ACCENT)
+        self.text.tag_configure('mode', foreground=MUTED)
+        if history:
+            self.update_payload({'chat': history})
+            self.text.see('end')
+
+    def update_payload(self, payload):
+        lines = payload.get('chat') or []
+        if not lines:
+            return
+        self.text.config(state='normal')
+        was_at_bottom = self.text.yview()[1] >= 0.999
+        for line in lines:
+            if not isinstance(line, dict):
+                continue
+            text = line.get('text', '')
+            outgoing = line.get('outgoing', False)
+            mode = line.get('mode')
+            label = line.get('label')
+            if outgoing:
+                prefix = 'You: '
+            elif label:
+                prefix = '%s: ' % label
+            elif mode is not None:
+                prefix = 'Mode %s: ' % mode
+            else:
+                prefix = ''
+            self.text.insert('end', prefix, ('mode',))
+            self.text.insert('end', text + '\n', ('outgoing',) if outgoing else ())
+        if was_at_bottom:
+            self.text.see('end')
+        self.text.config(state='disabled')
+
+
+class PartyView(tk.Frame):
+    """Party list: name, job/subjob, colored HP/MP/TP bars, and
+    buffs/debuffs (separated, color-coded) per member. Uses grid with
+    weighted rows/columns throughout, so resizing resizes everything
+    proportionally.
+
+    compact=True is the dashboard sidebar version: bars sit under the name
+    instead of beside it, and you're left out (your own panel is right
+    above it). auto_size=True (pop-out only) grows/shrinks the window to
+    fit the party."""
+
+    MAX_MEMBERS = 6
+    ROW_HEIGHT_ESTIMATE = 80   # rough pixel height of one member's card, for auto-sizing the window
+    BASE_HEIGHT = 85           # title label + toggle row + padding, before any member rows
+
+    def __init__(self, master, compact=False, auto_size=False, title='PARTY'):
+        super().__init__(master, bg=BG)
+        self.compact = compact
+        self.auto_size = auto_size
+        self._last_member_count = -1  # forces the first update_payload to size correctly
+
+        if title:
+            tk.Label(self, text=title, bg=BG, fg=MUTED,
+                     font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=10, pady=(10, 4))
+
+        self.body = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER,
+                              highlightthickness=1)
+        self.body.pack(fill='both', expand=True, padx=0 if compact else 10,
+                       pady=(0, 0 if compact else 10))
+        self.empty_label = tk.Label(self.body, text='Not in a party', bg=PANEL_BG,
+                                    fg=MUTED, font=(UI_FONT, 9))
+
+        # Rows start with zero weight -- a row only claims a share of the
+        # window's resizable space once a real member actually occupies it
+        # (set dynamically in update_payload as the party size changes),
+        # rather than every one of the 6 possible slots claiming space
+        # whether it's used or not.
+        self.body.grid_columnconfigure(0, weight=1)
+
+        self.rows = [self._build_row(self.body, i) for i in range(self.MAX_MEMBERS)]
+
+    def _build_row(self, parent, index):
+        card = tk.Frame(parent, bg=PANEL_BG, highlightbackground=GRID,
+                         highlightthickness=1)
+        card.grid(row=index, column=0, sticky='nsew', padx=4, pady=3)
+        card.grid_columnconfigure(0, weight=0)  # name
+        card.grid_columnconfigure(1, weight=0)  # job
+        # HP/MP/TP bars share the remaining width equally and stretch with
+        # the window -- this is what makes them actually scale on resize,
+        # rather than sitting at a fixed pixel width.
+        card.grid_columnconfigure(2, weight=1, uniform='bar')
+        card.grid_columnconfigure(3, weight=1, uniform='bar')
+        card.grid_columnconfigure(4, weight=1, uniform='bar')
+        # Most of any extra vertical space goes to the bars row; the
+        # buff/debuff text lines get a little too (helps if they wrap to
+        # more than one line) but stay comparatively compact.
+        card.grid_rowconfigure(0, weight=3)
+        card.grid_rowconfigure(1, weight=1)
+        card.grid_rowconfigure(2, weight=1)
+
+        name_var = tk.StringVar(value='')
+        job_var = tk.StringVar(value='')
+        name_label = tk.Label(card, textvariable=name_var, bg=PANEL_BG, fg=TEXT,
+                               font=(UI_FONT, 10), anchor='w')
+        job_label = tk.Label(card, textvariable=job_var, bg=PANEL_BG, fg=MUTED,
+                              font=(UI_FONT, 8), anchor='w')
+        hp_bar = StatBar(card, HP_COLOR, dynamic_hp=True, height=18)
+        mp_bar = StatBar(card, MP_COLOR, height=18)
+        tp_bar = StatBar(card, TP_COLOR, height=18)
+
+        if self.compact:
+            # Narrow sidebar: name + job on one line, the three bars on the
+            # line below, sharing the full width.
+            for bar in (hp_bar, mp_bar, tp_bar):
+                bar.configure(height=14)
+            card.grid_columnconfigure(0, weight=1, uniform='bar')
+            card.grid_columnconfigure(1, weight=1, uniform='bar')
+            card.grid_columnconfigure(2, weight=1, uniform='bar')
+            card.grid_columnconfigure(3, weight=0, uniform='')
+            card.grid_columnconfigure(4, weight=0, uniform='')
+            head = tk.Frame(card, bg=PANEL_BG)
+            head.grid(row=0, column=0, columnspan=3, sticky='ew', padx=6, pady=(4, 1))
+            name_label.destroy()
+            job_label.destroy()
+            name_label = tk.Label(head, textvariable=name_var, bg=PANEL_BG, fg=TEXT,
+                                  font=(UI_FONT, 10), anchor='w')
+            job_label = tk.Label(head, textvariable=job_var, bg=PANEL_BG, fg=GOLD,
+                                 font=(UI_FONT, 8), anchor='w')
+            name_label.pack(side='left')
+            job_label.pack(side='left', padx=(6, 0))
+            hp_bar.grid(row=1, column=0, sticky='ew', padx=(6, 1), pady=(0, 2))
+            mp_bar.grid(row=1, column=1, sticky='ew', padx=1, pady=(0, 2))
+            tp_bar.grid(row=1, column=2, sticky='ew', padx=(1, 6), pady=(0, 2))
+            card.grid_rowconfigure(0, weight=0)
+            card.grid_rowconfigure(1, weight=0)
+            buff_row, debuff_row = 2, 3
+        else:
+            name_label.grid(row=0, column=0, sticky='w', padx=(6, 2), pady=(4, 2))
+            job_label.grid(row=0, column=1, sticky='w', padx=(0, 4), pady=(4, 2))
+            hp_bar.grid(row=0, column=2, sticky='nsew', padx=1, pady=(4, 2))
+            mp_bar.grid(row=0, column=3, sticky='nsew', padx=1, pady=(4, 2))
+            tp_bar.grid(row=0, column=4, sticky='nsew', padx=1, pady=(4, 2))
+            buff_row, debuff_row = 1, 2
+
+        # Buffs and debuffs are separate labeled lines, color-matched to
+        # the HP palette (green-ish for buffs, red for debuffs) so they're
+        # distinguishable at a glance beyond just the text.
+        buffs_var = tk.StringVar(value='Buffs: --')
+        debuffs_var = tk.StringVar(value='Debuffs: --')
+        buffs_label = tk.Label(card, textvariable=buffs_var, bg=PANEL_BG, fg=HP_COLOR,
+                                font=(UI_FONT, 8), anchor='w', justify='left')
+        debuffs_label = tk.Label(card, textvariable=debuffs_var, bg=PANEL_BG, fg=HP_LOW_COLOR,
+                                  font=(UI_FONT, 8), anchor='w', justify='left')
+        buffs_label.grid(row=buff_row, column=0, columnspan=5, sticky='ew', padx=6, pady=(0, 1))
+        debuffs_label.grid(row=debuff_row, column=0, columnspan=5, sticky='ew', padx=6, pady=(0, 4))
+        if self.compact:
+            # Empty buff lines waste sidebar space; hide them until needed.
+            buffs_label.grid_remove()
+            debuffs_label.grid_remove()
+
+        def on_resize(event, bl=buffs_label, dl=debuffs_label):
+            wrap = max(event.width - 12, 50)
+            bl.config(wraplength=wrap)
+            dl.config(wraplength=wrap)
+        card.bind('<Configure>', on_resize)
+
+        return {
+            'card': card, 'name_var': name_var, 'job_var': job_var,
+            'hp_bar': hp_bar, 'mp_bar': mp_bar, 'tp_bar': tp_bar,
+            'buffs_var': buffs_var, 'debuffs_var': debuffs_var,
+            'buffs_label': buffs_label, 'debuffs_label': debuffs_label,
+        }
+
+    def update_payload(self, payload):
+        members = [m for m in (payload.get('partyMembers') or []) if isinstance(m, dict)]
+        if self.compact:
+            members = members[1:]  # the first entry is you, shown just above
+        count = len(members)
+        if count == 0:
+            self.empty_label.grid(row=0, column=0, sticky='w', padx=8, pady=6)
+        else:
+            self.empty_label.grid_remove()
+
+        if count != self._last_member_count:
+            self._last_member_count = count
+            for i in range(self.MAX_MEMBERS):
+                # Only rows actually holding a member claim a share of the
+                # window's resizable space -- unused rows get weight 0, so
+                # they don't stretch into blank space when the party is
+                # smaller than a full 6.
+                self.body.grid_rowconfigure(i, weight=1 if i < count else 0)
+
+            if self.auto_size:
+                window = self.winfo_toplevel()
+                try:
+                    current_width = window.winfo_width()
+                    if current_width <= 1:
+                        current_width = 520
+                except tk.TclError:
+                    current_width = 520
+                new_height = self.BASE_HEIGHT + max(1, count) * self.ROW_HEIGHT_ESTIMATE
+                # Only changes the CURRENT size -- the window stays freely
+                # resizable; this just tracks the party's actual size.
+                window.geometry('%dx%d' % (current_width, new_height))
+
+        for i, row in enumerate(self.rows):
+            if i >= len(members):
+                row['card'].grid_remove()
+                continue
+            member = members[i]
+            row['card'].grid()
+
+            name = member.get('name', '?')
+            job = member.get('job', '') or ''
+            subjob = member.get('subjob', '') or ''
+            job_text = job
+            if subjob:
+                job_text += '/' + subjob
+            row['name_var'].set(name)
+            row['job_var'].set(job_text or '--')
+
+            current_hp = member.get('currentHp', 0) or 0
+            max_hp = member.get('maxHp', 0) or 0
+            # Sidebar bars are narrow: show just the current value there.
+            row['hp_bar'].set(current_hp, max_hp or 1,
+                              label=str(int(current_hp)) if self.compact else None)
+
+            current_mp = member.get('currentMp', 0) or 0
+            max_mp = member.get('maxMp', 0) or 0
+            row['mp_bar'].set(current_mp, max_mp or 1,
+                              label=str(int(current_mp)) if self.compact else None)
+
+            tp = member.get('tp', 0) or 0
+            row['tp_bar'].set(tp, 3000, label=str(tp))
+
+            buff_names = []
+            debuff_names = []
+            for b in (member.get('activeBuffs') or []):
+                if not isinstance(b, dict):
+                    continue
+                label = b.get('name') or ('#%s' % b.get('id'))
+                remaining = b.get('secondsRemaining')
+                if isinstance(remaining, (int, float)):
+                    minutes, secs = divmod(int(remaining), 60)
+                    label = '%s (%d:%02d)' % (label, minutes, secs)
+                if b.get('harmful'):
+                    debuff_names.append(label)
+                else:
+                    buff_names.append(label)
+            row['buffs_var'].set('Buffs: ' + (', '.join(buff_names) if buff_names else '--'))
+            row['debuffs_var'].set('Debuffs: ' + (', '.join(debuff_names) if debuff_names else '--'))
+            if self.compact:
+                for names, label in ((buff_names, row['buffs_label']),
+                                     (debuff_names, row['debuffs_label'])):
+                    if names:
+                        label.grid()
+                    else:
+                        label.grid_remove()
+
+
+class CounterView(tk.Frame):
+    """Shows Counter's tracked state as a MogWatch tab. Counter is merged
+    directly into mogwatch.lua now (no separate addon file), reporting its
+    state as part of the same regular status payload as player/target/
+    party data. Interactive controls here send plain "counter ..."
+    commands back through the viewer's CommandServer, which relays them
+    into the game's chat input via windower.chat.input() -- FFXI then
+    routes "//counter ..." to the merged command handler exactly as if
+    typed directly, so this window itself contains no tracking/detection
+    logic of its own."""
+
+    FLASH_DURATION = 5.0  # seconds, matching the original addon's own timing
+
+    def __init__(self, master, command_server):
+        super().__init__(master, bg=BG)
+        self.command_server = command_server
+
+        # Flash-on-change state, tracked independently of the row widgets
+        # themselves (which get destroyed and rebuilt on every update) --
+        # keyed by (category, item_name) -> last known numeric value, and
+        # (category, item_name) -> (color, expiry_time) for anything
+        # currently flashing. Checked fresh against the wall clock each
+        # time a row is rendered, rather than using a scheduled timer.
+        self._last_values = {}
+        self._flash_state = {}
+        self._last_item_snapshot = None
+        self._has_rendered_once = False
+        self._last_payload = {}
+
+        header = tk.Frame(self, bg=BG)
+        header.pack(fill='x', padx=10, pady=(10, 4))
+        tk.Label(header, text='COUNTER', bg=BG, fg=MUTED,
+                 font=(UI_FONT, 9, 'bold')).pack(side='left')
+        self.player_var = tk.StringVar(value='')
+        tk.Label(header, textvariable=self.player_var, bg=BG, fg=MUTED,
+                 font=(UI_FONT, 8)).pack(side='left', padx=(8, 0))
+
+        # Add-item row
+        add_row = tk.Frame(self, bg=BG)
+        add_row.pack(fill='x', padx=10, pady=(0, 4))
+        self.add_entry = tk.Entry(add_row, bg=INSET_BG, fg=TEXT, insertbackground=TEXT,
+                                   relief='flat', highlightthickness=1,
+                                   highlightbackground=INSET_BORDER, highlightcolor=GOLD,
+                                   font=(UI_FONT, 10))
+        self.add_entry.pack(side='left', fill='x', expand=True, ipady=3)
+        self.add_entry.bind('<Return>', lambda e: self._add_item())
+        ttk.Button(add_row, text='Add', command=self._add_item).pack(side='left', padx=(4, 0))
+
+        # Toggle row: auto-add categories + quiet mode
+        toggle_row = tk.Frame(self, bg=BG)
+        toggle_row.pack(fill='x', padx=10, pady=(0, 6))
+        self.toggle_buttons = {}
+        self.toggle_labels = {}
+        for key, label in (('drop', 'Drop'), ('personal', 'Personal'),
+                            ('usable', 'Usable'), ('gil', 'Gil'), ('quiet', 'Quiet')):
+            # Starts in the themed "off" look; the first counter update
+            # repaints it gold if that category is on.
+            btn = tk.Button(toggle_row, text=label, relief='flat',
+                             command=lambda k=key: self._toggle_auto(k),
+                             bg=BUTTON_BG, fg=MUTED, activebackground=BUTTON_HOVER,
+                             activeforeground=TEXT, bd=0, highlightthickness=1,
+                             highlightbackground=INSET_BORDER, font=(UI_FONT, 9),
+                             padx=8, pady=2, cursor='hand2')
+            btn.pack(side='left', padx=(0, 4))
+            self.toggle_buttons[key] = btn
+            self.toggle_labels[key] = label
+        ttk.Button(toggle_row, text='Clear All', command=self._clear_all).pack(side='left', padx=(4, 0))
+
+        # Scrollable body for the item sections
+        outer = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER,
+                          highlightthickness=1)
+        outer.pack(fill='both', expand=True, padx=10, pady=(0, 6))
+        canvas = tk.Canvas(outer, bg=PANEL_BG, highlightthickness=0)
+        vbar = ttk.Scrollbar(outer, orient='vertical', command=canvas.yview)
+        canvas.configure(yscrollcommand=vbar.set)
+        vbar.pack(side='right', fill='y')
+        canvas.pack(side='left', fill='both', expand=True)
+        self.body = tk.Frame(canvas, bg=PANEL_BG)
+        body_window = canvas.create_window((0, 0), window=self.body, anchor='nw')
+        self.body.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>', lambda e: canvas.itemconfig(body_window, width=e.width))
+        # Wheel scrolls the list only while the pointer is over it -- a
+        # permanent app-wide binding would hijack scrolling everywhere
+        # else in the dashboard.
+        def wheel(e):
+            canvas.yview_scroll(int(-e.delta / 60), 'units')
+        outer.bind('<Enter>', lambda e: canvas.bind_all('<MouseWheel>', wheel))
+        outer.bind('<Leave>', lambda e: canvas.unbind_all('<MouseWheel>'))
+
+        self.gil_var = tk.StringVar(value='Gil: 0')
+        self.gil_label = tk.Label(self.body, textvariable=self.gil_var, bg=PANEL_BG, fg=TP_COLOR,
+                                   font=(UI_FONT, 10, 'bold'))
+        # Not packed here -- only shown once gil > 0, same as the item
+        # categories.
+
+        self.section_frames = {}
+        self.section_headers = {}
+        for key, title in (('dropItems', 'Item Drops'), ('personalItems', 'Personal Drops'),
+                            ('usableItems', 'Usable Items'), ('ammoItems', 'Equipped Ammo'),
+                            ('keyItems', 'Key Items')):
+            header_label = tk.Label(self.body, text=title, bg=PANEL_BG, fg=MUTED,
+                                     font=(UI_FONT, 9, 'bold'))
+            frame = tk.Frame(self.body, bg=PANEL_BG)
+            # Not packed here -- starts hidden. _render_section() packs a
+            # category's header+frame the first time it actually has an
+            # item, and unpacks it again if it becomes empty.
+            self.section_frames[key] = frame
+            self.section_headers[key] = header_label
+
+        # Sets management
+        sets_row = tk.Frame(self, bg=BG)
+        sets_row.pack(fill='x', padx=10, pady=(0, 4))
+        tk.Label(sets_row, text='Sets:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(side='left')
+        self.sets_var = tk.StringVar(value='')
+        self.sets_combo = ttk.Combobox(sets_row, textvariable=self.sets_var, state='readonly', width=14)
+        self.sets_combo.pack(side='left', padx=(4, 4))
+        ttk.Button(sets_row, text='Load', command=self._load_set).pack(side='left')
+        ttk.Button(sets_row, text='Save As...', command=self._save_set).pack(side='left', padx=(4, 0))
+        ttk.Button(sets_row, text='Delete', command=self._delete_set).pack(side='left', padx=(4, 0))
+
+        # Focus item
+        focus_row = tk.Frame(self, bg=BG)
+        focus_row.pack(fill='x', padx=10, pady=(0, 10))
+        tk.Label(focus_row, text='Focus:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(side='left')
+        self.focus_var = tk.StringVar(value='(none)')
+        tk.Label(focus_row, textvariable=self.focus_var, bg=BG, fg=TEXT,
+                 font=(UI_FONT, 8)).pack(side='left', padx=(4, 8))
+        ttk.Button(focus_row, text='Clear Focus', command=self._clear_focus).pack(side='left')
+
+        self.after(1000, self._flash_expiry_tick)
+
+    # -- Command helpers ---------------------------------------------------
+
+    def _send(self, command_text):
+        # queue_game_command() on the addon side passes this straight to
+        # windower.chat_input() with no prefix added -- without the
+        # leading "//" here, the text gets typed as a normal chat message
+        # instead of being recognized as an addon command at all.
+        if not self.command_server.send_command('//' + command_text):
+            self.player_var.set('(not connected to game -- reload the addon?)')
+
+    def _add_item(self):
+        name = self.add_entry.get().strip()
+        if not name:
+            return
+        self._send('counter add %s' % name)
+        self.add_entry.delete(0, 'end')
+
+    def _toggle_auto(self, key):
+        current = {
+            'drop': self._last_payload.get('autoAddDrop'),
+            'personal': self._last_payload.get('autoAddPersonal'),
+            'usable': self._last_payload.get('autoAddUsable'),
+            'gil': self._last_payload.get('autoAddGil'),
+            'quiet': self._last_payload.get('quietMode'),
+        }.get(key)
+        if key == 'quiet':
+            self._send('counter quiet')
+            return
+        new_value = 'off' if current else 'on'
+        self._send('counter auto %s %s' % (key, new_value))
+
+    def _load_set(self):
+        name = self.sets_var.get().strip()
+        if name:
+            self._send('counter set %s' % name)
+
+    def _save_set(self):
+        name = self.add_entry.get().strip()
+        if not name:
+            return
+        self._send('counter addset %s' % name)
+        self.add_entry.delete(0, 'end')
+
+    def _delete_set(self):
+        name = self.sets_var.get().strip()
+        if name:
+            self._send('counter deleteset %s' % name)
+
+    def _clear_focus(self):
+        self._send('counter unfocus')
+
+    def _clear_all(self):
+        if messagebox.askyesno(
+                'Clear All Tracking',
+                'This clears Item Drops, Personal Drops, Usable Items, and '
+                'Key Items entirely (only Equipped Ammo is unaffected, '
+                'since it auto-tracks from what you have equipped). '
+                'This cannot be undone. Continue?'):
+            self._send('counter clear')
+
+    # -- Data update --------------------------------------------------------
+
+    def update_payload(self, counter_data):
+        if not isinstance(counter_data, dict):
+            return
+        self._last_payload = counter_data
+
+        player_name = counter_data.get('playerName') or ''
+        self.player_var.set(player_name)
+
+        gil = counter_data.get('gil', 0)
+        if gil:
+            self.gil_var.set('Gil: %s' % gil)
+            if not self.gil_label.winfo_ismapped():
+                self.gil_label.pack(anchor='w', padx=8, pady=(8, 6))
+        else:
+            self.gil_label.pack_forget()
+
+        for key, is_on in (('drop', counter_data.get('autoAddDrop')),
+                            ('personal', counter_data.get('autoAddPersonal')),
+                            ('usable', counter_data.get('autoAddUsable')),
+                            ('gil', counter_data.get('autoAddGil')),
+                            ('quiet', counter_data.get('quietMode'))):
+            btn = self.toggle_buttons.get(key)
+            if btn is not None:
+                base_label = self.toggle_labels.get(key, key)
+                # Windows' native button theming frequently ignores a plain
+                # tk.Button's bg= color entirely, so relying on color alone
+                # (as this used to) can silently show no visible state
+                # change at all. The label text itself always renders
+                # correctly regardless of platform/theme, so state is
+                # spelled out there; color is kept as a secondary cue where
+                # the platform happens to honor it.
+                state_word = 'ON' if is_on else 'OFF'
+                # On = gold "lit" button, off = plain navy -- same language
+                # as the rest of the theme instead of traffic-light colors.
+                btn.configure(text='%s: %s' % (base_label, state_word),
+                              bg=(GOLD if is_on else BUTTON_BG),
+                              fg=(BG if is_on else MUTED),
+                              activebackground=(GOLD_LIGHT if is_on else BUTTON_HOVER),
+                              activeforeground=(BG if is_on else TEXT),
+                              highlightthickness=1, highlightbackground=INSET_BORDER,
+                              bd=0, font=(UI_FONT, 9), padx=8, pady=2)
+
+        self.sets_combo.config(values=counter_data.get('savedSets') or [])
+
+        focus_name = counter_data.get('focusItemName') or ''
+        self.focus_var.set(focus_name if focus_name else '(none)')
+
+        item_snapshot = (
+            counter_data.get('dropItems'), counter_data.get('personalItems'),
+            counter_data.get('usableItems'), counter_data.get('ammoItems'),
+            counter_data.get('keyItems'),
+        )
+        if item_snapshot != self._last_item_snapshot:
+            self._last_item_snapshot = item_snapshot
+            self._render_all_sections()
+
+    def _render_all_sections(self):
+        counter_data = self._last_payload
+        # Unpack everything first, so _render_section's repacking below
+        # always establishes the correct category order (Item Drops,
+        # Personal, Usable, Ammo, Key), regardless of which categories
+        # happened to receive their first item first.
+        for key in ('dropItems', 'personalItems', 'usableItems', 'ammoItems', 'keyItems'):
+            self.section_headers[key].pack_forget()
+            self.section_frames[key].pack_forget()
+
+        self._render_section('dropItems', counter_data.get('dropItems') or [],
+                              show_count=True, removable=True, resettable=True)
+        self._render_section('personalItems', counter_data.get('personalItems') or [],
+                              show_count=True, removable=True, resettable=True)
+        self._render_section('usableItems', counter_data.get('usableItems') or [],
+                              show_inventory=True, removable=True)
+        self._render_section('ammoItems', counter_data.get('ammoItems') or [],
+                              show_inventory=True, removable=False)
+        self._render_section('keyItems', counter_data.get('keyItems') or [],
+                              removable=False)
+
+        self._has_rendered_once = True
+
+    def _flash_expiry_tick(self):
+        if not self.winfo_exists():
+            return  # this copy was replaced (popped out / docked back)
+        # Rebuilding on every single incoming payload (up to ~5x/second)
+        # caused visible flicker even when nothing had actually changed --
+        # update_payload() now skips rebuilding unless the item data
+        # itself changed. But a flash still needs to fade back to normal
+        # after its 5-second window even if no new data arrives in the
+        # meantime, so this runs independently, on its own much slower
+        # 1-second timer, purely to catch expired flashes.
+        if self._flash_state and self._last_payload:
+            self._render_all_sections()
+        self.after(1000, self._flash_expiry_tick)
+
+    def _render_section(self, key, items, show_count=False, show_inventory=False,
+                         removable=False, resettable=False):
+        frame = self.section_frames[key]
+        header_label = self.section_headers.get(key)
+        for child in frame.winfo_children():
+            child.destroy()
+
+        if not items:
+            # Hide the whole category (header included) rather than showing
+            # an empty "(none)" section -- only appears once you've
+            # actually received something in it.
+            frame.pack_forget()
+            if header_label is not None:
+                header_label.pack_forget()
+            return
+
+        if header_label is not None and not header_label.winfo_ismapped():
+            header_label.pack(anchor='w', padx=8, pady=(6, 2))
+        if not frame.winfo_ismapped():
+            frame.pack(fill='x', padx=8)
+
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            name = item.get('name', '?')
+            display_name = item.get('displayName') or name
+            row = tk.Frame(frame, bg=PANEL_BG)
+            row.pack(fill='x', pady=1)
+
+            text = display_name
+            tracked_value = None
+            if show_count:
+                session_count = item.get('sessionCount', 0)
+                lifetime_count = item.get('count', 0)
+                text += '  %s [%s]' % (session_count, lifetime_count)
+                tracked_value = lifetime_count
+            elif show_inventory:
+                inv_count = item.get('inventoryCount', 0)
+                text += '  (Inv: %s)' % inv_count
+                tracked_value = inv_count
+
+            fg_color = TEXT
+            if tracked_value is not None:
+                fg_color = self._check_flash(key, name, tracked_value)
+
+            label = tk.Label(row, text=text, bg=PANEL_BG, fg=fg_color, font=(UI_FONT, 9),
+                              anchor='w', cursor='hand2' if (removable or resettable) else '')
+            label.pack(side='left', fill='x', expand=True)
+
+            if removable or resettable:
+                label.bind('<Button-1>',
+                            lambda e, n=name: self._open_item_menu(e, n, resettable, removable))
+
+    def _check_flash(self, category, item_name, current_value):
+        """Compares current_value against what was last seen for this item
+        and starts a flash if it changed (green for an increase, red for a
+        decrease) -- including the item's very first appearance on the
+        list (also green), UNLESS this is the first render ever (right
+        when the window opens), where everything already present would
+        otherwise incorrectly flash as "just added". Returns the color
+        this row should currently render as -- either an active flash
+        color, or the normal text color once the flash has expired. State
+        is looked up by (category, item_name) rather than tied to any
+        widget, since rows are destroyed and rebuilt on every update."""
+        state_key = (category, item_name)
+        last_value = self._last_values.get(state_key)
+
+        if last_value is None:
+            if self._has_rendered_once:
+                # Genuinely new to the list, not just "window just opened
+                # and this is the first time we've looked" -- flash green.
+                self._flash_state[state_key] = (HP_COLOR, time.time() + self.FLASH_DURATION)
+        elif current_value != last_value:
+            color = HP_COLOR if current_value > last_value else HP_LOW_COLOR
+            self._flash_state[state_key] = (color, time.time() + self.FLASH_DURATION)
+
+        self._last_values[state_key] = current_value
+
+        flash = self._flash_state.get(state_key)
+        if flash is not None:
+            color, expires_at = flash
+            if time.time() < expires_at:
+                return color
+            del self._flash_state[state_key]
+
+        return TEXT
+
+    def _open_item_menu(self, event, item_name, resettable, removable):
+        menu = tk.Menu(self, tearoff=0, bg=PANEL_BG, fg=TEXT,
+                        activebackground=ACCENT, activeforeground=BG)
+        if resettable:
+            menu.add_command(label='Reset Count',
+                              command=lambda: self._send('counter resetitem %s' % item_name))
+        if removable:
+            menu.add_command(label='Remove',
+                              command=lambda: self._send('counter remove %s' % item_name))
+        menu.tk_popup(event.x_root, event.y_root)
+
+
+class ViewerApp:
+    def __init__(self, root, port):
+        self.root = root
+        self.port = port
+        self.queue = queue.Queue()
+        self.stop_event = threading.Event()
+        self.views = {}          # key -> view docked in the dashboard (None while popped out)
+        self.popouts = {}        # key -> PopoutWindow currently holding that view
+        self.chat_history = []   # kept here so chat survives pop-out / dock-back
+        self._last_payload = None
+
+        root.title('MogWatch')
+        root.geometry('1180x800')
+        root.minsize(900, 600)
+        root.configure(bg=BG)
+        self._set_window_icon(root)
+        self._setup_style()
+
+        # Created before the views: the Counter panel sends commands with it.
+        self.command_server = CommandServer(self.port, self.queue)
+
+        # -- Header: title, connection status, stay-on-top ----------------
+        header = tk.Frame(root, bg=BG)
+        header.pack(fill='x', padx=12, pady=(10, 6))
+        tk.Label(header, text='MogWatch', bg=BG, fg=GOLD_LIGHT,
+                 font=(UI_FONT, 16)).pack(side='left')
+        self.status_var = tk.StringVar(value='Starting...')
+        tk.Label(header, textvariable=self.status_var, bg=BG, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(side='left', padx=(12, 0), pady=(5, 0))
+        self._topmost_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            header, text='Stay on top', variable=self._topmost_var,
+            command=lambda: root.attributes('-topmost', self._topmost_var.get()),
+            bg=BG, fg=MUTED, selectcolor=PANEL_BG, activebackground=BG,
+            activeforeground=TEXT, font=(UI_FONT, 8),
+        ).pack(side='right')
+        self.app_menu = tk.Menu(root, tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD,
+                                activeforeground=BG, bd=1, relief='solid', font=(UI_FONT, 9))
+        self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
+        self.app_menu.add_separator()
+        self.app_menu.add_command(label='About and credits', command=self._show_credits)
+        self.menu_btn = ttk.Button(header, text='Menu ▾', command=self._show_app_menu)
+        self.menu_btn.pack(side='right', padx=(0, 10))
+        tk.Frame(root, bg=INSET_BORDER, height=1).pack(fill='x', padx=12)
+
+        body = tk.Frame(root, bg=BG)
+        body.pack(fill='both', expand=True, padx=12, pady=(8, 12))
+
+        # -- Left sidebar: you, your target, your party -------------------
+        sidebar = tk.Frame(body, bg=BG, width=330)
+        sidebar.pack(side='left', fill='y')
+        sidebar.pack_propagate(False)
+        self.content_area = sidebar   # _panel() and the update notice build into this
+        self._build_player_panel()
+        self._build_target_panel()
+
+        party_head = tk.Frame(sidebar, bg=BG)
+        party_head.pack(fill='x', pady=(8, 2))
+        tk.Label(party_head, text='PARTY', bg=BG, fg=MUTED,
+                 font=(UI_FONT, 9, 'bold')).pack(side='left')
+        self.party_popout_btn = ttk.Button(party_head, text='⇱ Pop out',
+                                           command=lambda: self._toggle_popout('party'))
+        self.party_popout_btn.pack(side='right')
+        self.party_slot = tk.Frame(sidebar, bg=BG)
+        self.party_slot.pack(fill='x')
+
+        # -- Main area: Map / Counter / Chat tabs --------------------------
+        main = tk.Frame(body, bg=BG)
+        main.pack(side='left', fill='both', expand=True, padx=(12, 0))
+        self.notebook = ttk.Notebook(main)
+        self.notebook.pack(fill='both', expand=True)
+        self.slots = {'party': self.party_slot}
+        for key, label in (('map', 'Map'), ('counter', 'Counter'), ('chat', 'Chat')):
+            frame = tk.Frame(self.notebook, bg=BG)
+            self.notebook.add(frame, text='  %s  ' % label)
+            self.slots[key] = frame
+        self.popout_btn = ttk.Button(main, text='⇱ Pop out',
+                                     command=lambda: self._toggle_popout(self._current_tab()))
+        self.popout_btn.place(in_=self.notebook, relx=1.0, y=0, anchor='ne')
+        self.notebook.bind('<<NotebookTabChanged>>', lambda e: self._update_popout_button())
+
+        for key in ('map', 'counter', 'chat', 'party'):
+            self._dock(key)
+
+        self.thread = threading.Thread(
+            target=udp_listener, args=(self.port, self.queue, self.stop_event),
+            daemon=True)
+        self.thread.start()
+        self.command_server.start()
+
+        root.protocol('WM_DELETE_WINDOW', self.on_close)
+        self.root.after(50, self.poll_queue)
+        # A couple seconds after startup, not blocking initial UI setup --
+        # this is a background convenience check, not something that
+        # should hold up the app appearing.
+        self.root.after(2000, self._start_update_check)
+        self.root.after(1200, self._offer_shortcut_once)
+
+    # -- App menu: desktop shortcut, credits ------------------------------
+
+    def _show_app_menu(self):
+        btn = self.menu_btn
+        self.app_menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+
+    def _make_shortcut(self):
+        ok, message = create_desktop_shortcut()
+        (messagebox.showinfo if ok else messagebox.showerror)('Desktop shortcut', message,
+                                                             parent=self.root)
+
+    def _show_credits(self):
+        messagebox.showinfo('About MogWatch',
+                            'MogWatch %s\n\n%s' % (MOGWATCH_VERSION, CREDITS_TEXT),
+                            parent=self.root)
+
+    def _offer_shortcut_once(self):
+        """First launch of the .exe on a PC: offer a desktop shortcut, once.
+        Running the .py (i.e. you, developing) never asks."""
+        if not getattr(sys, 'frozen', False) or sys.platform != 'win32':
+            return
+        settings = load_viewer_settings()
+        if settings.get('shortcutOffered'):
+            return
+        settings['shortcutOffered'] = True
+        save_viewer_settings(settings)
+        if os.path.exists(desktop_shortcut_path()):
+            return
+        if messagebox.askyesno('Desktop shortcut',
+                               'Add a MogWatch shortcut to your desktop?\n\n'
+                               '(You can also do this later from Menu at the top right.)',
+                               parent=self.root):
+            self._make_shortcut()
+
+    def _start_update_check(self):
+        def worker():
+            is_newer, latest_version, release_url = check_for_updates()
+            if is_newer:
+                self.queue.put(('update_available', (latest_version, release_url)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_update_notice(self, latest_version, release_url):
+        notice = tk.Frame(self.content_area, bg=ACCENT)
+        existing_children = self.content_area.winfo_children()
+        if existing_children:
+            notice.pack(fill='x', pady=(0, 8), before=existing_children[0])
+        else:
+            notice.pack(fill='x', pady=(0, 8))
+        label = tk.Label(
+            notice, bg=ACCENT, fg=BG, font=(UI_FONT, 9, 'bold'),
+            text='MogWatch %s is available (you have %s) -- click to download' % (
+                latest_version, MOGWATCH_VERSION),
+            cursor='hand2')
+        label.pack(fill='x', padx=8, pady=6)
+        label.bind('<Button-1>', lambda e: webbrowser.open(release_url))
+
+    def _set_window_icon(self, root):
+        # mogwatch.ico either sits next to the plain script, or (once
+        # packaged) is bundled INTO the .exe via --add-data and extracted
+        # to a temp folder at runtime -- bundled_asset_dir() resolves
+        # correctly for both. iconbitmap with a .ico is Windows-specific;
+        # harmless no-op (caught) on any other platform or if missing.
+        icon_path = os.path.join(bundled_asset_dir(), 'mogwatch.ico')
+        try:
+            root.iconbitmap(icon_path)
+        except tk.TclError:
+            pass
+
+    def _setup_style(self):
+        apply_theme(self.root)
+
+    def _panel(self, title):
+        outer = tk.Frame(self.content_area, bg=BG)
+        outer.pack(fill='x', pady=8)
+        card = tk.Frame(outer, bg=PANEL_BG, highlightbackground=PANEL_BORDER,
+                         highlightthickness=1)
+        card.pack(fill='both', expand=True)
+        ttk.Label(card, text=title, style='Muted.TLabel',
+                  font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=10, pady=(8, 0))
+        return card
+
+    def _build_player_panel(self):
+        card = self._panel('PLAYER')
+
+        name_row = tk.Frame(card, bg=PANEL_BG)
+        name_row.pack(fill='x', padx=10, pady=(4, 6))
+        self.name_var = tk.StringVar(value='--')
+        self.job_var = tk.StringVar(value='--')
+        ttk.Label(name_row, textvariable=self.name_var, style='Panel.TLabel',
+                  font=(UI_FONT, 15)).pack(side='left')
+        ttk.Label(name_row, textvariable=self.job_var, style='Muted.TLabel',
+                  font=(UI_FONT, 10)).pack(side='left', padx=(8, 0))
+
+        bars = tk.Frame(card, bg=PANEL_BG)
+        bars.pack(fill='x', padx=10, pady=(0, 8))
+        self.hp_bar = StatBar(bars, HP_COLOR, dynamic_hp=True)
+        self.hp_bar.pack(fill='x', pady=2)
+        self.mp_bar = StatBar(bars, MP_COLOR)
+        self.mp_bar.pack(fill='x', pady=2)
+        self.tp_bar = StatBar(bars, TP_COLOR)
+        self.tp_bar.pack(fill='x', pady=2)
+
+        info_row = tk.Frame(card, bg=PANEL_BG)
+        info_row.pack(fill='x', padx=10, pady=(0, 6))
+        self.zone_var = tk.StringVar(value='--')
+        ttk.Label(info_row, text='Zone:', style='Muted.TLabel').pack(side='left')
+        ttk.Label(info_row, textvariable=self.zone_var, style='Panel.TLabel').pack(
+            side='left', padx=(4, 0))
+
+        ttk.Label(card, text='Buffs', style='Muted.TLabel').pack(
+            anchor='w', padx=10, pady=(2, 0))
+        self.buffs_var = tk.StringVar(value='(none)')
+        tk.Label(card, textvariable=self.buffs_var, bg=PANEL_BG, fg=HP_COLOR,
+                 font=(UI_FONT, 9), wraplength=290, justify='left').pack(
+            anchor='w', padx=10, pady=(0, 4))
+
+        ttk.Label(card, text='Debuffs', style='Muted.TLabel').pack(
+            anchor='w', padx=10, pady=(0, 0))
+        self.debuffs_var = tk.StringVar(value='(none)')
+        tk.Label(card, textvariable=self.debuffs_var, bg=PANEL_BG, fg=HP_LOW_COLOR,
+                 font=(UI_FONT, 9), wraplength=290, justify='left').pack(
+            anchor='w', padx=10, pady=(0, 10))
+
+    def _build_target_panel(self):
+        card = self._panel('TARGET')
+        self.target_card = card
+
+        row = tk.Frame(card, bg=PANEL_BG)
+        row.pack(fill='x', padx=10, pady=(4, 4))
+        self.target_name_var = tk.StringVar(value='(no target)')
+        ttk.Label(row, textvariable=self.target_name_var, style='Panel.TLabel',
+                  font=(UI_FONT, 12)).pack(side='left')
+        self.target_distance_var = tk.StringVar(value='')
+        ttk.Label(row, textvariable=self.target_distance_var, style='Muted.TLabel').pack(
+            side='right')
+
+        self.target_hp_bar = StatBar(card, TARGET_COLOR)
+        self.target_hp_bar.pack(fill='x', padx=10, pady=(0, 10))
+
+    # -- Docking and popping out ------------------------------------------
+    #
+    # Tk can't move a widget between windows, so popping out builds a fresh
+    # view in a new window and docking back builds a fresh one in the
+    # dashboard. Nothing is lost: the map reloads its saved state from
+    # disk, the chat gets the app's history, and every view is immediately
+    # fed the latest status payload.
+
+    VIEW_TITLES = {
+        'map': ('Map', '640x760'),
+        'counter': ('Counter', '480x620'),
+        'chat': ('Chat Log', '520x440'),
+        'party': ('Party', '560x240'),
+    }
+
+    def _build_view(self, key, parent, docked):
+        if key == 'map':
+            return MapView(parent)
+        if key == 'counter':
+            return CounterView(parent, self.command_server)
+        if key == 'chat':
+            return ChatView(parent, history=list(self.chat_history))
+        if key == 'party':
+            return PartyView(parent, compact=docked, auto_size=not docked,
+                             title=None if docked else 'PARTY')
+        raise KeyError(key)
+
+    def _clear_slot(self, key):
+        for child in self.slots[key].winfo_children():
+            child.destroy()
+
+    def _dock(self, key):
+        popout = self.popouts.pop(key, None)
+        if popout is not None and popout.winfo_exists():
+            popout.destroy()
+        self._clear_slot(key)
+        view = self._build_view(key, self.slots[key], docked=True)
+        view.pack(fill='both', expand=True)
+        self.views[key] = view
+        self._feed_latest(key)
+        self._update_popout_button()
+
+    def _pop_out(self, key):
+        self._clear_slot(key)
+        self.views[key] = None
+        name, geometry = self.VIEW_TITLES[key]
+        placeholder = tk.Frame(self.slots[key], bg=BG)
+        placeholder.pack(fill='both', expand=True, pady=12)
+        tk.Label(placeholder, text='%s is in its own window.' % name, bg=BG, fg=MUTED,
+                 font=(UI_FONT, 10)).pack(pady=(8 if key == 'party' else 60, 6))
+        ttk.Button(placeholder, text='Bring it back here',
+                   command=lambda: self._dock(key)).pack()
+        self.popouts[key] = PopoutWindow(
+            self.root, 'MogWatch - %s' % name, geometry,
+            lambda parent: self._build_view(key, parent, docked=False),
+            on_close=lambda: self._dock(key))
+        self._feed_latest(key)
+        self._update_popout_button()
+
+    def _toggle_popout(self, key):
+        popout = self.popouts.get(key)
+        if popout is not None and popout.winfo_exists():
+            self._dock(key)
+        else:
+            self._pop_out(key)
+
+    def _current_tab(self):
+        selected = self.notebook.select()
+        for key in ('map', 'counter', 'chat'):
+            if str(self.slots[key]) == selected:
+                return key
+        return 'map'
+
+    def _update_popout_button(self):
+        if not hasattr(self, 'popout_btn'):
+            return
+        for key, btn in ((self._current_tab(), self.popout_btn), ('party', self.party_popout_btn)):
+            out = self.popouts.get(key) is not None
+            btn.config(text='⇲ Dock' if out else '⇱ Pop out')
+
+    def _target(self, key):
+        """Whichever copy of a view is live: docked, or in its pop-out."""
+        popout = self.popouts.get(key)
+        if popout is not None and popout.winfo_exists():
+            return popout.view
+        return self.views.get(key)
+
+    def _feed(self, key, payload):
+        view = self._target(key)
+        if view is None:
+            return
+        if key == 'counter':
+            if 'counter' in payload:
+                view.update_payload(payload.get('counter') or {})
+        else:
+            view.update_payload(payload)
+
+    def _feed_latest(self, key):
+        if self._last_payload is not None:
+            # chat lines in the last payload are already in the history the
+            # new view was built with -- don't add them twice.
+            self._feed(key, dict(self._last_payload, chat=[]))
+
+    # Older names, kept so the rest of the code (and tests) can still ask
+    # for "the map window" etc. -- they return whichever copy is live.
+    map_window = property(lambda self: self._target('map'))
+    chat_window = property(lambda self: self._target('chat'))
+    party_window = property(lambda self: self._target('party'))
+    counter_window = property(lambda self: self._target('counter'))
+
+    def open_map(self):
+        self._pop_out('map') if 'map' not in self.popouts else self.popouts['map'].lift()
+
+    def open_chat(self):
+        self._pop_out('chat') if 'chat' not in self.popouts else self.popouts['chat'].lift()
+
+    def open_party(self):
+        self._pop_out('party') if 'party' not in self.popouts else self.popouts['party'].lift()
+
+    def open_counter(self):
+        self._pop_out('counter') if 'counter' not in self.popouts else self.popouts['counter'].lift()
+
+    def poll_queue(self):
+        try:
+            while True:
+                kind, value = self.queue.get_nowait()
+                try:
+                    if kind == 'status_text':
+                        self.status_var.set(value)
+                    elif kind == 'payload':
+                        self.apply_payload(value)
+                    elif kind == 'update_available':
+                        self._show_update_notice(*value)
+                except Exception:
+                    # Whatever this was, don't let it kill the polling loop
+                    # permanently -- that used to happen silently (the
+                    # `self.root.after(...)` reschedule below would simply
+                    # never run again), which looked exactly like "nothing
+                    # is updating anymore" with no error visible anywhere.
+                    import traceback
+                    traceback.print_exc()
+                    self.status_var.set(
+                        'Error applying an update (see console) -- still listening.')
+        except queue.Empty:
+            pass
+        self.root.after(50, self.poll_queue)
+
+    def apply_payload(self, payload):
+        player = payload.get('player') or {}
+
+        self.name_var.set(player.get('name', '--') or '--')
+
+        job = player.get('job', '') or ''
+        subjob = player.get('subjob', '') or ''
+        level = player.get('level', '')
+        job_text = job
+        if subjob:
+            job_text += '/' + subjob
+        if level:
+            job_text += '  Lv.%s' % level
+        self.job_var.set(job_text or '--')
+
+        self.hp_bar.set(player.get('currentHp', 0), player.get('maxHp', 0) or 1)
+        self.mp_bar.set(player.get('currentMp', 0), player.get('maxMp', 0) or 1)
+        tp = player.get('tp', 0) or 0
+        # TP caps out at 3000 in FFXI (100% -> Skillchain/WS ready range).
+        self.tp_bar.set(tp, 3000, label='TP %s' % tp)
+        self.zone_var.set(player.get('location', '--') or '--')
+
+        buffs = player.get('activeBuffs') or []
+        def format_buff(b):
+            label = b.get('name') or ('#%s' % b.get('id'))
+            remaining = b.get('secondsRemaining')
+            if isinstance(remaining, (int, float)):
+                minutes, secs = divmod(int(remaining), 60)
+                label = '%s (%d:%02d)' % (label, minutes, secs)
+            return label
+        buff_names = [format_buff(b) for b in buffs if isinstance(b, dict) and not b.get('harmful')]
+        debuff_names = [format_buff(b) for b in buffs if isinstance(b, dict) and b.get('harmful')]
+        self.buffs_var.set(', '.join(buff_names) if buff_names else '(none)')
+        self.debuffs_var.set(', '.join(debuff_names) if debuff_names else '(none)')
+
+        target = payload.get('target')
+        if target:
+            self.target_name_var.set(target.get('name', '?'))
+            hpp = target.get('hpp', 0) or 0
+            self.target_hp_bar.set_fraction(hpp / 100.0, label='%s%%' % hpp)
+            distance = target.get('distance')
+            self.target_distance_var.set(
+                '%.1f\u2019' % distance if isinstance(distance, (int, float)) else '')
+        else:
+            self.target_name_var.set('(no target)')
+            self.target_hp_bar.set_fraction(0, label='')
+            self.target_distance_var.set('')
+
+        chat = [line for line in (payload.get('chat') or []) if isinstance(line, dict)]
+        if chat:
+            self.chat_history.extend(chat)
+            del self.chat_history[:-1000]
+        self._last_payload = payload
+        # Counter is merged into mogwatch.lua, so its state rides this same
+        # payload; _feed routes each part to whichever copy of each view
+        # (docked or popped out) is live.
+        for key in ('map', 'party', 'counter', 'chat'):
+            self._feed(key, payload)
+
+        self.status_var.set('Receiving status updates on UDP %d' % self.port)
+
+    def on_close(self):
+        self.stop_event.set()
+        self.command_server.stop()
+        self.root.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description='MogWatch Windows Viewer')
+    parser.add_argument('--port', type=int, default=8099,
+                         help='UDP port to listen on (must match //mogwatch '
+                              'port on the addon side). Default 8099.')
+    args = parser.parse_args()
+
+    root = tk.Tk()
+    ViewerApp(root, args.port)
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    main()

@@ -58,7 +58,7 @@
 --                                  click a Counter tab button"
 
 _addon.name = 'MogWatch'
-_addon.author = 'MogWatch contributors (Windower port)'
+_addon.author = 'wisdomcheese4'
 _addon.version = '0.1.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
@@ -2784,11 +2784,13 @@ local function build_party_member(party_entry)
     end
 
     local mob = party_entry.mob
-    local locationX, locationZ, elevation, heading = nil, nil, nil, nil
+    -- Windower axes: x/y are the ground plane, z is height (verified
+    -- in game -- walking on flat ground changes x and y, z stays put).
+    local locationX, locationY, elevation, heading = nil, nil, nil, nil
     if mob then
         locationX = mob.x
-        locationZ = mob.z
-        elevation = mob.y
+        locationY = mob.y
+        elevation = mob.z
         heading = mob.heading
     end
 
@@ -2820,7 +2822,7 @@ local function build_party_member(party_entry)
         location = get_zone_name(party_entry.zone),
         zoneId = tonumber(party_entry.zone) or 0,
         locationX = locationX,
-        locationZ = locationZ,
+        locationY = locationY,
         elevation = elevation,
         heading = heading,
         currentHp = currentHp,
@@ -2839,27 +2841,28 @@ end
 -- mob.distance, since that field's exact units aren't something I could
 -- confirm from documentation -- computing it ourselves from positions we
 -- already have removes the ambiguity.
-local function build_target(player_x, player_z)
+local function build_target(player_x, player_y)
     local mob = windower.ffxi.get_mob_by_target('t')
     if not mob or not mob.name or mob.name == '' then
         return nil
     end
 
     local distance = nil
-    if player_x and player_z and mob.x and mob.z then
+    if player_x and player_y and mob.x and mob.y then
         local dx = mob.x - player_x
-        local dz = mob.z - player_z
-        distance = math.sqrt(dx * dx + dz * dz)
+        local dy = mob.y - player_y
+        distance = math.sqrt(dx * dx + dy * dy)
     end
 
     return {
         name = mob.name,
+        index = mob.index,
         hpp = mob.hpp or 0,
         distance = distance,
         isNpc = mob.is_npc and true or false,
         locationX = mob.x,
-        locationZ = mob.z,
-        elevation = mob.y,
+        locationY = mob.y,
+        elevation = mob.z,
     }
 end
 
@@ -2871,10 +2874,10 @@ end
 npc_list_max_range = 50
 npc_list_max_count = 15
 
-local function build_nearby_npcs(player_x, player_z, player_y)
-    if not player_x or not player_z then
+local function build_nearby_npcs(player_x, player_y, player_z)
+    if not player_x or not player_y then
         if npc_debug_enabled then
-            print('MogWatch NPCDEBUG: player_x/player_z not available -- returning empty list.')
+            print('MogWatch NPCDEBUG: player_x/player_y not available -- returning empty list.')
         end
         return {}
     end
@@ -2916,7 +2919,7 @@ local function build_nearby_npcs(player_x, player_z, player_y)
 
     local candidates = {}
     for _, mob in pairs(mobs) do
-        if mob.valid_target and mob.name and mob.name ~= '' and mob.x and mob.z then
+        if mob.valid_target and mob.name and mob.name ~= '' and mob.x and mob.y then
             if exclude_names[mob.name] then
                 excluded_by_name = excluded_by_name + 1
             else
@@ -2940,8 +2943,8 @@ local function build_nearby_npcs(player_x, player_z, player_y)
                     -- (including elevation), not the original 2D-only
                     -- version of this code.
                     local dx = mob.x - player_x
-                    local dz = mob.z - player_z
-                    local dy = (mob.y and player_y) and (mob.y - player_y) or 0
+                    local dy = mob.y - player_y
+                    local dz = (mob.z and player_z) and (mob.z - player_z) or 0
                     distance = math.sqrt(dx * dx + dy * dy + dz * dz)
                 end
                 if distance <= npc_list_max_range then
@@ -2951,6 +2954,9 @@ local function build_nearby_npcs(player_x, player_z, player_y)
                         distance = distance,
                         hpp = mob.hpp,
                         isNpc = mob.is_npc and true or false,
+                        x = mob.x,
+                        y = mob.y,
+                        z = mob.z,
                     })
                 end
             end
@@ -2973,6 +2979,287 @@ local function build_nearby_npcs(player_x, player_z, player_y)
         result[i] = candidates[i]
     end
     return result
+end
+
+-- Everything nearby worth a dot on the viewer's map. Separate from the
+-- NPC list above (which is a short, name-focused list): this one is wider
+-- and compact, keyed with single letters since it's sent 5x a second.
+--   t = kind:  'mob' | 'npc' (NPCs and clickable objects: ???, home points,
+--              doors) | 'pc' (other players) | 'party' (party/alliance/trusts)
+--   c = claim (mobs only): 1 = by you/your party, 2 = by someone else
+-- Kinds come from spawn_type, using the same mapping as Windower's
+-- InfoBar addon: 16 mob, 2/34 NPC/object, 1 player, 9/13 party/alliance,
+-- 14 trust.
+map_dots_max_range = 100
+map_dots_max_count = 150
+
+local function round1(v)
+    return math.floor(v * 10 + 0.5) / 10
+end
+
+local function build_map_dots(player_x, player_y)
+    if not player_x or not player_y then
+        return {}
+    end
+    local mobs = windower.ffxi.get_mob_array()
+    if not mobs then
+        return {}
+    end
+
+    local self_id
+    local ok_player, self_player = pcall(windower.ffxi.get_player)
+    if ok_player and self_player then
+        self_id = self_player.id
+    end
+    -- Ids of you + your party/alliance, to tell "claimed by us" apart
+    -- from "claimed by someone else".
+    local our_ids = {}
+    if self_id then
+        our_ids[self_id] = true
+    end
+    local ok_party, party = pcall(windower.ffxi.get_party)
+    if ok_party and party then
+        for _, member in pairs(party) do
+            if type(member) == 'table' and member.mob and member.mob.id then
+                our_ids[member.mob.id] = true
+            end
+        end
+    end
+
+    local max_sq = map_dots_max_range * map_dots_max_range
+    local candidates = {}
+    for _, mob in pairs(mobs) do
+        if mob.valid_target and mob.x and mob.y and mob.id ~= self_id
+            and mob.name and mob.name ~= '' then
+            local dx, dy = mob.x - player_x, mob.y - player_y
+            local d2 = dx * dx + dy * dy
+            if d2 <= max_sq then
+                local st = mob.spawn_type
+                local kind
+                if st == 16 then
+                    kind = 'mob'
+                elseif mob.in_party or mob.in_alliance or st == 9 or st == 13 or st == 14 then
+                    kind = 'party'
+                elseif st == 1 or not mob.is_npc then
+                    kind = 'pc'
+                else
+                    kind = 'npc'
+                end
+                local dot = {
+                    i = mob.index,
+                    n = mob.name,
+                    x = round1(mob.x),
+                    y = round1(mob.y),
+                    z = mob.z and round1(mob.z) or nil,
+                    t = kind,
+                    d2 = d2,
+                }
+                if kind == 'mob' then
+                    dot.h = mob.hpp
+                    local claim = tonumber(mob.claim_id) or 0
+                    if claim ~= 0 then
+                        dot.c = our_ids[claim] and 1 or 2
+                    end
+                end
+                table.insert(candidates, dot)
+            end
+        end
+    end
+
+    table.sort(candidates, function(a, b) return a.d2 < b.d2 end)
+    local result = {}
+    for i = 1, math.min(#candidates, map_dots_max_count) do
+        candidates[i].d2 = nil
+        result[i] = candidates[i]
+    end
+    return result
+end
+
+-- Widescan. Two kinds of server packets:
+--   0x0F4  one per entity found by a scan, sent as a burst (bracketed by
+--          0x0F6 start/end marks). Positions are a short-int pair
+--          documented only as "offset on the map"; server implementations
+--          send them relative to the player, but rather than trust that,
+--          every scanned entity that's ALSO in live range (where we know
+--          its true position) votes on which interpretation fits, and the
+--          best fit is used. Shown on the map as static, aging markers.
+--   0x0F5  live position of the one entity you're tracking via widescan,
+--          at any distance (exact world floats). Status 1 = update,
+--          2/3 = tracking reset (zone / new scan).
+widescan_max_entries = 250
+widescan_max_age = 150  -- seconds after a scan before its results are removed
+
+local widescan = {
+    entries = {},      -- list of {i, n, l, k, ox, oy}
+    scan_clock = nil,  -- os.clock() of the scan
+    scan_x = nil, scan_y = nil,
+    votes = {},        -- interpretation -> {err = sum, n = count}
+    track = nil,       -- {i, n, x, y, z, clock}
+}
+
+-- Candidate readings of the 0x0F4 offset pair.
+local WIDESCAN_MODES = {
+    rel  = function(ox, oy, px, py) return px + ox, py + oy end,
+    relf = function(ox, oy, px, py) return px + ox, py - oy end,
+    abs  = function(ox, oy) return ox, oy end,
+    absf = function(ox, oy) return ox, -oy end,
+}
+
+local function widescan_reset_scan()
+    widescan.entries = {}
+    widescan.votes = {}
+    widescan.scan_clock = os.clock()
+    local me = windower.ffxi.get_mob_by_target('me')
+    widescan.scan_x = me and me.x or nil
+    widescan.scan_y = me and me.y or nil
+end
+
+local function widescan_best_mode()
+    local best, best_err = 'rel', nil  -- default when nothing to compare
+    for mode, v in pairs(widescan.votes) do
+        local avg = v.err / v.n
+        if best_err == nil or avg < best_err then
+            best, best_err = mode, avg
+        end
+    end
+    return best, best_err
+end
+
+-- Real name for an entity by its zone index, even far out of live range.
+-- The widescan packet's own Name field is only a shortened "slug" (and
+-- is meant to be used only for Type 0), so ask the client by full entity
+-- id instead -- same approach as the widescantool addon.
+local function widescan_name(index, packet_name)
+    local info = windower.ffxi.get_info()
+    if info and info.zone and windower.ffxi.get_mob_name then
+        local ok, name = pcall(windower.ffxi.get_mob_name, 0x01000000 + 4096 * info.zone + index)
+        if ok and type(name) == 'string' and name ~= '' then
+            return name
+        end
+    end
+    local live = windower.ffxi.get_mob_by_index(index)
+    if live and live.name and live.name ~= '' then
+        return live.name
+    end
+    if type(packet_name) == 'string' then
+        packet_name = packet_name:gsub('%z.*', ''):gsub('_', ' ')
+        if packet_name ~= '' then
+            return packet_name
+        end
+    end
+    return nil
+end
+
+local function widescan_add(packet)
+    if #widescan.entries >= widescan_max_entries then
+        return
+    end
+    local index = packet['Index']
+    local ox, oy = packet['X Offset'], packet['Y Offset']
+    if not index or not ox or not oy then
+        return
+    end
+    if not widescan.scan_clock then
+        widescan_reset_scan()
+    end
+    local name = widescan_name(index, packet['Name'])
+    local live = windower.ffxi.get_mob_by_index(index)
+    table.insert(widescan.entries, {
+        i = index, n = name or '?', l = packet['Level'], k = packet['Type'],
+        ox = ox, oy = oy,
+    })
+    -- Vote on the offset interpretation using entities we can see live.
+    if live and live.valid_target and live.x and live.y and widescan.scan_x then
+        for mode, fn in pairs(WIDESCAN_MODES) do
+            local x, y = fn(ox, oy, widescan.scan_x, widescan.scan_y)
+            local err = math.sqrt((x - live.x) ^ 2 + (y - live.y) ^ 2)
+            local v = widescan.votes[mode] or { err = 0, n = 0 }
+            v.err, v.n = v.err + err, v.n + 1
+            widescan.votes[mode] = v
+        end
+    end
+end
+
+windower.register_event('incoming chunk', function(id, original)
+    if not packets or (id ~= 0x0F4 and id ~= 0x0F5 and id ~= 0x0F6) then
+        return
+    end
+    local ok, packet = pcall(packets.parse, 'incoming', original)
+    if not ok or not packet then
+        return
+    end
+    if id == 0x0F6 then
+        if packet['Type'] == 1 then  -- scan start
+            widescan_reset_scan()
+        end
+    elseif id == 0x0F4 then
+        widescan_add(packet)
+    elseif id == 0x0F5 then
+        if packet['Status'] == 1 and packet['X'] and packet['Y'] then
+            local index = packet['Index']
+            local name = widescan.track and widescan.track.i == index and widescan.track.n or nil
+            if not name then
+                name = widescan_name(index, nil)
+                if not name then
+                    for _, e in ipairs(widescan.entries) do
+                        if e.i == index then name = e.n break end
+                    end
+                end
+            end
+            -- Windower labels this packet's floats X, Z, Y with Z as
+            -- height, same as its mob tables.
+            widescan.track = {
+                i = index, n = name or '?',
+                x = packet['X'], y = packet['Y'], z = packet['Z'],
+                clock = os.clock(),
+            }
+        else
+            widescan.track = nil
+        end
+    end
+end)
+
+windower.register_event('zone change', function()
+    widescan.entries = {}
+    widescan.votes = {}
+    widescan.scan_clock = nil
+    widescan.track = nil
+end)
+
+local function build_widescan()
+    if not widescan.scan_clock or #widescan.entries == 0 then
+        return nil
+    end
+    -- Results older than this are dropped entirely (the viewer hides them
+    -- at the same age); no point sending stale positions 5x a second.
+    if os.clock() - widescan.scan_clock > widescan_max_age then
+        widescan.entries = {}
+        return nil
+    end
+    local mode = widescan_best_mode()
+    local fn = WIDESCAN_MODES[mode]
+    local list = {}
+    for n, e in ipairs(widescan.entries) do
+        if widescan.scan_x or mode == 'abs' or mode == 'absf' then
+            local x, y = fn(e.ox, e.oy, widescan.scan_x or 0, widescan.scan_y or 0)
+            list[n] = { i = e.i, n = e.n, l = e.l, k = e.k, x = round1(x), y = round1(y) }
+        end
+    end
+    return {
+        s = math.floor(os.clock() - widescan.scan_clock),
+        m = mode,
+        d = list,
+    }
+end
+
+local function build_widescan_track()
+    local t = widescan.track
+    -- No update for 10s means the server stopped sending (lost track).
+    if not t or os.clock() - t.clock > 10 then
+        return nil
+    end
+    return { i = t.i, n = t.n, x = round1(t.x), y = round1(t.y),
+             z = t.z and round1(t.z) or nil }
 end
 
 -- Forward declaration: build_counter_status (Counter integration) is
@@ -3002,7 +3289,7 @@ local function build_status()
     local zoneName = get_zone_name(info.zone)
     local vitals = player.vitals or {}
 
-    local playerX, playerZ, elevation, playerHeading = nil, nil, nil, nil
+    local playerX, playerY, elevation, playerHeading = nil, nil, nil, nil
     local activeBuffs = {}
 
     if warmed_up then
@@ -3011,8 +3298,8 @@ local function build_status()
         local selfMob = windower.ffxi.get_mob_by_target('me')
         if selfMob then
             playerX = selfMob.x
-            playerZ = selfMob.z
-            elevation = selfMob.y
+            playerY = selfMob.y
+            elevation = selfMob.z
             playerHeading = selfMob.heading
         end
         activeBuffs = build_active_buffs(player)
@@ -3034,7 +3321,7 @@ local function build_status()
         location = zoneName,
         zoneId = info.zone or 0,
         locationX = playerX,
-        locationZ = playerZ,
+        locationY = playerY,
         elevation = elevation,
         heading = playerHeading,
         entityReady = warmed_up,
@@ -3048,8 +3335,11 @@ local function build_status()
     local status = {
         player = playerData,
         partyMembers = { playerData },
-        target = warmed_up and build_target(playerX, playerZ) or nil,
-        npcs = warmed_up and build_nearby_npcs(playerX, playerZ, elevation) or nil,
+        target = warmed_up and build_target(playerX, playerY) or nil,
+        npcs = warmed_up and build_nearby_npcs(playerX, playerY, elevation) or nil,
+        mapDots = warmed_up and build_map_dots(playerX, playerY) or nil,
+        widescan = warmed_up and build_widescan() or nil,
+        wsTrack = warmed_up and build_widescan_track() or nil,
         counter = counter_data,
         chat = chat_buffer,
         level = playerData.level,

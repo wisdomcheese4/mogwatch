@@ -1,0 +1,18 @@
+# Build output
+viewer/build/
+viewer/dist/
+*.spec
+__pycache__/
+
+# Per-character settings Windower writes (contain character names)
+addons/*/data/
+
+# Local files the viewer creates next to itself
+Maps/
+*.calib.json
+mogwatch_npc_tracking.json
+mogwatch_map_watch.json
+mogwatch_viewer_settings.json
+
+# Backups
+*.bak-*
