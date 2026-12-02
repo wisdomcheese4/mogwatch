@@ -15,6 +15,7 @@
 </p>
 
 ![MogWatch dashboard](docs/images/dashboard.png)
+<sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the party list shows <i>in Southern San d'Oria</i>.</sub>
 
 ---
 
@@ -23,12 +24,13 @@
 MogWatch can show everything on your **phone or tablet** too: player, target, party, the live map, Counter and chat. It opens in the device's web browser, so there's **no app to install**. You don't need a website either: MogWatch on your PC serves the page itself, over your **home Wi-Fi only**. Nothing is sent over the internet.
 
 <p align="center">
-  <img src="docs/images/phone-map.png" width="31%" alt="Phone: map, tapping a party member's map marker">
+  <img src="docs/images/phone-map.png" width="31%" alt="Phone: map, with a party member's map marker tapped">
   &nbsp;
   <img src="docs/images/phone-party.png" width="31%" alt="Phone: player, target and party">
   &nbsp;
   <img src="docs/images/phone-counter.png" width="31%" alt="Phone: Counter">
 </p>
+<p align="center"><sub>Map (tapping Pippaporo's party map marker) · Party (Rhaek is in another area) · Counter</sub></p>
 
 - **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Counter** and **Chat** tabs along the bottom.
 - **Tablets** get the same layout as the PC window.
@@ -148,7 +150,7 @@ Type in mob names you're hunting and they get a **pulsing pink ring** on the map
 <br clear="right">
 
 ### Your party at a glance
-The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs and debuffs. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. Pop the party out for a full-width view:
+The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs and debuffs. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. (Trusts always stay with you, so this only ever shows for players.) Pop the party out for a full-width view:
 
 ![Party pop-out](docs/images/party.png)
 
