@@ -59,7 +59,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.1.0'
+_addon.version = '1.1.1'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local function create_text_encoding_converter()
@@ -3088,6 +3088,8 @@ end
 --          2/3 = tracking reset (zone / new scan).
 widescan_max_entries = 250
 widescan_max_age = 150  -- seconds after a scan before its results are removed
+widescan_erase_range = 45  -- yalms: come this close to a scanned spot and its marker is erased
+widescan_erase_delay = 2   -- seconds after a scan before markers start being erased
 
 local widescan = {
     entries = {},      -- list of {i, n, l, k, ox, oy}
@@ -3238,12 +3240,33 @@ local function build_widescan()
     end
     local mode = widescan_best_mode()
     local fn = WIDESCAN_MODES[mode]
-    local list = {}
-    for n, e in ipairs(widescan.entries) do
+    -- Once you've been within live range of a scanned spot, that result is
+    -- erased for good (until the next scan): if the mob is still there its
+    -- live dot shows it, and if it isn't, the old marker would only mislead.
+    -- Waits a moment after the scan so the burst (and the position-mode
+    -- vote) is complete before anything is judged.
+    local me
+    if os.clock() - widescan.scan_clock >= widescan_erase_delay then
+        me = windower.ffxi.get_mob_by_target('me')
+    end
+    local erase_sq = widescan_erase_range * widescan_erase_range
+    local list, keep = {}, {}
+    for _, e in ipairs(widescan.entries) do
         if widescan.scan_x or mode == 'abs' or mode == 'absf' then
             local x, y = fn(e.ox, e.oy, widescan.scan_x or 0, widescan.scan_y or 0)
-            list[n] = { i = e.i, n = e.n, l = e.l, k = e.k, x = round1(x), y = round1(y) }
+            if me and me.x and me.y and (x - me.x) ^ 2 + (y - me.y) ^ 2 <= erase_sq then
+                e = nil
+            else
+                list[#list + 1] = { i = e.i, n = e.n, l = e.l, k = e.k, x = round1(x), y = round1(y) }
+            end
         end
+        if e then
+            keep[#keep + 1] = e
+        end
+    end
+    widescan.entries = keep
+    if #list == 0 then
+        return nil
     end
     return {
         s = math.floor(os.clock() - widescan.scan_clock),
@@ -3418,6 +3441,10 @@ local function build_status()
         widescan = warmed_up and build_widescan() or nil,
         wsTrack = warmed_up and build_widescan_track() or nil,
         partyMarks = warmed_up and build_party_markers(playerX, playerY) or nil,
+        -- Lets the viewer's updater find this addon's folder, wherever
+        -- Windower is installed, and know which version is loaded.
+        addonPath = windower.addon_path,
+        addonVersion = _addon.version,
         counter = counter_data,
         chat = chat_buffer,
         level = playerData.level,

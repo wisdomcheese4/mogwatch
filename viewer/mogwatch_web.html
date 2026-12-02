@@ -697,6 +697,7 @@ function updateMaps() {
   var sig = (me.location || '') + '|' + (me.zoneId == null ? '' : me.zoneId);
   if (!me.location) { mapMsg(S.payload ? 'No zone yet.' : 'Waiting for the game…'); return; }
   if (sig !== S.zoneSig) {
+    if (img) keepZoom = currentZoom();   // remember your zoom through the zone change
     S.zoneSig = sig; S.maps = null; S.mapIdx = -1; S.hold = null; img = null; imgFor = null;
     mapMsg('Loading map…');
     api('/api/maps?zone=' + encodeURIComponent(me.location) + '&zoneId=' + encodeURIComponent(me.zoneId == null ? '' : me.zoneId))
@@ -720,17 +721,39 @@ $('#m-select').onchange = function () {
   S.hold = S.extra.autoMap == null ? null : S.extra.autoMap;
   selectMap(+this.value);
 };
+// Your zoom, relative to "fit", carried over when the map changes (zoning,
+// changing floors, picking another map). null = fitted. Only Fit resets it.
+var keepZoom = null;
+function currentZoom() { return (!img || view.fit) ? null : view.s / fitScale(); }
+function showImage(im, m, keep) {
+  img = im; imgFor = m.id;
+  if (keep == null || !W) { fitView(); }
+  else {
+    view.fit = false;
+    view.s = Math.max(fitScale() * 0.5, Math.min(MAX_S, fitScale() * keep));
+    var me = (S.payload || {}).player || {}, T = m.transform;
+    if (T && num(me.locationX) && num(me.locationY)) {   // centre on you
+      view.ox = W / 2 - (T[0] * me.locationX + T[1]) * view.s;
+      view.oy = H / 2 - (T[2] * me.locationY + T[3]) * view.s;
+    } else {
+      view.ox = (W - img.naturalWidth * view.s) / 2; view.oy = (H - img.naturalHeight * view.s) / 2;
+    }
+  }
+  mapMsg(m.transform ? '' : 'This map isn’t calibrated yet. Calibrate it on the PC.');
+  dirty = true;
+}
 function selectMap(i) {
   var m = S.maps && S.maps.maps[i]; if (!m) return;
+  var keep = img ? currentZoom() : keepZoom;
+  keepZoom = keep;
   S.mapIdx = i; $('#m-select').value = i;
-  view.fit = true;
-  if (imgs[m.id]) { img = imgs[m.id]; imgFor = m.id; fitView(); mapMsg(m.transform ? '' : 'This map isn’t calibrated yet. Calibrate it on the PC.'); dirty = true; return; }
+  if (imgs[m.id]) { showImage(imgs[m.id], m, keep); return; }
   mapMsg('Loading map…');
   api('/api/mapimg/' + m.id).then(function (r) { if (!r.ok) throw new Error('img'); return r.blob(); }).then(function (b) {
     var im = new Image();
     im.onload = function () {
       imgs[m.id] = im;
-      if (S.maps && S.maps.maps[S.mapIdx] === m) { img = im; imgFor = m.id; fitView(); mapMsg(m.transform ? '' : 'This map isn’t calibrated yet. Calibrate it on the PC.'); dirty = true; }
+      if (S.maps && S.maps.maps[S.mapIdx] === m) showImage(im, m, keepZoom);
     };
     im.src = URL.createObjectURL(b);
   }).catch(function (e) { if (e.message !== 'pair') mapMsg('Could not load the map image.'); });

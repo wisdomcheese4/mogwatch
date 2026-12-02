@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.1.0'
+MOGWATCH_VERSION = '1.1.1'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -67,6 +67,10 @@ try:
     import qrcode
 except ImportError:
     qrcode = None
+try:
+    import mogwatch_update
+except ImportError:
+    mogwatch_update = None
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
 # that need Pillow. Both are matched by scan_maps_folder() so a map still
@@ -1331,6 +1335,7 @@ class MapView(tk.Frame):
         super().__init__(master, bg=BG)
         self.zoom_factor = 1.0
         self.auto_fit = True
+        self._recenter_on_player = False   # after a map change while zoomed in
         self._map_photo_cache = {}
         self._scaled_photo_cache = {}
         self._current_display_photo = None
@@ -1536,6 +1541,7 @@ class MapView(tk.Frame):
             self._stop_finetune()
             self._manual_hold_idx = None
             self._refresh_variant_list()
+            self._recenter_on_player = True
         x, y = player.get('locationX'), player.get('locationY')
         if isinstance(x, (int, float)) and isinstance(y, (int, float)):
             self._player_pos = (float(x), float(y))
@@ -1598,7 +1604,8 @@ class MapView(tk.Frame):
         chosen = next((m for m in same_num if m['version'] == want_version), same_num[0])
         self.variant_var.set(chosen['label'])
         self._update_calib_status()
-        self.auto_fit = True
+        # Keep your zoom on the new floor (only Fit resets it), centred on you.
+        self._recenter_on_player = True
 
     def _set_floor_label(self, text):
         if len(self._available_maps) > 1:
@@ -1871,7 +1878,9 @@ class MapView(tk.Frame):
                 self._player_height)
         self._stop_calibrate()
         self._update_calib_status()
-        self._zoom_fit()
+        # Keep your zoom (only Fit resets it), centred on you.
+        self._recenter_on_player = True
+        self._draw()
 
     def _current_map_entry(self):
         label = self.variant_var.get()
@@ -2022,7 +2031,26 @@ class MapView(tk.Frame):
         # becomes 4/5), and pixel rounding does the rest -- using the
         # requested zoom made the dot drift every time the window resized.
         self._display_scale = (dw / float(bw), dh / float(bh))
+        if self._recenter_on_player:
+            self._center_on_player(entry, x0, y0, max(dw, cw), max(dh, ch), cw, ch)
         self._draw_overlay(entry)
+
+    def _center_on_player(self, entry, x0, y0, region_w, region_h, cw, ch):
+        """Scrolls so you're in the middle of the view (used after the map
+        changes while zoomed in, so you don't have to go looking for yourself)."""
+        transform, _source, _reason = self._transform_for(entry)
+        if self.auto_fit or transform is None or self._player_pos is None:
+            self._recenter_on_player = False
+            return
+        (ax, bx), (ay, by) = transform
+        sx, sy = self._display_scale
+        px = (ax * self._player_pos[0] + bx) * sx
+        py = (ay * self._player_pos[1] + by) * sy
+        if region_w > cw:
+            self.canvas.xview_moveto(max(0.0, (px - cw / 2.0 - x0) / region_w))
+        if region_h > ch:
+            self.canvas.yview_moveto(max(0.0, (py - ch / 2.0 - y0) / region_h))
+        self._recenter_on_player = False
 
     def _canvas_to_base(self, event):
         sx, sy = getattr(self, '_display_scale', (self.zoom_factor, self.zoom_factor))
@@ -3096,6 +3124,143 @@ class PhoneDialog(tk.Toplevel):
                     canvas.create_rectangle(x0, y0, x0 + cell, y0 + cell, fill='black', width=0)
 
 
+class UpdateDialog(tk.Toplevel):
+    """'A new version is available. Install now?' -- then downloads,
+    verifies, installs (MogWatch.exe and the Windower addon) and restarts.
+    Nothing is installed unless you click Install now."""
+
+    def __init__(self, master, app, release):
+        super().__init__(master)
+        self.app = app
+        self.release = release
+        self.title('MogWatch - Update')
+        self.geometry('480x420')
+        self.minsize(420, 320)
+        self.configure(bg=BG)
+        self.transient(master)
+        self._queue = queue.Queue()
+        self._busy = False
+        self.protocol('WM_DELETE_WINDOW', self._close)
+
+        tk.Label(self, text='UPDATE AVAILABLE', bg=BG, fg=MUTED,
+                 font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=14, pady=(12, 2))
+        tk.Label(self, text='MogWatch %s is available. You have %s.' % (release['tag'], MOGWATCH_VERSION),
+                 bg=BG, fg=GOLD_LIGHT, font=(UI_FONT, 12)).pack(anchor='w', padx=14)
+        tk.Label(self, text='Installing updates MogWatch and its Windower addon, reloads the addon in '
+                 'game, and restarts MogWatch. It takes a few seconds. Your maps, settings, watch '
+                 'lists and phone pairing stay as they are.', bg=BG, fg=TEXT, font=(UI_FONT, 9),
+                 wraplength=440, justify='left').pack(anchor='w', padx=14, pady=(6, 6))
+
+        notes = tk.Text(self, bg=INSET_BG, fg=TEXT, wrap='word', height=8, relief='flat',
+                        font=(UI_FONT, 9), padx=8, pady=6, highlightthickness=1,
+                        highlightbackground=INSET_BORDER)
+        notes.insert('end', self._plain_notes(release.get('notes') or ''))
+        notes.config(state='disabled')
+        notes.pack(fill='both', expand=True, padx=14)
+
+        self.status = tk.Label(self, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9),
+                               wraplength=440, justify='left')
+        self.status.pack(anchor='w', padx=14, pady=(6, 0))
+        self.bar = StatBar(self, TP_COLOR, height=14)
+
+        self.buttons = tk.Frame(self, bg=BG)
+        self.buttons.pack(fill='x', padx=14, pady=12)
+        self.install_btn = ttk.Button(self.buttons, text='Install now', command=self._install)
+        self.install_btn.pack(side='right')
+        self.install_btn.focus_set()
+        self.bind('<Return>', lambda e: self._install() if not self._busy and
+                  str(self.install_btn.cget('text')) == 'Install now' else None)
+        self.bind('<Escape>', lambda e: self._close())
+        self.later_btn = ttk.Button(self.buttons, text='Later', command=self._close)
+        self.later_btn.pack(side='right', padx=(0, 6))
+        ttk.Button(self.buttons, text='Release page',
+                   command=lambda: webbrowser.open(release['url'])).pack(side='left')
+
+    @staticmethod
+    def _plain_notes(md):
+        """Release notes, minus the Markdown clutter."""
+        out = []
+        for line in md.replace('\r', '').split('\n'):
+            if line.strip().startswith(('![', '<sub>', '|---', '> ')):
+                continue
+            line = re.sub(r'\*\*|__|`', '', line)
+            line = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', line)
+            line = re.sub(r'^#+\s*', '', line)
+            out.append(line)
+        return re.sub(r'\n{3,}', '\n\n', '\n'.join(out)).strip()
+
+    def _close(self):
+        if not self._busy:
+            self.destroy()
+
+    def _install(self):
+        self._busy = True
+        self.install_btn.config(state='disabled')
+        self.later_btn.config(state='disabled')
+        self.bar.pack(fill='x', padx=14, pady=(6, 0), before=self.buttons)
+        self.status.config(text='Starting...', fg=MUTED)
+        payload = self.app._last_payload or {}
+        reported = payload.get('addonPath') if isinstance(payload.get('addonPath'), str) else None
+        candidates = self.app._addon_dir_candidates()
+
+        def progress(text, fraction):
+            self._queue.put(('progress', (text, fraction)))
+
+        def worker():
+            try:
+                updated, addon_dir = mogwatch_update.download_and_install(
+                    self.release, sys.executable, reported, candidates, MOGWATCH_VERSION, progress)
+                self._queue.put(('done', (updated, addon_dir)))
+            except mogwatch_update.UpdateError as exc:
+                self._queue.put(('error', str(exc)))
+            except Exception as exc:  # never leave the dialog stuck
+                self._queue.put(('error', 'The update failed: %s' % exc))
+        threading.Thread(target=worker, daemon=True).start()
+        self.after(100, self._poll)
+
+    def _poll(self):
+        try:
+            while True:
+                kind, value = self._queue.get_nowait()
+                if kind == 'progress':
+                    text, fraction = value
+                    self.status.config(text=text)
+                    self.bar.set_fraction(fraction, label='%d%%' % round(fraction * 100))
+                elif kind == 'done':
+                    self._finish(*value)
+                    return
+                elif kind == 'error':
+                    self._busy = False
+                    self.bar.pack_forget()
+                    self.status.config(text=value, fg=HP_LOW_COLOR)
+                    self.later_btn.config(state='normal', text='Close')
+                    self.install_btn.config(state='normal', text='Download page',
+                                            command=lambda: webbrowser.open(self.release['url']))
+                    return
+        except queue.Empty:
+            pass
+        self.after(100, self._poll)
+
+    def _finish(self, updated, addon_dir):
+        # Reload the new addon in game, if the game is connected.
+        reloaded = self.app.command_server.send_command('//lua r mogwatch')
+        text = 'Updated to %s. Restarting MogWatch...' % self.release['tag']
+        if not reloaded:
+            text += ('\nThe game isn\'t connected right now, so the addon will use the new '
+                     'version the next time it loads (or type //lua r mogwatch).')
+        self.status.config(text=text, fg=HP_COLOR)
+        self.bar.set_fraction(1.0, label='Done')
+
+        def restart():
+            try:
+                mogwatch_update.relaunch(sys.executable, sys.argv[1:])
+            except OSError as exc:
+                messagebox.showinfo('MogWatch', 'MogWatch was updated. Please start it again (%s).' % exc,
+                                    parent=self)
+            self.app.on_close()
+        self.after(2500 if not reloaded else 1500, restart)
+
+
 class ViewerApp:
     def __init__(self, root, port):
         self.root = root
@@ -3288,25 +3453,72 @@ class ViewerApp:
 
     def _start_update_check(self):
         def worker():
+            release = None
+            if mogwatch_update is not None and '/' in GITHUB_REPO:
+                release = mogwatch_update.fetch_latest(GITHUB_REPO)
+            if release is not None:
+                if mogwatch_update.parse_version(release['tag']) > mogwatch_update.parse_version(MOGWATCH_VERSION):
+                    self.queue.put(('update_available', release))
+                return
+            # Couldn't use the updater: fall back to the plain check.
             is_newer, latest_version, release_url = check_for_updates()
             if is_newer:
-                self.queue.put(('update_available', (latest_version, release_url)))
+                self.queue.put(('update_available', {'tag': latest_version, 'url': release_url,
+                                                     'notes': '', 'assets': {}}))
         threading.Thread(target=worker, daemon=True).start()
 
-    def _show_update_notice(self, latest_version, release_url):
+    def _can_self_update(self, release):
+        """Only the packaged .exe updates itself (running the .py, you'd
+        update the files yourself), and only when the release has both
+        files with checksums."""
+        return (getattr(sys, 'frozen', False) and sys.platform == 'win32'
+                and mogwatch_update is not None and mogwatch_update.can_auto_install(release))
+
+    def _on_update_available(self, release):
+        self._release = release
+        self._show_update_notice(release)
+        if self._can_self_update(release):
+            self._offer_update()
+
+    def _offer_update(self):
+        release = self._release
+        if not self._can_self_update(release):
+            webbrowser.open(release['url'])
+            return
+        if getattr(self, 'update_dialog', None) is not None and self.update_dialog.winfo_exists():
+            self.update_dialog.lift()
+            return
+        self.update_dialog = UpdateDialog(self.root, self, release)
+
+    def _show_update_notice(self, release):
+        if getattr(self, '_update_notice', None) is not None:
+            return
         notice = tk.Frame(self.content_area, bg=ACCENT)
+        self._update_notice = notice
         existing_children = self.content_area.winfo_children()
         if existing_children:
             notice.pack(fill='x', pady=(0, 8), before=existing_children[0])
         else:
             notice.pack(fill='x', pady=(0, 8))
+        action = 'click to install' if self._can_self_update(release) else 'click to download'
         label = tk.Label(
             notice, bg=ACCENT, fg=BG, font=(UI_FONT, 9, 'bold'),
-            text='MogWatch %s is available (you have %s) -- click to download' % (
-                latest_version, MOGWATCH_VERSION),
-            cursor='hand2')
+            text='MogWatch %s is available (you have %s) -- %s' % (
+                release['tag'], MOGWATCH_VERSION, action),
+            cursor='hand2', wraplength=300, justify='left')
         label.pack(fill='x', padx=8, pady=6)
-        label.bind('<Button-1>', lambda e: webbrowser.open(release_url))
+        label.bind('<Button-1>', lambda e: self._offer_update())
+
+    def _addon_dir_candidates(self):
+        """Where Windower's addons\\mogwatch folder usually is."""
+        found = []
+        for drive in [d + ':\\' for d in 'CDEFGH' if os.path.isdir(d + ':\\')]:
+            for program_files in ('Program Files (x86)', 'Program Files', 'Games', ''):
+                for windower in ('Windower', 'Windower4', 'Windower 4'):
+                    found.append(os.path.join(drive, program_files, windower, 'addons', 'mogwatch'))
+        # MogWatch.exe living inside addons\mogwatch\dist, as when built there
+        found.append(os.path.dirname(app_dir()))
+        return found
 
     def _set_window_icon(self, root):
         # mogwatch.ico either sits next to the plain script, or (once
@@ -3526,7 +3738,7 @@ class ViewerApp:
                     elif kind == 'payload':
                         self.apply_payload(value)
                     elif kind == 'update_available':
-                        self._show_update_notice(*value)
+                        self._on_update_available(value)
                     elif kind == 'watch_names':
                         view = self._target('map')
                         if view is not None:
@@ -3620,10 +3832,20 @@ def main():
     parser.add_argument('--port', type=int, default=8099,
                          help='UDP port to listen on (must match //mogwatch '
                               'port on the addon side). Default 8099.')
+    parser.add_argument('--after-update', type=int, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args()
 
+    if args.after_update and mogwatch_update is not None:
+        # Started by the updater: let the old copy close (and free its
+        # ports) first, then tidy up its renamed .exe.
+        mogwatch_update.wait_for_exit(args.after_update)
+    if getattr(sys, 'frozen', False) and mogwatch_update is not None:
+        threading.Thread(target=mogwatch_update.cleanup_old, args=(sys.executable,), daemon=True).start()
+
     root = tk.Tk()
-    ViewerApp(root, args.port)
+    app = ViewerApp(root, args.port)
+    if args.after_update:
+        app.status_var.set('Updated to MogWatch %s.' % MOGWATCH_VERSION)
     root.mainloop()
 
 

@@ -22,11 +22,17 @@
 
 MogWatch can show everything on your **phone or tablet** too: player, target, party, the live map, Counter and chat. It opens in the device's web browser, so there's **no app to install**. You don't need a website either: MogWatch on your PC serves the page itself, over your **home Wi-Fi only**. Nothing is sent over the internet.
 
-![MogWatch on a phone: map, party and counter](docs/images/phone.png)
+<p align="center">
+  <img src="docs/images/phone-map.png" width="31%" alt="Phone: map, tapping a party member's map marker">
+  &nbsp;
+  <img src="docs/images/phone-party.png" width="31%" alt="Phone: player, target and party">
+  &nbsp;
+  <img src="docs/images/phone-counter.png" width="31%" alt="Phone: Counter">
+</p>
 
 - **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Counter** and **Chat** tabs along the bottom.
 - **Tablets** get the same layout as the PC window.
-- **Map:** **pinch to zoom**, drag to move, double-tap to zoom in, tap a dot to see its name. **Follow** keeps you centered as you move.
+- **Map:** **pinch to zoom**, drag to move, double-tap to zoom in, tap a dot to see its name. **Follow** keeps you centered as you move. Your zoom stays the same when you zone or change floors.
 - **Counter buttons and the watch list work from the phone too**, and changes show up on the PC immediately (and the other way round).
 
 ![MogWatch on a tablet](docs/images/tablet.png)
@@ -87,7 +93,7 @@ MogWatch has two parts that work together:
 1. **The MogWatch addon** (`mogwatch.lua`) runs inside Windower. It reads what your client already knows, like your position, HP/MP/TP, buffs, target, party and nearby entities, and sends it to the viewer about five times a second.
 2. **The MogWatch viewer** (`MogWatch.exe`) is a desktop window that shows all of that live: a dashboard with your character, target and party, and a zone map with your position and everything around you.
 
-The viewer only **reads** game information the addon sends it. It doesn't automate anything or send anything to the game servers.
+The viewer only **shows** game information the addon sends it. It doesn't automate anything and never talks to the game servers. The only things it ever sends into the game are the Counter commands you click, and an addon reload after you install an update.
 
 MogWatch also includes **Counter**, an item drop, gil and usable-item tracker, and works with **LootPopup**, an optional in-game popup that shows each drop as it happens.
 
@@ -99,7 +105,7 @@ MogWatch also includes **Counter**, an item drop, gil and usable-item tracker, a
 - **Your position and facing** shown as an arrow on the map for the zone you're in.
 - **Automatic calibration for over 600 maps.** MogWatch uses the community `map.ini`, so most maps need no setup at all.
 - **Automatic floor switching.** In multi-floor zones, the map changes as you move between floors.
-- **Mouse-wheel zoom** toward the cursor, and **click-and-drag** to move around.
+- **Mouse-wheel zoom** toward the cursor, and **click-and-drag** to move around. Your zoom stays when the map changes (zoning, floors), and the view re-centres on you. **Fit** shows the whole map again.
 - **Hover any dot** to see its name, plus HP% for mobs.
 
 ### Dots for everything nearby
@@ -116,14 +122,16 @@ Everything within about 50 yalms (the game's own live-update range) shows as a c
 
 Each type can be shown or hidden with the **Show** checkboxes. In multi-floor zones you only see dots on the floor you're viewing.
 
-### Party members further away
-Past 50 yalms, party and alliance members drop off the live dots, as they do in game. When you open the **in-game map**, the game sends the position of each faraway party member, and MogWatch shows it as a **light-blue diamond ◆**. Each marker stays for **10 minutes**, or until that person is back in live range and their normal dot takes over. Hover or tap a diamond to see who it is and how old the position is.
+### Party members further away (party map markers)
+Past 50 yalms, party and alliance members drop off the live dots, as they do in game. When you open the **in-game map**, the game sends the position of each faraway party or alliance member, and MogWatch shows it as a **light-blue diamond ◆**. A party marker stays up to **10 minutes**, or until that person is back in live range and their normal dot takes over. Hover or tap a diamond to see who it is and how old the position is. (This is separate from widescan, below.)
 
 ### Widescan on the map
 
 ![Widescan results and tracking on the map](docs/images/widescan.png)
 
-- **Scan results** appear as hollow rings for everything your widescan reached: 100 yalms on most jobs at level 99, further on Ranger and Beastmaster. That's twice the 50-yalm live range. Rings are solid for the first minute, dashed after that, and cleared 2½ minutes after the scan.
+- **Scan results** appear as hollow rings for everything your widescan reached: 100 yalms on most jobs at level 99, further on Ranger and Beastmaster. That's twice the 50-yalm live range.
+- Rings are solid for the first minute, dashed after that, and **all cleared 2½ minutes after the scan**.
+- Once you get within live range of a scanned spot, its ring is **erased until your next scan** (the mob's live dot shows it if it's still there), so mobs that died or wandered off don't leave stale markers.
 - **Widescan tracking** shows a **pulsing pink ring that moves live**, even outside the 50-yalm live range. Track a mob in the in-game widescan list and you can watch it move for as long as the game keeps tracking it.
 - Hovering a ring shows the mob's name, level and how long ago it was scanned, or its live distance if you're tracking it.
 
@@ -160,7 +168,7 @@ A relay of your chat channels (party, linkshell, tells and more) so you can foll
 
 ### One window, with pop-outs
 
-![Map popped out into its own window](docs/images/popout.png)
+![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
 Everything lives in one dashboard: **Map**, **Counter** and **Chat** tabs, with you, your target and your party on the left. Any tab, and the party list, can **pop out** into its own window, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back.
 
@@ -194,7 +202,7 @@ From the [latest release](../../releases/latest), download:
 
 ### 3. Set up the viewer
 1. Make a folder somewhere you have normal access to, such as `Documents\MogWatch`.
-   > Don't use `Program Files`. MogWatch saves your watch lists and calibration next to itself, and Windows blocks that there.
+   > Don't use `Program Files`. MogWatch saves your watch lists and calibration next to itself, and installs its updates there, and Windows blocks that in `Program Files`.
 2. Put `MogWatch.exe` in it.
 3. Unzip `MogWatch-Maps.zip` into the same folder, so you have a `Maps` folder next to the .exe:
    ```
@@ -212,6 +220,16 @@ From the [latest release](../../releases/latest), download:
 > **"Windows protected your PC"?** MogWatch isn't code-signed (certificates cost money), so Windows SmartScreen warns about it the first time. Click **More info → Run anyway**. Some antivirus programs also wrongly flag apps built with PyInstaller; you can check the source code in this repository.
 
 That's it. With the game running and the addon loaded, the viewer fills in within a second or two. The addon and viewer both use port **8099** by default, so no setup is needed when they're on the same PC.
+
+### Updating
+From version 1.1.1, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
+1. downloads the new `MogWatch.exe` and addon, and checks both against the checksums GitHub publishes, so a damaged or tampered download is never installed;
+2. replaces `Windower\addons\mogwatch\mogwatch.lua` (keeping a backup next to it, e.g. `mogwatch.lua.bak-v1.1.1`), plus `lootpopup.lua` if you have LootPopup;
+3. reloads the addon in game for you, then restarts MogWatch as the new version.
+
+Nothing is installed unless you click **Install now**, and your maps, settings, watch lists and phone pairing stay as they are. If something gets in the way (it can't find your Windower addon folder, which is easiest with the game running and the addon loaded, or MogWatch can't write to its folder), nothing is changed and you can update by hand from the [releases page](../../releases/latest).
+
+On **1.1.0 or older**, MogWatch only shows a "new version available" bar: download the new `MogWatch.exe` and `MogWatch-Addon.zip` by hand that one last time.
 
 ---
 
@@ -311,7 +329,8 @@ When LootPopup is loaded (`//lua load lootpopup`), Counter shows a fading in-gam
 | My position is off by a little | **Options → Fine-tune position**, one click while standing still. |
 | The wrong floor is shown | Note the height shown in the map bar (`auto: no floor match (height …)`) and pick the map by hand; it'll hold until you change floors. |
 | Watch lists or calibration don't save | MogWatch is in a protected folder like `Program Files`. Move it to `Documents` or your desktop. |
-| Nothing beyond about 50 yalms | That's the game's own live-update limit. Use widescan to see further (100 yalms on most jobs), and widescan **tracking** to follow one target live beyond 50 yalms. |
+| Nothing beyond about 50 yalms | That's the game's own live-update limit. Use widescan to see further (100 yalms on most jobs), widescan **tracking** to follow one target live beyond 50 yalms, and open the in-game map to get **party map markers** for faraway party members. |
+| The update says it can't find the addon folder | Start the game with the MogWatch addon loaded, then click the gold update bar and **Install now** again. Or update by hand from the [releases page](../../releases/latest). |
 
 ---
 
