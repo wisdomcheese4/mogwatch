@@ -90,6 +90,7 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 .member { border: 1px solid var(--inset); border-radius: 3px; padding: 6px 8px; margin-top: 6px; background: rgba(0,0,0,.08); }
 .member .mname { font-size: 15px; }
 .member .mjob { color: var(--gold); font-size: 12px; margin-left: 6px; }
+.member .mzone { color: var(--muted); font-size: 12px; font-style: italic; margin-left: 6px; }
 .member .buffs, .member .debuffs { font-size: 12px; margin-top: 3px; }
 
 /* tabs (tablet) */
@@ -478,7 +479,7 @@ function render() {
 
 var partyCards = [];
 function renderParty(members) {
-  var box = $('#party');
+  var box = $('#party'), myZone = ((S.payload || {}).player || {}).zoneId;
   members = members.filter(function (m) { return m && typeof m === 'object'; }).slice(1);
   if (!members.length) {
     if (!box.querySelector('.none')) { box.textContent = ''; box.appendChild(el('div', 'muted none', 'Not in a party')); box.firstChild.style.padding = '6px 2px'; partyCards = []; }
@@ -487,7 +488,7 @@ function renderParty(members) {
   if (box.querySelector('.none')) box.textContent = '';
   while (partyCards.length < members.length) {
     var c = el('div', 'member');
-    c.innerHTML = '<div><span class="mname"></span><span class="mjob"></span></div><div class="bars3">' +
+    c.innerHTML = '<div><span class="mname"></span><span class="mjob"></span><span class="mzone"></span></div><div class="bars3">' +
       '<div class="bar" style="--c:var(--hp)"><div class="fill"></div><span></span></div>' +
       '<div class="bar" style="--c:var(--mp)"><div class="fill"></div><span></span></div>' +
       '<div class="bar" style="--c:var(--tp)"><div class="fill"></div><span></span></div></div>' +
@@ -501,6 +502,8 @@ function renderParty(members) {
     var c = partyCards[i];
     c.querySelector('.mname').textContent = m.name || '?';
     c.querySelector('.mjob').textContent = (m.job || '') + (m.subjob ? '/' + m.subjob : '');
+    var away = num(m.zoneId) && m.zoneId && num(myZone) && myZone && m.zoneId !== myZone;
+    c.querySelector('.mzone').textContent = away ? 'in ' + (m.location || 'another area') : '';
     setBar('pm' + i + '-0', m.currentHp || 0, m.maxHp || 0, String(m.currentHp || 0), true);
     setBar('pm' + i + '-1', m.currentMp || 0, m.maxMp || 0, String(m.currentMp || 0));
     setBar('pm' + i + '-2', m.tp || 0, 3000, String(m.tp || 0));

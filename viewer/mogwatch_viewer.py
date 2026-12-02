@@ -2418,6 +2418,7 @@ class PartyView(tk.Frame):
 
         name_var = tk.StringVar(value='')
         job_var = tk.StringVar(value='')
+        zone_var = tk.StringVar(value='')   # their area, when it isn't yours
         name_label = tk.Label(card, textvariable=name_var, bg=PANEL_BG, fg=TEXT,
                                font=(UI_FONT, 10), anchor='w')
         job_label = tk.Label(card, textvariable=job_var, bg=PANEL_BG, fg=MUTED,
@@ -2446,6 +2447,9 @@ class PartyView(tk.Frame):
                                  font=(UI_FONT, 8), anchor='w')
             name_label.pack(side='left')
             job_label.pack(side='left', padx=(6, 0))
+            zone_label = tk.Label(head, textvariable=zone_var, bg=PANEL_BG, fg=MUTED,
+                                  font=(UI_FONT, 8, 'italic'), anchor='w')
+            zone_label.pack(side='left', padx=(6, 0))
             hp_bar.grid(row=1, column=0, sticky='ew', padx=(6, 1), pady=(0, 2))
             mp_bar.grid(row=1, column=1, sticky='ew', padx=1, pady=(0, 2))
             tp_bar.grid(row=1, column=2, sticky='ew', padx=(1, 6), pady=(0, 2))
@@ -2455,10 +2459,14 @@ class PartyView(tk.Frame):
         else:
             name_label.grid(row=0, column=0, sticky='w', padx=(6, 2), pady=(4, 2))
             job_label.grid(row=0, column=1, sticky='w', padx=(0, 4), pady=(4, 2))
+            # Wide layout: the area goes on its own line under name and job.
+            zone_label = tk.Label(card, textvariable=zone_var, bg=PANEL_BG, fg=MUTED,
+                                  font=(UI_FONT, 8, 'italic'), anchor='w')
+            zone_label.grid(row=1, column=0, columnspan=5, sticky='w', padx=6, pady=(0, 1))
             hp_bar.grid(row=0, column=2, sticky='nsew', padx=1, pady=(4, 2))
             mp_bar.grid(row=0, column=3, sticky='nsew', padx=1, pady=(4, 2))
             tp_bar.grid(row=0, column=4, sticky='nsew', padx=1, pady=(4, 2))
-            buff_row, debuff_row = 1, 2
+            buff_row, debuff_row = 2, 3
 
         # Buffs and debuffs are separate labeled lines, color-matched to
         # the HP palette (green-ish for buffs, red for debuffs) so they're
@@ -2483,14 +2491,24 @@ class PartyView(tk.Frame):
         card.bind('<Configure>', on_resize)
 
         return {
-            'card': card, 'name_var': name_var, 'job_var': job_var,
+            'card': card, 'name_var': name_var, 'job_var': job_var, 'zone_var': zone_var,
+            'zone_label': zone_label,
             'hp_bar': hp_bar, 'mp_bar': mp_bar, 'tp_bar': tp_bar,
             'buffs_var': buffs_var, 'debuffs_var': debuffs_var,
             'buffs_label': buffs_label, 'debuffs_label': debuffs_label,
         }
 
+    @staticmethod
+    def other_area(member, my_zone_id):
+        """The member's area name if they're not in your zone, else ''."""
+        zone_id = member.get('zoneId')
+        if not isinstance(zone_id, (int, float)) or not zone_id or not my_zone_id or zone_id == my_zone_id:
+            return ''
+        return member.get('location') or 'another area'
+
     def update_payload(self, payload):
         members = [m for m in (payload.get('partyMembers') or []) if isinstance(m, dict)]
+        my_zone_id = (payload.get('player') or {}).get('zoneId')
         if self.compact:
             members = members[1:]  # the first entry is you, shown just above
         count = len(members)
@@ -2536,6 +2554,13 @@ class PartyView(tk.Frame):
                 job_text += '/' + subjob
             row['name_var'].set(name)
             row['job_var'].set(job_text or '--')
+            area = self.other_area(member, my_zone_id)
+            row['zone_var'].set(('in ' + area) if area else '')
+            if not self.compact:
+                if area:
+                    row['zone_label'].grid()
+                else:
+                    row['zone_label'].grid_remove()
 
             current_hp = member.get('currentHp', 0) or 0
             max_hp = member.get('maxHp', 0) or 0

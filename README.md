@@ -140,7 +140,7 @@ Type in mob names you're hunting and they get a **pulsing pink ring** on the map
 <br clear="right">
 
 ### Your party at a glance
-The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs and debuffs. HP bars change color as health drops and flash when someone is critical. Pop the party out for a full-width view:
+The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs and debuffs. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. Pop the party out for a full-width view:
 
 ![Party pop-out](docs/images/party.png)
 
