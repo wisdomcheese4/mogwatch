@@ -57,8 +57,8 @@ Each type can be shown or hidden with the **Show** checkboxes. In multi-floor zo
 
 ![Widescan results and tracking on the map](docs/images/widescan.png)
 
-- **Scan results** appear as hollow rings across the whole zone, far beyond live range. They're solid for the first minute, dashed after that, and cleared 2½ minutes after the scan.
-- **Widescan tracking** shows a **gold ring that moves live at any distance**. Track a mob in the in-game widescan list and you can watch it wander from across the zone.
+- **Scan results** appear as hollow rings for everything your widescan reached: 100 yalms on most jobs at level 99, further on Ranger and Beastmaster. That's twice the 50-yalm live range. Rings are solid for the first minute, dashed after that, and cleared 2½ minutes after the scan.
+- **Widescan tracking** shows a **gold ring that moves live**, even outside the 50-yalm live range. Track a mob in the in-game widescan list and you can watch it move for as long as the game keeps tracking it.
 - Hovering a ring shows the mob's name, level and how long ago it was scanned, or its live distance if you're tracking it.
 
 ### Watch list
@@ -243,7 +243,7 @@ When LootPopup is loaded (`//lua load lootpopup`), Counter shows a fading in-gam
 | My position is off by a little | **Options → Fine-tune position**, one click while standing still. |
 | The wrong floor is shown | Note the height shown in the map bar (`auto: no floor match (height …)`) and pick the map by hand; it'll hold until you change floors. |
 | Watch lists or calibration don't save | MogWatch is in a protected folder like `Program Files`. Move it to `Documents` or your desktop. |
-| Nothing beyond about 50 yalms | That's the game's own live-update limit. Use widescan to see further, and widescan **tracking** for one live target at any distance. |
+| Nothing beyond about 50 yalms | That's the game's own live-update limit. Use widescan to see further (100 yalms on most jobs), and widescan **tracking** to follow one target live beyond 50 yalms. |
 
 ---
 
