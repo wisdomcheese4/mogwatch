@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MogWatch">
+<meta name="theme-color" content="#0b1530">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>MogWatch</title>
+<style>
+:root {
+  --bg: #0b1530; --panel: #142352; --border: #6d7fb3; --inset: #0a1430; --inset-b: #3b4d80;
+  --text: #ffffff; --muted: #93a2cc; --gold: #c9a75a; --gold-l: #f3dfa8;
+  --btn: #1d2f5e; --btn-h: #26407a; --hp: #7fd27f; --mp: #e7a4d8; --tp: #7fb8f0;
+  --bad: #e07060; --watch: #ff4fd8;
+  --serif: Georgia, 'Times New Roman', serif;
+  --chat: 'MS Gothic', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: var(--serif); -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+body { overflow: hidden; }
+button, select, input { font: inherit; color: var(--text); }
+button { background: var(--btn); border: 1px solid var(--inset-b); border-radius: 3px;
+  padding: 7px 12px; color: var(--gold-l); cursor: pointer; touch-action: manipulation; }
+button:active, button.on:active { background: var(--btn-h); }
+button.on { background: var(--gold); color: var(--bg); border-color: var(--gold-l); }
+button.small { padding: 4px 9px; font-size: 13px; }
+select, input[type=text], input:not([type]) { background: var(--inset); border: 1px solid var(--inset-b);
+  border-radius: 3px; padding: 7px 8px; min-width: 0; }
+input:focus, select:focus { outline: none; border-color: var(--gold); }
+select { appearance: none; -webkit-appearance: none; padding-right: 26px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+  background-position: right 13px center, right 8px center; background-size: 5px 5px; background-repeat: no-repeat; }
+.muted { color: var(--muted); }
+.gold { color: var(--gold-l); }
+.label { color: var(--muted); font-size: 12px; font-weight: bold; letter-spacing: .08em; text-transform: uppercase; }
+[hidden] { display: none !important; }
+
+/* ---------- pairing ---------- */
+#pair { height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; }
+#pair .card { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 24px 22px;
+  max-width: 380px; width: 100%; text-align: center; }
+#pair h1 { margin: 0 0 6px; font-weight: normal; color: var(--gold-l); font-size: 28px; }
+#pair p { color: var(--muted); font-size: 14px; line-height: 1.45; }
+#pair input { font-size: 28px; letter-spacing: .3em; text-align: center; width: 100%; margin: 6px 0 14px; padding: 10px; }
+#pair button { width: 100%; font-size: 17px; padding: 10px; }
+#pair-err { color: var(--bad); min-height: 1.3em; font-size: 14px; }
+
+/* ---------- app shell ---------- */
+#app { display: flex; flex-direction: column; height: 100%; height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+header { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px 8px; border-bottom: 1px solid var(--inset-b); flex: none; }
+header h1 { margin: 0; font-weight: normal; font-size: 21px; color: var(--gold-l); }
+#status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status i { width: 8px; height: 8px; border-radius: 50%; background: #666; flex: none; }
+#status.live i { background: var(--hp); box-shadow: 0 0 6px var(--hp); }
+#status.wait i { background: #e8d36a; }
+#status.off i { background: var(--bad); }
+#layout { flex: 1; display: flex; min-height: 0; gap: 12px; padding: 10px 12px 12px; }
+aside { width: 300px; flex: none; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 3px; padding: 10px 12px; margin-bottom: 10px; }
+.panel .label { margin-bottom: 6px; }
+.name { font-size: 20px; }
+.job { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.kv { font-size: 13px; margin-top: 8px; }
+.buffs { color: var(--hp); font-size: 13px; }
+.debuffs { color: var(--bad); font-size: 13px; }
+
+/* gauges */
+.bar { position: relative; height: 18px; background: var(--inset); border: 1px solid var(--inset-b); border-radius: 9px; overflow: hidden; margin-top: 5px; }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 9px;
+  background: linear-gradient(to bottom, rgba(255,255,255,.38), rgba(255,255,255,.05) 55%, rgba(0,0,0,.08)), var(--c, var(--hp));
+  transition: width .25s ease; }
+.bar span { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 16px;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000; white-space: nowrap; }
+.bar.flash .fill { animation: flash .6s steps(1) infinite; }
+@keyframes flash { 50% { opacity: .25; } }
+.bars3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.bars3 .bar { height: 15px; margin-top: 3px; }
+.bars3 .bar span { font-size: 11px; line-height: 13px; }
+
+.member { border: 1px solid var(--inset); border-radius: 3px; padding: 6px 8px; margin-top: 6px; background: rgba(0,0,0,.08); }
+.member .mname { font-size: 15px; }
+.member .mjob { color: var(--gold); font-size: 12px; margin-left: 6px; }
+.member .buffs, .member .debuffs { font-size: 12px; margin-top: 3px; }
+
+/* tabs (tablet) */
+.tabs { display: flex; gap: 2px; flex: none; }
+.tabs button { border-radius: 4px 4px 0 0; border-bottom: none; background: var(--btn); color: var(--muted); padding: 8px 18px; }
+.tabs button.active { background: var(--panel); color: var(--gold-l); border-color: var(--border); }
+.tabs button[data-tab=party] { display: none; }
+.pane-wrap { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 0 3px 3px 3px; position: relative; }
+.pane { position: absolute; inset: 0; display: none; flex-direction: column; padding: 10px; gap: 8px; }
+body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=chat] #tab-chat { display: flex; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row > input, .row > select.grow { flex: 1; }
+.msg { font-size: 13px; color: var(--bad); min-height: 0; }
+
+/* map */
+.maptools { display: flex; gap: 6px; align-items: center; }
+.maptools select { flex: 1; max-width: 220px; }
+.maptools .spacer { flex: 1; }
+#floor { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mapwrap { flex: 1; position: relative; min-height: 0; background: var(--inset); border: 1px solid var(--inset-b); overflow: hidden; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#mapmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 20px; color: var(--muted); font-size: 14px; pointer-events: none; }
+.zoombox { position: absolute; left: 8px; top: 8px; display: flex; gap: 4px; }
+.zoombox button { width: 40px; height: 40px; padding: 0; font-size: 20px; line-height: 1; background: rgba(20,35,82,.92); }
+.zoombox button.txt { width: auto; padding: 0 10px; font-size: 14px; }
+.zoombox button.on { background: var(--gold); color: var(--bg); border-color: var(--gold-l); }
+#tip { position: absolute; background: rgba(11,21,48,.96); border: 1px solid var(--border); border-radius: 3px;
+  padding: 5px 8px; font-size: 13px; pointer-events: none; white-space: nowrap; z-index: 2; }
+#tip div + div { margin-top: 2px; }
+
+/* counter */
+#c-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; padding: 4px 10px 10px; }
+#c-body h3 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.item { padding: 7px 4px; border-bottom: 1px solid rgba(59,77,128,.45); font-size: 15px; transition: color .3s; }
+.item .n { flex: 1; }
+.item .head { display: flex; gap: 8px; align-items: baseline; }
+.item .c { color: var(--muted); font-size: 13px; }
+.item .acts { display: none; gap: 6px; margin-top: 6px; }
+.item.open .acts { display: flex; }
+.item.up { color: var(--hp); } .item.down { color: var(--bad); }
+#c-gil { color: var(--tp); font-weight: bold; margin-top: 8px; }
+.chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.chips button { padding: 6px 10px; font-size: 13px; color: var(--muted); }
+.chips button.on { color: var(--bg); }
+
+/* chat */
+#chat { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--inset); border: 1px solid var(--inset-b);
+  border-radius: 3px; padding: 8px 10px; font-family: var(--chat); font-size: 14px; line-height: 1.4; }
+#chat .ln { word-wrap: break-word; }
+#chat .p { color: var(--muted); }
+#chat .out { color: var(--gold); }
+
+/* sheets (options, watch list) */
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+.sheet .card { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; width: 100%; max-width: 420px;
+  max-height: 100%; overflow-y: auto; padding: 14px 16px; }
+.sheet h2 { margin: 0 0 10px; font-weight: normal; color: var(--gold-l); font-size: 19px; display: flex; justify-content: space-between; align-items: center; }
+.check { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 15px; }
+.check input { width: 22px; height: 22px; accent-color: var(--gold); }
+.dotkey { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #1a1a1a; }
+.ring { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid; }
+#w-list { background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; min-height: 60px; max-height: 260px; overflow-y: auto; margin: 8px 0; }
+#w-list .w { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; color: var(--watch); border-bottom: 1px solid rgba(59,77,128,.45); }
+#w-list .w button { padding: 2px 10px; }
+#w-list .empty { padding: 10px; color: var(--muted); font-size: 14px; }
+
+/* phone strip + bottom bar */
+#strip { display: none; }
+#bottombar { display: none; }
+
+@media (min-width: 700px) and (max-width: 899px) {
+  aside { width: 250px; }
+  .tabs button { padding: 8px 12px; }
+}
+@media (max-width: 699px) {
+  header { padding: 8px 12px 6px; }
+  header h1 { font-size: 18px; }
+  #layout { padding: 6px 8px 6px; gap: 0; }
+  aside { display: none; width: 100%; }
+  body[data-tab=party] aside { display: block; }
+  body[data-tab=party] main, body[data-tab=party] #strip { display: none; }
+  .tabs { display: none; }
+  .pane-wrap { border-radius: 3px; }
+  .pane { padding: 8px; }
+  #strip { display: block; flex: none; padding: 6px 10px 8px; border-bottom: 1px solid var(--inset-b); }
+  #strip .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; }
+  #strip .tgt { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #strip .tgt b { color: var(--bad); font-weight: normal; }
+  #bottombar { display: flex; flex: none; border-top: 1px solid var(--border); background: var(--panel);
+    padding-bottom: env(safe-area-inset-bottom); }
+  #bottombar button { flex: 1; border: none; border-radius: 0; background: none; color: var(--muted);
+    padding: 9px 0 8px; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  #bottombar button .ic { font-size: 20px; line-height: 1; }
+  #bottombar button.active { color: var(--gold-l); background: rgba(201,167,90,.12); }
+  .maptools select { max-width: none; }
+}
+</style>
+</head>
+<body data-tab="map">
+
+<div id="pair" hidden>
+  <div class="card">
+    <h1>MogWatch</h1>
+    <p>On your PC, open MogWatch and choose <b class="gold">Menu → Phone &amp; tablet</b>. Type the 6-digit code shown there, or scan its QR code.</p>
+    <input id="pair-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+    <button id="pair-btn">Connect</button>
+    <div id="pair-err"></div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1>MogWatch</h1>
+    <div id="status" class="off"><i></i><span>Connecting…</span></div>
+  </header>
+
+  <div id="strip">
+    <div class="top"><span><span id="s-name">--</span><span class="job" id="s-job"></span></span><span class="tgt" id="s-tgt"></span></div>
+    <div class="bars3"><div class="bar" id="s-hp" style="--c:var(--hp)"><div class="fill"></div><span></span></div>
+      <div class="bar" id="s-mp" style="--c:var(--mp)"><div class="fill"></div><span></span></div>
+      <div class="bar" id="s-tp" style="--c:var(--tp)"><div class="fill"></div><span></span></div></div>
+  </div>
+
+  <div id="layout">
+    <aside>
+      <div class="panel">
+        <div class="label">Player</div>
+        <div><span class="name" id="p-name">--</span><span class="job" id="p-job"></span></div>
+        <div class="bar" id="p-hp" style="--c:var(--hp)"><div class="fill"></div><span></span></div>
+        <div class="bar" id="p-mp" style="--c:var(--mp)"><div class="fill"></div><span></span></div>
+        <div class="bar" id="p-tp" style="--c:var(--tp)"><div class="fill"></div><span></span></div>
+        <div class="kv"><span class="muted">Zone:</span> <span id="p-zone">--</span></div>
+        <div class="kv muted">Buffs</div><div class="buffs" id="p-buffs">(none)</div>
+        <div class="kv muted">Debuffs</div><div class="debuffs" id="p-debuffs">(none)</div>
+      </div>
+      <div class="panel">
+        <div class="label">Target</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="name" id="t-name" style="font-size:17px">(no target)</span><span class="muted" id="t-dist"></span></div>
+        <div class="bar" id="t-hp" style="--c:var(--bad)"><div class="fill"></div><span></span></div>
+      </div>
+      <div class="label" style="margin:4px 0 4px">Party</div>
+      <div class="panel" id="party" style="padding:4px 8px 8px"><div class="muted none" style="padding:6px 2px">Not in a party</div></div>
+    </aside>
+
+    <main>
+      <div class="tabs">
+        <button data-tab="map" class="active">Map</button>
+        <button data-tab="party">Party</button>
+        <button data-tab="counter">Counter</button>
+        <button data-tab="chat">Chat</button>
+      </div>
+      <div class="pane-wrap">
+        <section class="pane" id="tab-map">
+          <div class="maptools">
+            <select id="m-select" aria-label="Map"></select>
+            <span class="spacer"></span>
+            <button class="small" id="m-watch">Watch</button>
+            <button class="small" id="m-opts">Options</button>
+          </div>
+          <div id="floor"></div>
+          <div id="mapwrap">
+            <canvas id="map"></canvas>
+            <div id="mapmsg">Waiting for the game…</div>
+            <div class="zoombox">
+              <button id="z-out" aria-label="Zoom out">−</button>
+              <button id="z-in" aria-label="Zoom in">+</button>
+              <button id="z-fit" class="txt">Fit</button>
+              <button id="z-follow" class="txt" aria-label="Follow me">◎ Follow</button>
+            </div>
+            <div id="tip" hidden></div>
+          </div>
+        </section>
+
+        <section class="pane" id="tab-counter">
+          <div class="row"><input id="c-add" placeholder="Item to track" enterkeyhint="go" autocapitalize="words"><button id="c-add-btn">Add</button></div>
+          <div class="row"><div class="chips" id="c-toggles"></div><button class="small" id="c-clear">Clear all</button></div>
+          <div id="c-body"><div class="muted" style="padding:10px 0">Nothing tracked yet.</div></div>
+          <div class="row"><span class="muted">Sets</span><select id="c-sets" class="grow"></select>
+            <button class="small" id="c-load">Load</button><button class="small" id="c-save">Save as…</button><button class="small" id="c-del">Delete</button></div>
+          <div class="row"><span class="muted">Focus</span><span id="c-focus" style="flex:1">(none)</span><button class="small" id="c-unfocus">Clear focus</button></div>
+          <div class="msg" id="c-msg"></div>
+        </section>
+
+        <section class="pane" id="tab-chat">
+          <div class="muted" style="font-size:12px">Best-effort relay: a dropped packet means a dropped line.</div>
+          <div id="chat"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <nav id="bottombar">
+    <button data-tab="map" class="active"><span class="ic">🗺</span>Map</button>
+    <button data-tab="party"><span class="ic">⚔</span>Party</button>
+    <button data-tab="counter"><span class="ic">#</span>Counter</button>
+    <button data-tab="chat"><span class="ic">✉</span>Chat</button>
+  </nav>
+</div>
+
+<div class="sheet" id="opts" hidden>
+  <div class="card">
+    <h2>Map options <button class="small" data-close>Done</button></h2>
+    <div class="label">Show</div>
+    <label class="check"><input type="checkbox" data-show="npc"><span class="dotkey" style="background:#3ddc5a"></span>NPCs / objects</label>
+    <label class="check"><input type="checkbox" data-show="mob"><span class="dotkey" style="background:#ff4040"></span>Mobs</label>
+    <label class="check"><input type="checkbox" data-show="pc"><span class="dotkey" style="background:#3d7bff"></span>Players</label>
+    <label class="check"><input type="checkbox" data-show="party"><span class="dotkey" style="background:#7fd8ff"></span>Party / trusts</label>
+    <label class="check"><input type="checkbox" data-show="ws"><span class="ring" style="border-color:#ffd54f"></span>Widescan</label>
+    <div class="label" style="margin-top:10px">Maps</div>
+    <label class="check"><input type="checkbox" id="o-auto">Switch floors automatically</label>
+    <div class="label" style="margin-top:10px">Key</div>
+    <div class="muted" style="font-size:14px;line-height:1.8">
+      <div><span class="dotkey" style="background:#b04dff"></span> claimed by others &nbsp; <span class="dotkey" style="background:#fff"></span> your target</div>
+      <div><span class="ring" style="border-color:#ff4040"></span> widescan result &nbsp; <span class="ring" style="border-color:#ff4fd8"></span> widescan tracked</div>
+      <div><span class="ring" style="border-color:#ff4fd8"></span> watched &nbsp; <span style="color:#7fd8ff">◆</span> party map marker (up to 10 min)</div>
+    </div>
+    <p class="muted" style="font-size:13px">Pinch to zoom, drag to move, double-tap to zoom in, tap a dot for its name. Calibration is done on the PC.</p>
+  </div>
+</div>
+
+<div class="sheet" id="watch" hidden>
+  <div class="card">
+    <h2>Watch list <button class="small" data-close>Done</button></h2>
+    <div class="muted" style="font-size:13px;margin-bottom:8px">Names to highlight on the map. Part of a name works; capitals don't matter.</div>
+    <div class="row"><input id="w-add" placeholder="Mob name" enterkeyhint="go" autocapitalize="words"><button id="w-add-btn">Add</button></div>
+    <div id="w-list"></div>
+    <div class="row"><button class="small" id="w-clear">Clear all</button></div>
+    <div class="label" style="margin-top:12px">Saved lists</div>
+    <div class="row" style="margin-top:6px"><select id="w-lists" class="grow"></select>
+      <button class="small" id="w-load">Load</button><button class="small" id="w-save">Save as…</button><button class="small" id="w-del">Delete</button></div>
+    <div class="msg" id="w-msg"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+var $ = function (s) { return document.querySelector(s); };
+var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+var KEY_STORE = 'mogwatch.key', PREF_STORE = 'mogwatch.prefs';
+var key = localStorage.getItem(KEY_STORE) || '';
+var prefs = { show: { npc: true, mob: true, pc: true, party: true, ws: true }, autoMap: true, tab: 'map' };
+try { var saved = JSON.parse(localStorage.getItem(PREF_STORE) || '{}');
+  if (saved.show) Object.assign(prefs.show, saved.show);
+  if (typeof saved.autoMap === 'boolean') prefs.autoMap = saved.autoMap;
+  if (saved.tab) prefs.tab = saved.tab; } catch (e) {}
+function savePrefs() { localStorage.setItem(PREF_STORE, JSON.stringify(prefs)); }
+
+var DOT = { npc: '#3ddc5a', mob: '#ff4040', pc: '#3d7bff', party: '#7fd8ff' };
+var CLAIMED_OTHER = '#b04dff', TARGET = '#ffffff', TRACK = '#ff4fd8', WATCH = '#ff4fd8';
+var WS_KIND = { 0: DOT.npc, 1: DOT.npc, 2: DOT.mob };
+var WS_FADE = 60, WS_HIDE = 150;
+
+var S = { seq: 0, chatId: 0, payload: null, counter: null, extra: {}, live: false, watchRev: -1,
+  watch: [], patterns: [], lists: {}, zoneSig: null, maps: null, mapIdx: -1, hold: null };
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function num(v) { return typeof v === 'number' && isFinite(v); }
+
+// ------------------------------------------------------------------ API
+function api(path, body) {
+  var opts = { headers: { 'X-MogWatch-Key': key }, cache: 'no-store' };
+  if (body !== undefined) { opts.method = 'POST'; opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
+  return fetch(path, opts).then(function (r) {
+    if (r.status === 401) { showPair(); throw new Error('pair'); }
+    return r;
+  });
+}
+
+// ------------------------------------------------------------------ pairing
+function showPair(msg) {
+  key = ''; localStorage.removeItem(KEY_STORE);
+  $('#app').hidden = true; $('#pair').hidden = false;
+  $('#pair-err').textContent = msg || '';
+}
+function pair(code) {
+  $('#pair-err').textContent = '';
+  return fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: code }) }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.key) { $('#pair-err').textContent = j.error || 'Could not connect.'; return false; }
+    key = j.key; localStorage.setItem(KEY_STORE, key); start(); return true;
+  }).catch(function () { $('#pair-err').textContent = "Can't reach MogWatch on the PC."; return false; });
+}
+$('#pair-btn').onclick = function () { pair($('#pair-code').value.replace(/\D/g, '')); };
+$('#pair-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#pair-btn').click(); });
+
+// ------------------------------------------------------------------ tabs
+function isPhone() { return window.matchMedia('(max-width: 699px)').matches; }
+function setTab(t) {
+  if (t === 'party' && !isPhone()) t = 'map';
+  document.body.dataset.tab = t; prefs.tab = t; savePrefs();
+  $$('[data-tab]').forEach(function (b) { if (b.tagName === 'BUTTON') b.classList.toggle('active', b.dataset.tab === t); });
+  if (t === 'map') { resizeMap(); requestAnimationFrame(resizeMap); }
+  if (t === 'chat') { var c = $('#chat'); c.scrollTop = c.scrollHeight; }
+}
+$$('button[data-tab]').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
+window.matchMedia('(max-width: 699px)').addEventListener('change', function () { setTab(document.body.dataset.tab); });
+
+// ------------------------------------------------------------------ polling
+var polling = false;
+function setStatus(cls, text) { var s = $('#status'); s.className = cls; s.lastChild.textContent = text; }
+async function poll() {
+  if (polling) return; polling = true;
+  var wait = 0;
+  while (key) {
+    try {
+      var r = await api('/api/state?seq=' + S.seq + '&chat=' + S.chatId + '&wait=' + wait);
+      var st = await r.json(); wait = 1;
+      applyState(st);
+    } catch (e) {
+      if (e.message === 'pair') break;
+      setStatus('off', "Can't reach MogWatch on the PC. Retrying…");
+      wait = 0; await sleep(2000);
+    }
+  }
+  polling = false;
+}
+function applyState(st) {
+  if (st.seq < S.seq) { S.chatId = 0; }   // MogWatch restarted on the PC
+  S.seq = st.seq;
+  if (st.chatReset) clearChat();
+  if (st.chat && st.chat.length) addChat(st.chat);
+  S.chatId = st.chatId;
+  S.payload = st.payload; S.counter = st.counter; S.extra = st.extra || {}; S.live = st.live;
+  if (st.watchRev !== S.watchRev) { S.watchRev = st.watchRev; loadWatch(); }
+  if (!st.payload) setStatus('wait', 'Connected to the PC. Waiting for the game…');
+  else if (st.live) setStatus('live', 'Live');
+  else setStatus('wait', 'Connected. No game data for a few seconds…');
+  render();
+}
+
+// ------------------------------------------------------------------ gauges
+function hpColor(f) { return f >= .75 ? '#7fd27f' : f >= .5 ? '#e8d36a' : f >= .25 ? '#e8995a' : '#e07060'; }
+function setBar(id, cur, max, label, hp) {
+  var b = document.getElementById(id); if (!b) return;
+  var f = max > 0 ? Math.max(0, Math.min(1, cur / max)) : 0;
+  b.firstElementChild.style.width = (f * 100).toFixed(1) + '%';
+  b.lastElementChild.textContent = label;
+  if (hp) { b.style.setProperty('--c', hpColor(f)); b.classList.toggle('flash', f > 0 && f <= .1); }
+}
+function buffText(list, harmful) {
+  var out = [];
+  (list || []).forEach(function (b) {
+    if (!b || !!b.harmful !== harmful) return;
+    var t = b.name || ('#' + b.id);
+    if (num(b.secondsRemaining)) { var s = Math.floor(b.secondsRemaining); t += ' (' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2) + ')'; }
+    out.push(t);
+  });
+  return out.join(', ');
+}
+
+// ------------------------------------------------------------------ render
+function render() {
+  var p = S.payload || {}, me = p.player || {};
+  var job = (me.job || '') + (me.subjob ? '/' + me.subjob : '');
+  $('#p-name').textContent = $('#s-name').textContent = me.name || '--';
+  $('#p-job').textContent = job + (me.level ? '  Lv.' + me.level : '');
+  $('#s-job').textContent = job;
+  var hp = me.currentHp || 0, mhp = me.maxHp || 0, mp = me.currentMp || 0, mmp = me.maxMp || 0, tp = me.tp || 0;
+  setBar('p-hp', hp, mhp, hp + ' / ' + mhp, true); setBar('s-hp', hp, mhp, String(hp), true);
+  setBar('p-mp', mp, mmp, mp + ' / ' + mmp); setBar('s-mp', mp, mmp, String(mp));
+  setBar('p-tp', tp, 3000, 'TP ' + tp); setBar('s-tp', tp, 3000, 'TP ' + tp);
+  $('#p-zone').textContent = me.location || '--';
+  $('#p-buffs').textContent = buffText(me.activeBuffs, false) || '(none)';
+  $('#p-debuffs').textContent = buffText(me.activeBuffs, true) || '(none)';
+
+  var t = p.target;
+  if (t) {
+    var hpp = t.hpp || 0;
+    $('#t-name').textContent = t.name || '?';
+    $('#t-dist').textContent = num(t.distance) ? t.distance.toFixed(1) + '’' : '';
+    setBar('t-hp', hpp, 100, hpp + '%');
+    var st = $('#s-tgt'); st.textContent = '';
+    st.appendChild(document.createTextNode((t.name || '?') + ' '));
+    st.appendChild(el('b', null, hpp + '%'));
+    if (num(t.distance)) st.appendChild(document.createTextNode('  ' + t.distance.toFixed(1) + '’'));
+  } else {
+    $('#t-name').textContent = '(no target)'; $('#t-dist').textContent = '';
+    setBar('t-hp', 0, 100, ''); $('#s-tgt').textContent = 'No target';
+  }
+  renderParty(p.partyMembers || []);
+  renderCounter();
+  updateMaps();
+}
+
+var partyCards = [];
+function renderParty(members) {
+  var box = $('#party');
+  members = members.filter(function (m) { return m && typeof m === 'object'; }).slice(1);
+  if (!members.length) {
+    if (!box.querySelector('.none')) { box.textContent = ''; box.appendChild(el('div', 'muted none', 'Not in a party')); box.firstChild.style.padding = '6px 2px'; partyCards = []; }
+    return;
+  }
+  if (box.querySelector('.none')) box.textContent = '';
+  while (partyCards.length < members.length) {
+    var c = el('div', 'member');
+    c.innerHTML = '<div><span class="mname"></span><span class="mjob"></span></div><div class="bars3">' +
+      '<div class="bar" style="--c:var(--hp)"><div class="fill"></div><span></span></div>' +
+      '<div class="bar" style="--c:var(--mp)"><div class="fill"></div><span></span></div>' +
+      '<div class="bar" style="--c:var(--tp)"><div class="fill"></div><span></span></div></div>' +
+      '<div class="buffs"></div><div class="debuffs"></div>';
+    var bars = c.querySelectorAll('.bar');
+    bars.forEach(function (b, i) { b.id = 'pm' + partyCards.length + '-' + i; });
+    box.appendChild(c); partyCards.push(c);
+  }
+  while (partyCards.length > members.length) box.removeChild(partyCards.pop());
+  members.forEach(function (m, i) {
+    var c = partyCards[i];
+    c.querySelector('.mname').textContent = m.name || '?';
+    c.querySelector('.mjob').textContent = (m.job || '') + (m.subjob ? '/' + m.subjob : '');
+    setBar('pm' + i + '-0', m.currentHp || 0, m.maxHp || 0, String(m.currentHp || 0), true);
+    setBar('pm' + i + '-1', m.currentMp || 0, m.maxMp || 0, String(m.currentMp || 0));
+    setBar('pm' + i + '-2', m.tp || 0, 3000, String(m.tp || 0));
+    var bu = buffText(m.activeBuffs, false), de = buffText(m.activeBuffs, true);
+    var be = c.querySelector('.buffs'), da = c.querySelector('.debuffs');
+    be.textContent = bu ? 'Buffs: ' + bu : ''; be.hidden = !bu;
+    da.textContent = de ? 'Debuffs: ' + de : ''; da.hidden = !de;
+  });
+}
+
+// ------------------------------------------------------------------ chat
+function clearChat() { $('#chat').textContent = ''; }
+function addChat(lines) {
+  var box = $('#chat'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  lines.forEach(function (l) {
+    var row = el('div', 'ln'), pre = '';
+    if (l.outgoing) pre = 'You: '; else if (l.label) pre = l.label + ': '; else if (l.mode != null) pre = 'Mode ' + l.mode + ': ';
+    if (pre) row.appendChild(el('span', 'p', pre));
+    row.appendChild(el('span', l.outgoing ? 'out' : null, l.text || ''));
+    box.appendChild(row);
+  });
+  while (box.childNodes.length > 1000) box.removeChild(box.firstChild);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ------------------------------------------------------------------ counter
+var TOGGLES = [['drop', 'Drop', 'autoAddDrop'], ['personal', 'Personal', 'autoAddPersonal'], ['usable', 'Usable', 'autoAddUsable'], ['gil', 'Gil', 'autoAddGil'], ['quiet', 'Quiet', 'quietMode']];
+var SECTIONS = [['dropItems', 'Item drops', 'count', true, true], ['personalItems', 'Personal drops', 'count', true, true],
+  ['usableItems', 'Usable items', 'inv', true, false], ['ammoItems', 'Equipped ammo', 'inv', false, false], ['keyItems', 'Key items', null, false, false]];
+var lastValues = {}, flashes = {}, counterSnap = null, counterRendered = false, openItem = null;
+TOGGLES.forEach(function (t) {
+  var b = el('button', null, t[1]); b.dataset.k = t[0];
+  b.onclick = function () {
+    if (t[0] === 'quiet') counterCmd({ action: 'quiet' });
+    else counterCmd({ action: 'auto', key: t[0], on: !(S.counter && S.counter[t[2]]) });
+  };
+  $('#c-toggles').appendChild(b);
+});
+function counterCmd(body) {
+  $('#c-msg').textContent = '';
+  return api('/api/counter', body).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) $('#c-msg').textContent = j.error || 'That didn’t work.';
+    return j.ok;
+  }).catch(function (e) { if (e.message !== 'pair') $('#c-msg').textContent = "Can't reach the PC."; });
+}
+$('#c-add-btn').onclick = function () {
+  var n = $('#c-add').value.trim(); if (!n) return;
+  counterCmd({ action: 'add', name: n }).then(function (ok) { if (ok) $('#c-add').value = ''; });
+};
+$('#c-add').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#c-add-btn').click(); });
+$('#c-clear').onclick = function () {
+  if (confirm('Clear Item Drops, Personal Drops, Usable Items and Key Items? (Equipped Ammo is kept.) This can’t be undone.')) counterCmd({ action: 'clear' });
+};
+$('#c-load').onclick = function () { var n = $('#c-sets').value; if (n) counterCmd({ action: 'set', name: n }); };
+$('#c-save').onclick = function () { var n = prompt('Save the current items as a set named:', $('#c-sets').value || ''); if (n && n.trim()) counterCmd({ action: 'addset', name: n.trim() }); };
+$('#c-del').onclick = function () { var n = $('#c-sets').value; if (n && confirm('Delete the set “' + n + '”?')) counterCmd({ action: 'deleteset', name: n }); };
+$('#c-unfocus').onclick = function () { counterCmd({ action: 'unfocus' }); };
+
+function renderCounter() {
+  var c = S.counter; if (!c) return;
+  TOGGLES.forEach(function (t) {
+    var b = $('#c-toggles button[data-k=' + t[0] + ']'), on = !!c[t[2]];
+    b.classList.toggle('on', on); b.textContent = t[1] + ': ' + (on ? 'ON' : 'OFF');
+  });
+  var sets = c.savedSets || [], sel = $('#c-sets'), cur = sel.value;
+  if (sel.dataset.v !== JSON.stringify(sets)) {
+    sel.dataset.v = JSON.stringify(sets); sel.textContent = '';
+    sets.forEach(function (s) { var o = el('option', null, s); o.value = s; sel.appendChild(o); });
+    if (sets.indexOf(cur) >= 0) sel.value = cur;
+  }
+  $('#c-focus').textContent = c.focusItemName || '(none)';
+  var snap = JSON.stringify([c.gil, c.dropItems, c.personalItems, c.usableItems, c.ammoItems, c.keyItems]);
+  var now = Date.now(), expired = Object.keys(flashes).some(function (k) { return flashes[k][1] < now; });
+  if (snap === counterSnap && !expired) return;
+  counterSnap = snap;
+  var body = $('#c-body'); body.textContent = '';
+  if (c.gil) body.appendChild(el('div', null, 'Gil: ' + c.gil)).id = 'c-gil';
+  var any = !!c.gil;
+  SECTIONS.forEach(function (s) {
+    var items = (c[s[0]] || []).filter(function (i) { return i && typeof i === 'object'; });
+    if (!items.length) return; any = true;
+    body.appendChild(el('h3', null, s[1]));
+    items.forEach(function (it) {
+      var name = it.name || '?', row = el('div', 'item'), head = el('div', 'head');
+      head.appendChild(el('span', 'n', it.displayName || name));
+      var val = null;
+      if (s[2] === 'count') { head.appendChild(el('span', 'c', (it.sessionCount || 0) + ' [' + (it.count || 0) + ']')); val = it.count || 0; }
+      else if (s[2] === 'inv') { head.appendChild(el('span', 'c', 'Inv: ' + (it.inventoryCount || 0))); val = it.inventoryCount || 0; }
+      row.appendChild(head);
+      if (val !== null) { var f = flashFor(s[0] + '|' + name, val, now); if (f) row.classList.add(f); }
+      if (s[3] || s[4]) {
+        var acts = el('div', 'acts');
+        if (s[4]) { var r1 = el('button', 'small', 'Reset count'); r1.onclick = function (e) { e.stopPropagation(); counterCmd({ action: 'resetitem', name: name }); }; acts.appendChild(r1); }
+        if (s[3]) { var r2 = el('button', 'small', 'Remove'); r2.onclick = function (e) { e.stopPropagation(); counterCmd({ action: 'remove', name: name }); }; acts.appendChild(r2); }
+        row.appendChild(acts);
+        var id = s[0] + '|' + name;
+        if (openItem === id) row.classList.add('open');
+        row.onclick = function () { openItem = openItem === id ? null : id; $$('#c-body .item.open').forEach(function (o) { if (o !== row) o.classList.remove('open'); }); row.classList.toggle('open', openItem === id); };
+      }
+      body.appendChild(row);
+    });
+  });
+  if (!any) body.appendChild(el('div', 'muted', 'Nothing tracked yet.')).style.padding = '10px 0';
+  counterRendered = true;
+}
+function flashFor(k, v, now) {
+  var last = lastValues[k];
+  if (last === undefined) { if (counterRendered) flashes[k] = ['up', now + 5000]; }
+  else if (v !== last) flashes[k] = [v > last ? 'up' : 'down', now + 5000];
+  lastValues[k] = v;
+  var f = flashes[k]; if (!f) return null;
+  if (f[1] < now) { delete flashes[k]; return null; }
+  return f[0];
+}
+setInterval(function () { if (Object.keys(flashes).length) renderCounter(); }, 1000);
+
+// ------------------------------------------------------------------ watch list
+function loadWatch() {
+  return api('/api/watch').then(function (r) { return r.json(); }).then(setWatch).catch(function () {});
+}
+function setWatch(j) {
+  S.watch = j.names || []; S.lists = j.lists || {};
+  S.patterns = S.watch.map(function (n) { return n.toLowerCase(); });
+  $('#m-watch').textContent = S.watch.length ? 'Watch (' + S.watch.length + ')' : 'Watch';
+  var box = $('#w-list'); box.textContent = '';
+  if (!S.watch.length) box.appendChild(el('div', 'empty', 'Nothing on the watch list.'));
+  S.watch.slice().sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (n) {
+    var row = el('div', 'w'); row.appendChild(el('span', null, n));
+    var x = el('button', 'small', '✕'); x.setAttribute('aria-label', 'Remove ' + n);
+    x.onclick = function () { saveWatch(S.watch.filter(function (m) { return m !== n; })); };
+    row.appendChild(x); box.appendChild(row);
+  });
+  var sel = $('#w-lists'), cur = sel.value; sel.textContent = '';
+  Object.keys(S.lists).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (n) {
+    var o = el('option', null, n); o.value = n; sel.appendChild(o);
+  });
+  if (cur && S.lists[cur]) sel.value = cur;
+}
+function saveWatch(names) {
+  return api('/api/watch', { names: names }).then(function (r) { return r.json(); }).then(function (j) {
+    setWatch({ names: j.names, lists: S.lists });
+  }).catch(function () { $('#w-msg').textContent = "Can't reach the PC."; });
+}
+function watchMatches(name) {
+  if (!name || !S.patterns.length) return false;
+  var low = name.toLowerCase();
+  if (S.patterns.some(function (p) { return low.indexOf(p) >= 0; })) return true;
+  var sq = low.replace(/[\s_]+/g, '');
+  return S.patterns.some(function (p) { return sq.indexOf(p.replace(/[\s_]+/g, '')) >= 0; });
+}
+$('#w-add-btn').onclick = function () {
+  var n = $('#w-add').value.trim(); $('#w-add').value = '';
+  if (n && !S.watch.some(function (m) { return m.toLowerCase() === n.toLowerCase(); })) saveWatch(S.watch.concat([n]));
+};
+$('#w-add').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#w-add-btn').click(); });
+$('#w-clear').onclick = function () { if (S.watch.length && confirm('Clear the watch list?')) saveWatch([]); };
+$('#w-load').onclick = function () {
+  var names = S.lists[$('#w-lists').value]; if (!names) return;
+  var have = S.watch.map(function (n) { return n.toLowerCase(); });
+  saveWatch(S.watch.concat(names.filter(function (n) { return have.indexOf(n.toLowerCase()) < 0; })));
+};
+function editLists(body) {
+  $('#w-msg').textContent = '';
+  return api('/api/watchlists', body).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) $('#w-msg').textContent = j.error; setWatch(j);
+    if (j.ok && body.action === 'save') $('#w-lists').value = body.name;
+  }).catch(function () { $('#w-msg').textContent = "Can't reach the PC."; });
+}
+$('#w-save').onclick = function () { var n = prompt('Name for this list:', $('#w-lists').value || ''); if (n && n.trim()) editLists({ action: 'save', name: n.trim(), names: S.watch }); };
+$('#w-del').onclick = function () { var n = $('#w-lists').value; if (n && confirm('Delete saved list “' + n + '”?')) editLists({ action: 'delete', name: n }); };
+
+// sheets
+function openSheet(id) { $('#' + id).hidden = false; }
+$$('.sheet').forEach(function (s) {
+  s.addEventListener('click', function (e) { if (e.target === s || e.target.hasAttribute('data-close')) s.hidden = true; });
+});
+$('#m-opts').onclick = function () { openSheet('opts'); };
+$('#m-watch').onclick = function () { openSheet('watch'); };
+$$('[data-show]').forEach(function (c) {
+  c.checked = !!prefs.show[c.dataset.show];
+  c.onchange = function () { prefs.show[c.dataset.show] = c.checked; savePrefs(); dirty = true; };
+});
+$('#o-auto').checked = prefs.autoMap;
+$('#o-auto').onchange = function () { prefs.autoMap = this.checked; S.hold = null; savePrefs(); updateMaps(); };
+
+// ------------------------------------------------------------------ map: data
+var imgs = {}, img = null, imgFor = null;
+function mapMsg(t) { var m = $('#mapmsg'); m.textContent = t || ''; m.hidden = !t; }
+function updateMaps() {
+  var me = (S.payload || {}).player || {};
+  var sig = (me.location || '') + '|' + (me.zoneId == null ? '' : me.zoneId);
+  if (!me.location) { mapMsg(S.payload ? 'No zone yet.' : 'Waiting for the game…'); return; }
+  if (sig !== S.zoneSig) {
+    S.zoneSig = sig; S.maps = null; S.mapIdx = -1; S.hold = null; img = null; imgFor = null;
+    mapMsg('Loading map…');
+    api('/api/maps?zone=' + encodeURIComponent(me.location) + '&zoneId=' + encodeURIComponent(me.zoneId == null ? '' : me.zoneId))
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (S.zoneSig !== sig) return;
+        S.maps = j; fillSelect();
+        if (!j.maps.length) { mapMsg('No map image for ' + me.location + '.\nAdd one to the Maps folder on the PC.'); return; }
+        selectMap(0); autoPick();
+      }).catch(function () { S.zoneSig = null; });
+    return;
+  }
+  autoPick();
+  dirty = true;
+}
+function fillSelect() {
+  var sel = $('#m-select'); sel.textContent = '';
+  (S.maps ? S.maps.maps : []).forEach(function (m, i) { var o = el('option', null, m.label); o.value = i; sel.appendChild(o); });
+  sel.disabled = !S.maps || S.maps.maps.length < 2;
+}
+$('#m-select').onchange = function () {
+  S.hold = S.extra.autoMap == null ? null : S.extra.autoMap;
+  selectMap(+this.value);
+};
+function selectMap(i) {
+  var m = S.maps && S.maps.maps[i]; if (!m) return;
+  S.mapIdx = i; $('#m-select').value = i;
+  view.fit = true;
+  if (imgs[m.id]) { img = imgs[m.id]; imgFor = m.id; fitView(); mapMsg(m.transform ? '' : 'This map isn’t calibrated yet. Calibrate it on the PC.'); dirty = true; return; }
+  mapMsg('Loading map…');
+  api('/api/mapimg/' + m.id).then(function (r) { if (!r.ok) throw new Error('img'); return r.blob(); }).then(function (b) {
+    var im = new Image();
+    im.onload = function () {
+      imgs[m.id] = im;
+      if (S.maps && S.maps.maps[S.mapIdx] === m) { img = im; imgFor = m.id; fitView(); mapMsg(m.transform ? '' : 'This map isn’t calibrated yet. Calibrate it on the PC.'); dirty = true; }
+    };
+    im.src = URL.createObjectURL(b);
+  }).catch(function (e) { if (e.message !== 'pair') mapMsg('Could not load the map image.'); });
+}
+function autoPick() {
+  var maps = S.maps && S.maps.maps, a = S.extra.autoMap, fl = $('#floor');
+  if (!maps || maps.length < 2) { fl.textContent = ''; return; }
+  if (a == null) { fl.textContent = '(' + maps.length + ' maps) auto: no floor match'; return; }
+  fl.textContent = '(' + maps.length + ' maps) auto: Map ' + (a + 1);
+  if (!prefs.autoMap) { fl.textContent = '(' + maps.length + ' maps)'; return; }
+  if (S.hold !== null) {
+    if (a === S.hold) { fl.textContent += ' (holding your pick)'; return; }
+    S.hold = null;
+  }
+  var cur = maps[S.mapIdx]; if (cur && cur.num === a + 1) return;
+  var pick = -1;
+  maps.forEach(function (m, i) { if (m.num === a + 1 && (pick < 0 || (cur && m.version === cur.version))) pick = i; });
+  if (pick >= 0) selectMap(pick); else fl.textContent += ' (no image for it)';
+}
+
+// ------------------------------------------------------------------ map: view + gestures
+var cv = $('#map'), ctx = cv.getContext('2d'), wrap = $('#mapwrap');
+var W = 0, H = 0, dpr = 1, dirty = true;
+var view = { s: 1, ox: 0, oy: 0, fit: true }, follow = false;
+var MAX_S = 8;
+function resizeMap() {
+  if (!wrap) return;
+  var r = wrap.getBoundingClientRect(); if (!r.width || !r.height) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  if (view.fit) fitView(); dirty = true;
+}
+if (window.ResizeObserver) new ResizeObserver(resizeMap).observe(wrap); else window.addEventListener('resize', resizeMap);
+function fitScale() { return img ? Math.min(W / img.naturalWidth, H / img.naturalHeight) : 1; }
+function fitView() {
+  if (!img || !W) return;
+  var s = fitScale();
+  view.s = s; view.ox = (W - img.naturalWidth * s) / 2; view.oy = (H - img.naturalHeight * s) / 2; view.fit = true; dirty = true;
+}
+function zoomAt(f, x, y) {
+  if (!img) return;
+  var ns = Math.max(fitScale() * 0.5, Math.min(MAX_S, view.s * f));
+  if (follow) { view.s = ns; view.fit = false; dirty = true; return; }
+  view.ox = x - (x - view.ox) * (ns / view.s); view.oy = y - (y - view.oy) * (ns / view.s);
+  view.s = ns; view.fit = false; clampView(); dirty = true;
+}
+function clampView() {
+  if (!img) return;
+  var w = img.naturalWidth * view.s, h = img.naturalHeight * view.s, m = 60;
+  view.ox = Math.min(W - m, Math.max(m - w, view.ox));
+  view.oy = Math.min(H - m, Math.max(m - h, view.oy));
+}
+function setFollow(on) { follow = on; $('#z-follow').classList.toggle('on', on); if (on) { view.fit = false; if (view.s <= fitScale() * 1.01) view.s = Math.min(MAX_S, fitScale() * 3); } dirty = true; }
+$('#z-in').onclick = function () { zoomAt(1.5, W / 2, H / 2); };
+$('#z-out').onclick = function () { zoomAt(1 / 1.5, W / 2, H / 2); };
+$('#z-fit').onclick = function () { setFollow(false); fitView(); hideTip(); };
+$('#z-follow').onclick = function () { setFollow(!follow); hideTip(); };
+
+var pts = {}, gest = null, down = null, lastTap = null;
+function local(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function ptList() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
+function beginGesture() {
+  var p = ptList();
+  if (p.length === 1) gest = { mode: 'pan', x0: p[0].x, y0: p[0].y, ox0: view.ox, oy0: view.oy };
+  else if (p.length >= 2) {
+    var a = p[0], b = p[1];
+    gest = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx0: (a.x + b.x) / 2, my0: (a.y + b.y) / 2, s0: view.s, ox0: view.ox, oy0: view.oy };
+  } else gest = null;
+}
+cv.addEventListener('pointerdown', function (e) {
+  try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+  var p = local(e); pts[e.pointerId] = p;
+  if (ptList().length === 1) down = { t: performance.now(), x: p.x, y: p.y, moved: false, multi: false };
+  else if (down) down.multi = true;
+  beginGesture();
+});
+cv.addEventListener('pointermove', function (e) {
+  if (!pts[e.pointerId] || !gest) return;
+  var p = local(e); pts[e.pointerId] = p;
+  if (gest.mode === 'pan') {
+    if (down && !down.moved && Math.hypot(p.x - down.x, p.y - down.y) > 8) { down.moved = true; hideTip(); }
+    if (down && down.moved) {
+      if (follow) setFollow(false);
+      view.ox = gest.ox0 + (p.x - gest.x0); view.oy = gest.oy0 + (p.y - gest.y0); view.fit = false; clampView(); dirty = true;
+    }
+  } else {
+    var l = ptList(), a = l[0], b = l[1]; if (!b) return;
+    var d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    var ns = Math.max(fitScale() * 0.5, Math.min(MAX_S, gest.s0 * d / gest.d0));
+    if (!follow) {
+      var ix = (gest.mx0 - gest.ox0) / gest.s0, iy = (gest.my0 - gest.oy0) / gest.s0;
+      view.ox = mx - ix * ns; view.oy = my - iy * ns;
+    }
+    view.s = ns; view.fit = false; if (!follow) clampView(); dirty = true; hideTip();
+  }
+});
+function endPointer(e) {
+  if (!pts[e.pointerId]) return;
+  var p = local(e); delete pts[e.pointerId];
+  if (ptList().length) { beginGesture(); return; }
+  gest = null;
+  if (down && !down.moved && !down.multi && performance.now() - down.t < 400 && e.type === 'pointerup') {
+    var now = performance.now();
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
+      lastTap = null; hideTip(); zoomAt(2, p.x, p.y);
+    } else { lastTap = { t: now, x: p.x, y: p.y }; showTipAt(p.x, p.y); }
+  }
+  down = null;
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('wheel', function (e) { e.preventDefault(); var p = local(e); zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y); }, { passive: false });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+
+// tooltip
+var tipAt = null, drawn = [];
+function showTipAt(x, y) { tipAt = { x: x, y: y }; dirty = true; }
+function hideTip() { tipAt = null; $('#tip').hidden = true; }
+function updateTip() {
+  if (!tipAt) return;
+  var hits = drawn.filter(function (d) { return Math.hypot(d[0] - tipAt.x, d[1] - tipAt.y) <= 22; })
+    .sort(function (a, b) { return Math.hypot(a[0] - tipAt.x, a[1] - tipAt.y) - Math.hypot(b[0] - tipAt.x, b[1] - tipAt.y); }).slice(0, 6);
+  var tip = $('#tip');
+  if (!hits.length) { tip.hidden = true; return; }
+  tip.textContent = '';
+  hits.forEach(function (h) { tip.appendChild(el('div', null, h[2])); });
+  tip.hidden = false;
+  var x = tipAt.x + 14, y = tipAt.y - 10 - tip.offsetHeight;
+  if (x + tip.offsetWidth > W - 4) x = Math.max(4, tipAt.x - 14 - tip.offsetWidth);
+  if (y < 4) y = tipAt.y + 16;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+
+// ------------------------------------------------------------------ map: drawing
+function circle(x, y, r, fill, stroke, width, dash) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.setLineDash(dash || []); ctx.lineWidth = width || 1; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([]); }
+}
+function diamond(x, y, r, fill, stroke, width) {
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.lineWidth = width || 1; ctx.strokeStyle = stroke; ctx.stroke(); }
+}
+function fmtAge(s) { s = Math.floor(s); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + ('0' + s % 60).slice(-2) + 's'; }
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (document.body.dataset.tab !== 'map' || !W) return;
+  var pulsing = S.patterns.length || ((S.payload || {}).wsTrack);
+  if (!dirty && !(pulsing && now - (draw.last || 0) > 50)) return;
+  draw.last = now; dirty = false;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  drawn = [];
+  if (!img) { updateTip(); return; }
+  var m = S.maps && S.maps.maps[S.mapIdx], p = S.payload || {}, me = p.player || {};
+  var px0 = me.locationX, py0 = me.locationY;
+  var T = m && m.transform;
+  var ax, bx, ay, by;
+  if (T) { ax = T[0]; bx = T[1]; ay = T[2]; by = T[3]; }
+  if (follow && T && num(px0) && num(py0)) {
+    view.ox = W / 2 - (ax * px0 + bx) * view.s; view.oy = H / 2 - (ay * py0 + by) * view.s;
+  }
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, view.ox, view.oy, img.naturalWidth * view.s, img.naturalHeight * view.s);
+  if (!T || !num(px0) || !num(py0)) { updateTip(); return; }
+  var P = function (x, y) { return [view.ox + (ax * x + bx) * view.s, view.oy + (ay * y + by) * view.s]; };
+  var phase = (now / 1200 % 1) * 6, tri = function (ph) { ph = ph % 6; return ph <= 3 ? ph : 6 - ph; };
+  var watchR = 7 + tri(phase + 3) * 1.5, trackR = 6 + tri(phase) * 1.5;
+  var targetIdx = p.target ? p.target.index : null;
+  var dots = (p.mapDots || []).filter(function (d) { return d && num(d.x) && num(d.y); });
+  var live = {}; dots.forEach(function (d) { if (d.i != null) live[d.i] = 1; });
+
+  // widescan results
+  var ws = p.widescan;
+  if (prefs.show.ws && ws && ws.d && !(ws.s > WS_HIDE)) {
+    var age = num(ws.s) ? ws.s : 0, dash = age > WS_FADE ? [2, 3] : null;
+    ws.d.forEach(function (e) {
+      if (!e || live[e.i] || !num(e.x) || !num(e.y)) return;
+      var q = P(e.x, e.y), isT = e.i != null && e.i === targetIdx, w = watchMatches(e.n);
+      if (w) circle(q[0], q[1], watchR, null, WATCH, 2);
+      circle(q[0], q[1], 4, null, isT ? TARGET : (WS_KIND[e.k] || DOT.npc), 2, dash);
+      var t = (w ? '★ ' : '') + (e.n || '?') + (e.l > 0 ? '  Lv.' + e.l : '') + '  (scanned ' + fmtAge(age) + ' ago)';
+      drawn.push([q[0], q[1], t]);
+    });
+  }
+  // live dots: mobs over NPCs, target over everything
+  var maps = S.maps.maps, nums = {};
+  maps.forEach(function (mm) { nums[mm.num] = 1; });
+  var filter = Object.keys(nums).length > 1 && S.maps.floorAware, curIdx = m.num - 1, floors = S.extra.floors || {};
+  dots.sort(function (a, b) {
+    var ka = (a.i != null && a.i === targetIdx ? 2 : 0) + (a.t === 'mob' ? 1 : 0), kb = (b.i != null && b.i === targetIdx ? 2 : 0) + (b.t === 'mob' ? 1 : 0);
+    return ka - kb;
+  });
+  dots.forEach(function (d) {
+    var fill = DOT[d.t]; if (!fill || !prefs.show[d.t]) return;
+    if (filter && floors[d.i] != null && floors[d.i] !== curIdx) return;
+    var q = P(d.x, d.y), r = 3.5, stroke = '#1a1a1a', width = 1;
+    var isT = d.i != null && d.i === targetIdx;
+    if (isT) { fill = TARGET; r = 4.5; width = 1.5; }
+    else if (d.t === 'mob' && d.c === 2) fill = CLAIMED_OTHER;
+    else if (d.t === 'mob' && d.c === 1) { stroke = '#ffffff'; width = 1.5; }
+    var w = watchMatches(d.n);
+    if (w) circle(q[0], q[1], watchR, null, WATCH, 2);
+    if (d.t === 'party' && !isT) {
+      // Party/alliance: bigger, white ring with a dark edge, so they don't get lost in a crowd.
+      circle(q[0], q[1], 7, '#0b1530');
+      r = 4.5; stroke = '#ffffff'; width = 2;
+    }
+    circle(q[0], q[1], r, fill, stroke, width);
+    var t = (w ? '★ ' : '') + (d.n || '?');
+    if (d.t === 'mob' && num(d.h)) t += '  ' + d.h + '%';
+    if (isT) t += '  (target)';
+    drawn.push([q[0], q[1], t]);
+  });
+  // party map markers: last known spot of members beyond live range
+  if (prefs.show.party) {
+    var mf = S.extra.markFloors || [];
+    (p.partyMarks || []).forEach(function (mk, k) {
+      if (!mk || !num(mk.x) || !num(mk.y)) return;
+      if (filter && mf[k] != null && mf[k] !== curIdx) return;
+      var q = P(mk.x, mk.y);
+      diamond(q[0], q[1], 8, '#0b1530');
+      diamond(q[0], q[1], 5.5, DOT.party, '#ffffff', 2);
+      drawn.push([q[0], q[1], (mk.n || '?') + '  (party marker, ' + fmtAge(mk.s || 0) + ' ago)']);
+    });
+  }
+  // widescan tracking
+  var tr = p.wsTrack;
+  if (prefs.show.ws && tr && num(tr.x) && num(tr.y)) {
+    var qt = P(tr.x, tr.y);
+    circle(qt[0], qt[1], trackR, null, TRACK, 2);
+    circle(qt[0], qt[1], 2.5, TRACK, '#1a1a1a', 1);
+    drawn.push([qt[0], qt[1], (tr.n || '?') + '  (tracking)  ' + Math.round(Math.hypot(tr.x - px0, tr.y - py0)) + ' yalms']);
+  }
+  // you
+  var me2 = P(px0, py0);
+  circle(me2[0], me2[1], 6, '#4fc3f7', '#ffffff', 2);
+  if (num(me.heading)) {
+    var dx = ax * Math.cos(me.heading), dy = ay * -Math.sin(me.heading), len = Math.hypot(dx, dy);
+    if (len > 0) {
+      dx /= len; dy /= len;
+      var tipX = me2[0] + dx * 20, tipY = me2[1] + dy * 20;
+      ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(me2[0], me2[1]); ctx.lineTo(me2[0] + dx * 12, me2[1] + dy * 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - dx * 9 - dy * 5, tipY - dy * 9 + dx * 5);
+      ctx.lineTo(tipX - dx * 9 + dy * 5, tipY - dy * 9 - dx * 5); ctx.closePath(); ctx.fill();
+    }
+  }
+  updateTip();
+}
+requestAnimationFrame(draw);
+
+// ------------------------------------------------------------------ start
+function start() {
+  $('#pair').hidden = true; $('#app').hidden = false;
+  setTab(prefs.tab || 'map');
+  requestAnimationFrame(resizeMap);
+  loadWatch(); poll();
+}
+(function boot() {
+  var m = /[#&]code=(\d{6})/.exec(location.hash);
+  if (m) {
+    history.replaceState(null, '', location.pathname);
+    pair(m[1]).then(function (ok) { if (!ok) $('#pair').hidden = false; });
+    return;
+  }
+  if (key) start(); else showPair();
+})();
+</script>
+</body>
+</html>

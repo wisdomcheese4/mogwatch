@@ -31,6 +31,7 @@ import struct
 import sys
 import threading
 import time
+import types
 import queue
 import webbrowser
 import urllib.request
@@ -41,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.0.0'
+MOGWATCH_VERSION = '1.1.0'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -53,6 +54,19 @@ try:
     PIL_AVAILABLE = True
 except ImportError:
     PIL_AVAILABLE = False
+
+# Phones and tablets: the web server lives in mogwatch_web.py next to this
+# file, and the QR code on the pairing screen uses the small `qrcode`
+# package. Both are optional -- the PC window works without them.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import mogwatch_web
+except ImportError:
+    mogwatch_web = None
+try:
+    import qrcode
+except ImportError:
+    qrcode = None
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
 # that need Pillow. Both are matched by scan_maps_folder() so a map still
@@ -573,7 +587,6 @@ class StatBar(tk.Canvas):
 # don't matter, everything else does -- e.g. apostrophes in names like
 # "Ru'Lude Gardens" matter).
 
-MAPS_FOLDER = os.path.join(app_dir(), 'Maps')
 NPC_TRACKING_FILE = os.path.join(app_dir(), 'mogwatch_npc_tracking.json')
 MAP_FILENAME_RE = re.compile(
     r'^(?P<area>.+?)'
@@ -581,6 +594,85 @@ MAP_FILENAME_RE = re.compile(
     r'(?:\s*v(?P<version>\d+))?'
     r'\.(?P<ext>' + '|'.join(NATIVE_IMAGE_EXTENSIONS + PILLOW_IMAGE_EXTENSIONS) + r')$',
     re.IGNORECASE)
+
+# Where the Maps folder is. Normally right next to MogWatch, but a copy of
+# MogWatch started from somewhere else (Downloads, a second shortcut, a
+# fresh install) still finds it: a folder you picked once is remembered
+# per Windows user (not per copy), and the usual places are searched.
+MAPS_LOCATION_FILE = os.path.join(os.environ.get('APPDATA') or app_dir(), 'MogWatch', 'maps_location.txt')
+
+
+def looks_like_maps_folder(folder):
+    try:
+        if os.path.isfile(os.path.join(folder, 'map.ini')):
+            return True
+        return sum(1 for f in os.listdir(folder) if MAP_FILENAME_RE.match(f)) >= 20
+    except OSError:
+        return False
+
+
+def remembered_maps_folder():
+    try:
+        with open(MAPS_LOCATION_FILE, 'r', encoding='utf-8') as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def remember_maps_folder(folder):
+    try:
+        os.makedirs(os.path.dirname(MAPS_LOCATION_FILE), exist_ok=True)
+        with open(MAPS_LOCATION_FILE, 'w', encoding='utf-8') as f:
+            f.write(folder)
+    except OSError:
+        pass
+
+
+def _maps_folder_candidates():
+    here = app_dir()
+    yield os.path.join(here, 'Maps')
+    yield remembered_maps_folder()
+    # unzipped into its own folder next to MogWatch
+    yield os.path.join(here, 'MogWatch-Maps', 'Maps')
+    yield os.path.join(here, 'MogWatch-Maps')
+    parent = os.path.dirname(here)
+    yield os.path.join(parent, 'Maps')
+    yield os.path.join(parent, 'dist', 'Maps')
+    # the Windower addon folder, wherever Windower is installed
+    drives = [d + ':\\' for d in 'CDEFGH' if os.path.isdir(d + ':\\')]
+    for drive in drives:
+        for program_files in ('Program Files (x86)', 'Program Files', 'Games', ''):
+            for windower in ('Windower', 'Windower4', 'Windower 4'):
+                base = os.path.join(drive, program_files, windower, 'addons', 'mogwatch')
+                yield os.path.join(base, 'dist', 'Maps')
+                yield os.path.join(base, 'Maps')
+    home = os.path.expanduser('~')
+    for place in ('Desktop', 'Downloads', 'Documents', os.path.join('OneDrive', 'Desktop'),
+                  os.path.join('OneDrive', 'Documents')):
+        for tail in ('Maps', os.path.join('MogWatch', 'Maps'), os.path.join('MogWatch-Maps', 'Maps'),
+                     'MogWatch-Maps'):
+            yield os.path.join(home, place, tail)
+
+
+def find_maps_folder():
+    seen = set()
+    for folder in _maps_folder_candidates():
+        if folder and folder not in seen:
+            seen.add(folder)
+            if os.path.isdir(folder) and looks_like_maps_folder(folder):
+                return folder
+    return os.path.join(app_dir(), 'Maps')
+
+
+MAPS_FOLDER = find_maps_folder()
+
+
+def set_maps_folder(folder):
+    """Use this Maps folder from now on (and remember it for next time)."""
+    global MAPS_FOLDER, MAP_INI_FILE
+    MAPS_FOLDER = folder
+    MAP_INI_FILE = os.path.join(folder, 'map.ini')
+    remember_maps_folder(folder)
 
 
 def normalize_zone_name(name):
@@ -998,7 +1090,7 @@ DOT_STYLES = {
 }
 DOT_CLAIMED_OTHER = '#b04dff'
 DOT_TARGET = '#ffffff'          # whatever you have selected
-WS_TRACK_COLOR = '#ffd54f'      # the entity you're tracking with widescan
+WS_TRACK_COLOR = '#ff4fd8'      # the entity you're tracking with widescan (same pink as the watch list)
 # Widescan result kinds (packet 0x0F4 'Type'): 0 other, 1 friendly, 2 enemy.
 WS_KIND_COLORS = {0: DOT_STYLES['npc']['fill'], 1: DOT_STYLES['npc']['fill'],
                   2: DOT_STYLES['mob']['fill']}
@@ -1265,6 +1357,7 @@ class MapView(tk.Frame):
         self._target_index = None
         self._widescan = None        # {'s': age secs, 'm': mode, 'd': [...]}
         self._ws_track = None        # {'i', 'n', 'x', 'y', 'z'}
+        self._party_marks = []       # [{'n', 'x', 'y', 'z', 's': age secs}], from the game's map markers
         self._pulse = 0
         self._watch_names = load_current_watch()
         self._watch_patterns = [n.lower() for n in self._watch_names]
@@ -1304,6 +1397,7 @@ class MapView(tk.Frame):
         self.options_menu.add_command(label='Clear calibration', command=self._clear_calibration)
         self.options_menu.add_separator()
         self.options_menu.add_command(label='Rescan Maps folder', command=self._rescan)
+        self.options_menu.add_command(label='Choose Maps folder...', command=self._choose_maps_folder)
 
         status_row = tk.Frame(self, bg=BG)
         status_row.pack(fill='x', padx=8, pady=(0, 2))
@@ -1328,8 +1422,8 @@ class MapView(tk.Frame):
             ).pack(side='left', padx=(4, 0))
         tk.Checkbutton(
             dots_row, text='○ Widescan', variable=self.widescan_var,
-            command=self._draw, bg=BG, fg=WS_TRACK_COLOR, selectcolor=PANEL_BG,
-            activebackground=BG, activeforeground=WS_TRACK_COLOR, font=(UI_FONT, 8),
+            command=self._draw, bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG,
+            activebackground=BG, activeforeground=GOLD_LIGHT, font=(UI_FONT, 8),
         ).pack(side='left', padx=(4, 0))
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=8, pady=8)
@@ -1370,6 +1464,7 @@ class MapView(tk.Frame):
                             ('● your target', DOT_TARGET),
                             ('○ widescan result', MUTED),
                             ('◎ widescan tracked', WS_TRACK_COLOR),
+                            ('◆ party map marker', DOT_STYLES['party']['fill']),
                             ('◎ watched', WATCH_COLOR)):
             tk.Label(key_box, text=text, bg=PANEL_BG, fg=color, anchor='w',
                      font=(UI_FONT, 8)).pack(fill='x', padx=8, pady=0)
@@ -1389,7 +1484,37 @@ class MapView(tk.Frame):
 
     # -- Folder / zone matching ------------------------------------------
 
+    def _choose_maps_folder(self):
+        from tkinter import filedialog
+        folder = filedialog.askdirectory(parent=self, title='Choose the Maps folder (the one with map.ini in it)',
+                                         initialdir=MAPS_FOLDER if os.path.isdir(MAPS_FOLDER) else app_dir())
+        if not folder:
+            return
+        folder = os.path.normpath(folder)
+        # Picked the folder that contains Maps? Use the Maps inside it.
+        if not looks_like_maps_folder(folder) and looks_like_maps_folder(os.path.join(folder, 'Maps')):
+            folder = os.path.join(folder, 'Maps')
+        if not looks_like_maps_folder(folder):
+            if not messagebox.askyesno('Maps folder', 'That folder has no map.ini and hardly any map '
+                                       'images. Use it anyway?', parent=self):
+                return
+        set_maps_folder(folder)
+        if self.on_maps_folder_change is not None:
+            self.on_maps_folder_change()
+        self._rescan()
+
+    # Set by the app so the phone/tablet server picks up a new Maps folder.
+    on_maps_folder_change = None
+
     def _rescan(self):
+        global MAPS_FOLDER, MAP_INI_FILE
+        if not looks_like_maps_folder(MAPS_FOLDER):
+            # Maybe the map pack was unzipped since MogWatch started: look again.
+            found = find_maps_folder()
+            if found != MAPS_FOLDER and looks_like_maps_folder(found):
+                MAPS_FOLDER, MAP_INI_FILE = found, os.path.join(found, 'map.ini')
+                if self.on_maps_folder_change is not None:
+                    self.on_maps_folder_change()
         self._maps_by_zone = scan_maps_folder()
         self._map_ini = load_map_ini()
         self._calibrations.clear()
@@ -1430,6 +1555,8 @@ class MapView(tk.Frame):
         self._widescan = ws if isinstance(ws, dict) and isinstance(ws.get('d'), list) else None
         track = payload.get('wsTrack')
         self._ws_track = track if isinstance(track, dict) else None
+        marks = payload.get('partyMarks')
+        self._party_marks = [m for m in marks if isinstance(m, dict)] if isinstance(marks, list) else []
         self._pulse = (self._pulse + 1) % 6
         if self.auto_map_var.get() and not self._calibrating:
             self._auto_select_map()
@@ -1495,12 +1622,17 @@ class MapView(tk.Frame):
             return
         self.watch_window = WatchListWindow(self, self._watch_names, self._set_watch_names)
 
+    # Set by the app so phones and tablets hear about watch-list edits made here.
+    on_watch_change = None
+
     def _set_watch_names(self, names):
         self._watch_names = names
         self._watch_patterns = [n.lower() for n in names]
         save_current_watch(names)
         self._update_watch_button()
         self._draw()
+        if self.on_watch_change is not None:
+            self.on_watch_change()
 
     def _draw_watch_ring(self, px, py):
         # Pulses with the 5-per-second status updates, offset from the
@@ -1831,10 +1963,13 @@ class MapView(tk.Frame):
                 '  %s - Map 2.png\n'
                 'or, for alternate versions of the same map:\n'
                 '  %s - Map 1 v2.png\n\n'
-                'Maps folder: %s' % (
+                'Maps folder: %s%s' % (
                     self._current_zone_name, self._current_zone_name,
                     self._current_zone_name, self._current_zone_name,
-                    self._current_zone_name, MAPS_FOLDER))
+                    self._current_zone_name, MAPS_FOLDER,
+                    '' if looks_like_maps_folder(MAPS_FOLDER) else
+                    '\n\nThis doesn\'t look like the MogWatch map pack. If you unzipped it '
+                    'somewhere else, use Options > Choose Maps folder...'))
             return
 
         entry = self._current_map_entry()
@@ -1977,6 +2112,11 @@ class MapView(tk.Frame):
             watched = watch_matches(d.get('n'), self._watch_patterns)
             if watched:
                 self._draw_watch_ring(px, py)
+            if kind == 'party' and not is_target:
+                # Party/alliance: bigger, white ring with a dark edge, so they
+                # don't get lost among other players and NPCs.
+                self.canvas.create_oval(px - 7, py - 7, px + 7, py + 7, fill=BG, outline='')
+                dr, outline, width = r + 1, 'white', 2
             self.canvas.create_oval(px - dr, py - dr, px + dr, py + dr, fill=fill,
                                     outline=outline, width=width)
             text = ('★ ' if watched else '') + (d.get('n') or '?')
@@ -1986,7 +2126,31 @@ class MapView(tk.Frame):
                 text += '  (target)'
             self._drawn_dots.append((px, py, text))
 
+        if self.dot_vars['party'].get():
+            self._draw_party_marks(filter_floors, current_idx, ax, bx, ay, by, sx, sy)
         self._draw_ws_track(ax, bx, ay, by, sx, sy)
+
+    def _draw_party_marks(self, filter_floors, current_idx, ax, bx, ay, by, sx, sy):
+        """Last known spot of party/alliance members beyond live range, from
+        the game's own map markers: a diamond in the party colour."""
+        for m in self._party_marks:
+            x, y = m.get('x'), m.get('y')
+            if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+                continue
+            if filter_floors:
+                idx = map_index_for_position(self._map_ini, self._zone_id, x, y, m.get('z'))
+                if idx is not None and idx != current_idx:
+                    continue
+            px = (ax * x + bx) * sx
+            py = (ay * y + by) * sy
+            r = 8
+            self.canvas.create_polygon(px, py - r, px + r, py, px, py + r, px - r, py,
+                                       fill=BG, outline='')
+            r = 5.5
+            self.canvas.create_polygon(px, py - r, px + r, py, px, py + r, px - r, py,
+                                       fill=DOT_STYLES['party']['fill'], outline='white', width=2)
+            text = '%s  (party marker, %s ago)' % (m.get('n') or '?', self._format_age(m.get('s') or 0))
+            self._drawn_dots.append((px, py, text))
 
     def _draw_widescan(self, live_indexes, ax, bx, ay, by, sx, sy):
         """Hollow rings for the last widescan's results. Anything also in
@@ -2797,6 +2961,116 @@ class CounterView(tk.Frame):
         menu.tk_popup(event.x_root, event.y_root)
 
 
+class PhoneDialog(tk.Toplevel):
+    """Menu > Phone & tablet: switch the phone/tablet page on or off and
+    show how to connect (QR code, address, pairing code)."""
+
+    def __init__(self, master, app):
+        super().__init__(master)
+        self.app = app
+        self.title('MogWatch - Phone & tablet')
+        self.geometry('460x640')
+        self.minsize(420, 400)
+        self.configure(bg=BG)
+
+        tk.Label(self, text='PHONE & TABLET', bg=BG, fg=MUTED,
+                 font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=14, pady=(12, 2))
+        tk.Label(self, text='See MogWatch on any phone or tablet on your home Wi-Fi, '
+                 'in its web browser. Nothing is sent over the internet.',
+                 bg=BG, fg=TEXT, font=(UI_FONT, 9), wraplength=420,
+                 justify='left').pack(anchor='w', padx=14)
+
+        self.enabled_var = tk.BooleanVar(value=app.web is not None and app.web.running)
+        tk.Checkbutton(self, text='Let phones and tablets connect', variable=self.enabled_var,
+                       command=self._toggle, bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG,
+                       activebackground=BG, activeforeground=GOLD_LIGHT,
+                       font=(UI_FONT, 10)).pack(anchor='w', padx=10, pady=(10, 4))
+
+        self.body = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER, highlightthickness=1)
+        self.body.pack(fill='both', expand=True, padx=14, pady=(4, 14))
+        self._render()
+
+    def _toggle(self):
+        settings = load_viewer_settings()
+        if self.enabled_var.get():
+            ok, error = self.app._start_web()
+            if not ok:
+                self.enabled_var.set(False)
+                messagebox.showerror('Phone & tablet', error, parent=self)
+            settings['webEnabled'] = ok
+        else:
+            self.app._stop_web()
+            settings['webEnabled'] = False
+        save_viewer_settings(settings)
+        self._render()
+
+    def _new_code(self):
+        if self.app.web is None:
+            return
+        if messagebox.askyesno('New code', 'Make a new code? Every phone and tablet that is '
+                               'connected now will have to connect again.', parent=self):
+            self.app.web.new_code()
+            self._render()
+
+    def _render(self):
+        for child in self.body.winfo_children():
+            child.destroy()
+        web = self.app.web
+        if not (web is not None and web.running):
+            tk.Label(self.body, text='Off. Tick the box above to turn it on.\n\n'
+                     'MogWatch will then share what this window shows with devices '
+                     'that enter your pairing code.', bg=PANEL_BG, fg=MUTED,
+                     font=(UI_FONT, 9), wraplength=400, justify='left').pack(anchor='w', padx=12, pady=12)
+            return
+        urls = web.urls()
+        main_url = urls[0]
+        tk.Label(self.body, text='Scan with your phone\'s camera:', bg=PANEL_BG, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(anchor='w', padx=12, pady=(10, 4))
+        self._draw_qr(main_url + '#code=' + web.code)
+        tk.Label(self.body, text='Or open this in the phone\'s browser:', bg=PANEL_BG, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(anchor='w', padx=12, pady=(8, 0))
+        for i, url in enumerate(urls[:3]):
+            entry = tk.Entry(self.body, bg=PANEL_BG, fg=GOLD_LIGHT if i == 0 else MUTED,
+                             relief='flat', readonlybackground=PANEL_BG, highlightthickness=0,
+                             font=(UI_FONT, 13 if i == 0 else 9))
+            entry.insert(0, url)
+            entry.config(state='readonly')
+            entry.pack(fill='x', padx=12)
+        code_row = tk.Frame(self.body, bg=PANEL_BG)
+        code_row.pack(fill='x', padx=12, pady=(10, 4))
+        tk.Label(code_row, text='Pairing code', bg=PANEL_BG, fg=MUTED,
+                 font=(UI_FONT, 9)).pack(side='left')
+        tk.Label(code_row, text='%s %s' % (web.code[:3], web.code[3:]), bg=PANEL_BG, fg=TEXT,
+                 font=(UI_FONT, 18)).pack(side='left', padx=(10, 0))
+        ttk.Button(code_row, text='New code', command=self._new_code).pack(side='right')
+        tk.Label(self.body, text='The phone needs to be on the same Wi-Fi as this PC. If it '
+                 'can\'t connect, Windows Firewall may be blocking MogWatch: allow it on '
+                 'private networks. On iPhone, Share > Add to Home Screen makes it open '
+                 'like an app.', bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 8),
+                 wraplength=400, justify='left').pack(anchor='w', padx=12, pady=(6, 12))
+
+    def _draw_qr(self, text):
+        if qrcode is None:
+            tk.Label(self.body, text='(QR code needs the qrcode package. Use the address below.)',
+                     bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 8)).pack(anchor='w', padx=12)
+            return
+        qr = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        qr.add_data(text)
+        qr.make(fit=True)
+        matrix = qr.get_matrix()
+        n = len(matrix)
+        cell = max(3, 200 // n)
+        quiet = cell * 4
+        size = n * cell + quiet * 2
+        canvas = tk.Canvas(self.body, width=size, height=size, bg='white', highlightthickness=0)
+        canvas.pack(pady=(0, 4))
+        for y, row in enumerate(matrix):
+            for x, on in enumerate(row):
+                if on:
+                    x0, y0 = quiet + x * cell, quiet + y * cell
+                    canvas.create_rectangle(x0, y0, x0 + cell, y0 + cell, fill='black', width=0)
+
+
 class ViewerApp:
     def __init__(self, root, port):
         self.root = root
@@ -2835,6 +3109,7 @@ class ViewerApp:
         ).pack(side='right')
         self.app_menu = tk.Menu(root, tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD,
                                 activeforeground=BG, bd=1, relief='solid', font=(UI_FONT, 9))
+        self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
         self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
         self.app_menu.add_separator()
         self.app_menu.add_command(label='About and credits', command=self._show_credits)
@@ -2887,6 +3162,12 @@ class ViewerApp:
         self.thread.start()
         self.command_server.start()
 
+        # Phones and tablets (off until switched on in Menu > Phone & tablet).
+        self.web = None
+        self.phone_dialog = None
+        if load_viewer_settings().get('webEnabled'):
+            self.root.after(300, self._start_web)
+
         root.protocol('WM_DELETE_WINDOW', self.on_close)
         self.root.after(50, self.poll_queue)
         # A couple seconds after startup, not blocking initial UI setup --
@@ -2910,6 +3191,57 @@ class ViewerApp:
         messagebox.showinfo('About MogWatch',
                             'MogWatch %s\n\n%s' % (MOGWATCH_VERSION, CREDITS_TEXT),
                             parent=self.root)
+
+    # -- Phones and tablets ------------------------------------------------
+
+    def _web_save_settings(self, web_settings):
+        settings = load_viewer_settings()   # merge: other settings live in the same file
+        for k in ('webCode', 'webKey'):
+            if k in web_settings:
+                settings[k] = web_settings[k]
+            else:
+                settings.pop(k, None)
+        save_viewer_settings(settings)
+
+    def _start_web(self):
+        """Starts the phone/tablet server. Returns (ok, error message)."""
+        if mogwatch_web is None:
+            return False, 'mogwatch_web.py is missing next to MogWatch.'
+        if self.web is None:
+            settings = load_viewer_settings()
+            try:
+                port = int(settings.get('webPort') or mogwatch_web.DEFAULT_WEB_PORT)
+            except (TypeError, ValueError):
+                port = mogwatch_web.DEFAULT_WEB_PORT
+            self.web = mogwatch_web.WebServer(
+                types.SimpleNamespace(**globals()), port,
+                {k: settings[k] for k in ('webCode', 'webKey') if k in settings},
+                self._web_save_settings, self.command_server.send_command,
+                lambda names: self.queue.put(('watch_names', names)))
+        if not self.web.start():
+            return False, self.web.error
+        if self._last_payload is not None:
+            # Seed devices with what's already on screen, chat history included.
+            self.web.publish(dict(self._last_payload, chat=self.chat_history[-300:]))
+        return True, None
+
+    def _stop_web(self):
+        if self.web is not None:
+            self.web.stop()
+
+    def _maps_folder_changed(self):
+        if self.web is not None:
+            self.web.maps_folder_changed()
+
+    def _watch_changed_on_pc(self):
+        if self.web is not None:
+            self.web.state.bump_watch()
+
+    def _show_phone_dialog(self):
+        if self.phone_dialog is not None and self.phone_dialog.winfo_exists():
+            self.phone_dialog.lift()
+            return
+        self.phone_dialog = PhoneDialog(self.root, self)
 
     def _offer_shortcut_once(self):
         """First launch of the .exe on a PC: offer a desktop shortcut, once.
@@ -3051,7 +3383,10 @@ class ViewerApp:
 
     def _build_view(self, key, parent, docked):
         if key == 'map':
-            return MapView(parent)
+            view = MapView(parent)
+            view.on_watch_change = self._watch_changed_on_pc
+            view.on_maps_folder_change = self._maps_folder_changed
+            return view
         if key == 'counter':
             return CounterView(parent, self.command_server)
         if key == 'chat':
@@ -3167,6 +3502,10 @@ class ViewerApp:
                         self.apply_payload(value)
                     elif kind == 'update_available':
                         self._show_update_notice(*value)
+                    elif kind == 'watch_names':
+                        view = self._target('map')
+                        if view is not None:
+                            view._set_watch_names(value)
                 except Exception:
                     # Whatever this was, don't let it kill the polling loop
                     # permanently -- that used to happen silently (the
@@ -3239,12 +3578,15 @@ class ViewerApp:
         # (docked or popped out) is live.
         for key in ('map', 'party', 'counter', 'chat'):
             self._feed(key, payload)
+        if self.web is not None:
+            self.web.publish(payload)
 
         self.status_var.set('Receiving status updates on UDP %d' % self.port)
 
     def on_close(self):
         self.stop_event.set()
         self.command_server.stop()
+        self._stop_web()
         self.root.destroy()
 
 

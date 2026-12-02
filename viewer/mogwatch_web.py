@@ -1,0 +1,522 @@
+"""
+MogWatch for phones and tablets
+-------------------------------
+A small web server inside the MogWatch viewer. When it's switched on
+(Menu > Phone & tablet), any phone, tablet or browser on the same home
+network can open http://<this PC>:<port>/ and get the MogWatch dashboard
+-- player, target, party, map with pinch-to-zoom, counter and chat.
+
+Nothing here talks to the internet. The page itself is the single file
+mogwatch_web.html, bundled next to the viewer (or inside the .exe).
+
+Security, briefly:
+  * A device has to pair once with the 6-digit code shown on the PC (or by
+    scanning the QR code, which carries that code). Pairing hands the
+    device a long random key; every other request must carry that key.
+  * Wrong codes are rate-limited, and "New code" on the PC changes both
+    the code and the key, which signs every paired device out.
+  * Devices can only do what the PC window can: counter buttons and the
+    map watch list. Commands are built here from a fixed list -- a device
+    can never send arbitrary text into the game.
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+DEFAULT_WEB_PORT = 8100
+CHAT_KEEP = 300                 # chat lines kept for devices that join late
+PAIR_FAILS_PER_MINUTE = 5       # wrong pairing codes allowed per minute, total
+LONG_POLL_SECONDS = 15
+LIVE_TIMEOUT = 5.0              # no game data for this long = "waiting for game"
+
+# Counter commands a device may trigger. Names typed on the device are
+# checked against SAFE_NAME before they go anywhere near the game.
+SAFE_NAME = re.compile(r"^[A-Za-z0-9 '\-.:,()&+#!?]{1,60}$")
+AUTO_KEYS = ('drop', 'personal', 'usable', 'gil')
+
+
+def lan_addresses():
+    """This PC's addresses on the home network, best guess first."""
+    found = []
+    try:
+        # Picks the interface the PC would use to reach the internet. A UDP
+        # "connect" sends nothing; it only asks Windows for a route.
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(('10.255.255.255', 1))
+            found.append(s.getsockname()[0])
+        finally:
+            s.close()
+    except OSError:
+        pass
+    try:
+        for addr in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if addr not in found:
+                found.append(addr)
+    except OSError:
+        pass
+    private = [a for a in found if a.startswith(('192.168.', '10.')) or
+               re.match(r'^172\.(1[6-9]|2\d|3[01])\.', a)]
+    return private or [a for a in found if not a.startswith('127.')] or ['127.0.0.1']
+
+
+class WebState:
+    """What devices see: the latest game data plus recent chat. Written by
+    the viewer's Tk thread, read by the server's request threads."""
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.seq = 0
+        self.payload = None
+        self.counter = None
+        self.received_at = 0.0
+        self.chat = []          # [{'id': n, ...line}]
+        self.chat_id = 0
+        self.watch_rev = 0
+        self.extra = {}         # derived values (auto-selected map, per-dot floor)
+
+    def publish(self, payload, extra):
+        with self.cond:
+            body = {k: v for k, v in payload.items() if k not in ('chat', 'counter')}
+            self.payload = body
+            if isinstance(payload.get('counter'), dict):
+                self.counter = payload['counter']
+            for line in payload.get('chat') or []:
+                if isinstance(line, dict):
+                    self.chat_id += 1
+                    self.chat.append(dict(line, id=self.chat_id))
+            del self.chat[:-CHAT_KEEP]
+            self.extra = extra
+            self.received_at = time.time()
+            self.seq += 1
+            self.cond.notify_all()
+
+    def bump_watch(self):
+        with self.cond:
+            self.watch_rev += 1
+            self.seq += 1
+            self.cond.notify_all()
+
+    def snapshot(self, since_seq, since_chat, wait):
+        with self.cond:
+            if wait and self.seq <= since_seq:
+                self.cond.wait(LONG_POLL_SECONDS)
+            chat = [c for c in self.chat if c['id'] > since_chat]
+            # A device that's been away longer than the kept history starts over.
+            reset = bool(self.chat) and since_chat > 0 and self.chat[0]['id'] > since_chat + 1
+            return {
+                'seq': self.seq,
+                'live': self.payload is not None and time.time() - self.received_at < LIVE_TIMEOUT,
+                'payload': self.payload,
+                'counter': self.counter,
+                'chat': chat,
+                'chatReset': reset,
+                'chatId': self.chat_id,
+                'watchRev': self.watch_rev,
+                'extra': self.extra,
+            }
+
+
+class WebServer:
+    """Owns the HTTP server thread. `viewer` is the mogwatch_viewer module
+    (for its map, calibration and watch-list helpers); `send_command` sends
+    a line into the game; `on_watch_change(names)` is called (from a server
+    thread) after a device edits the watch list."""
+
+    def __init__(self, viewer, port, settings, save_settings, send_command, on_watch_change):
+        self.viewer = viewer
+        self.port = port
+        self.settings = settings
+        self.save_settings = save_settings
+        self.send_command = send_command
+        self.on_watch_change = on_watch_change
+        self.state = WebState()
+        self.httpd = None
+        self.thread = None
+        self.error = None
+        self._fail_times = []
+        self._lock = threading.Lock()
+        self._maps_cache = None     # (zone_key, zone_id, result)
+        self._map_paths = {}        # map id -> image path (only files from the Maps folder)
+        self._ensure_secrets()
+
+    # -- Pairing secrets ---------------------------------------------------
+
+    def _ensure_secrets(self):
+        changed = False
+        if not re.match(r'^\d{6}$', str(self.settings.get('webCode', ''))):
+            self.settings['webCode'] = '%06d' % secrets.randbelow(1000000)
+            changed = True
+        if len(str(self.settings.get('webKey', ''))) < 32:
+            self.settings['webKey'] = secrets.token_hex(24)
+            changed = True
+        if changed:
+            self.save_settings(self.settings)
+
+    @property
+    def code(self):
+        return self.settings['webCode']
+
+    def new_code(self):
+        """New code and key: every paired device has to pair again."""
+        self.settings.pop('webCode', None)
+        self.settings.pop('webKey', None)
+        self._ensure_secrets()
+
+    def urls(self):
+        return ['http://%s:%d/' % (a, self.port) for a in lan_addresses()]
+
+    # -- Lifecycle ---------------------------------------------------------
+
+    def start(self):
+        if self.httpd is not None:
+            return True
+        server = self
+
+        class Handler(RequestHandler):
+            owner = server
+
+        try:
+            self.httpd = ThreadingHTTPServer(('0.0.0.0', self.port), Handler)
+        except OSError as exc:
+            self.error = 'Could not use port %d (%s). Is another copy of MogWatch running?' % (
+                self.port, exc.strerror or exc)
+            self.httpd = None
+            return False
+        self.httpd.daemon_threads = True
+        self.error = None
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        return True
+
+    def stop(self):
+        httpd, self.httpd = self.httpd, None
+        if httpd is not None:
+            with self.state.cond:
+                self.state.cond.notify_all()
+            threading.Thread(target=lambda: (httpd.shutdown(), httpd.server_close()),
+                             daemon=True).start()
+
+    @property
+    def running(self):
+        return self.httpd is not None
+
+    # -- Data from the viewer ------------------------------------------------
+
+    def publish(self, payload):
+        """Called on the Tk thread with every status frame."""
+        if not self.running:
+            return
+        v = self.viewer
+        extra = {}
+        player = payload.get('player') or {}
+        zone_id = player.get('zoneId')
+        zone_id = int(zone_id) if isinstance(zone_id, (int, float)) else None
+        ini = self._ini()
+        if zone_id is not None and ini:
+            x, y = player.get('locationX'), player.get('locationY')
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                extra['autoMap'] = v.map_index_for_position(ini, zone_id, x, y, player.get('elevation'))
+            floors, mark_floors = {}, []
+            if sum(1 for (zid, _i) in ini if zid == zone_id) > 1:
+                for d in payload.get('mapDots') or []:
+                    if isinstance(d, dict) and d.get('i') is not None:
+                        f = v.map_index_for_position(ini, zone_id, d.get('x'), d.get('y'), d.get('z'))
+                        if f is not None:
+                            floors[str(d['i'])] = f
+                for m in payload.get('partyMarks') or []:
+                    mark_floors.append(v.map_index_for_position(ini, zone_id, m.get('x'), m.get('y'), m.get('z'))
+                                       if isinstance(m, dict) else None)
+            extra['floors'] = floors
+            extra['markFloors'] = mark_floors
+        self.state.publish(payload, extra)
+
+    def maps_folder_changed(self):
+        """The PC switched to another Maps folder: forget what was read."""
+        with self._lock:
+            self._maps_cache = None
+            self._map_paths = {}
+        self.__dict__.pop('_ini_table', None)
+
+    def _ini(self):
+        if not hasattr(self, '_ini_table'):
+            self._ini_table = self.viewer.load_map_ini()
+        return self._ini_table
+
+    # -- Maps ----------------------------------------------------------------
+
+    def maps_for_zone(self, zone_name, zone_id):
+        v = self.viewer
+        key = v.normalize_zone_name(zone_name)
+        with self._lock:
+            cached = self._maps_cache
+        if cached and cached[0] == key and cached[1] == zone_id and time.time() - cached[3] < 10:
+            return cached[2]
+        entries = v.scan_maps_folder().get(key, [])
+        ini = self._ini()
+        maps = []
+        for e in entries:
+            # Stable per file, so the browser can cache each image.
+            map_id = hashlib.sha1(e['path'].encode('utf-8', 'replace')).hexdigest()[:16]
+            with self._lock:
+                self._map_paths[map_id] = e['path']
+            size = self._image_size(e['path'])
+            transform, source = self._transform(e, zone_id, size, ini)
+            maps.append({'id': map_id, 'label': e['label'], 'num': e['num'],
+                         'version': e['version'], 'size': size,
+                         'transform': transform, 'source': source,
+                         'ext': os.path.splitext(e['path'])[1].lower()})
+        result = {'zone': zone_name, 'zoneKey': key, 'maps': maps,
+                  'floorAware': zone_id is not None and
+                  sum(1 for (zid, _i) in ini if zid == zone_id) > 1}
+        with self._lock:
+            self._maps_cache = (key, zone_id, result, time.time())
+        return result
+
+    def _image_size(self, path):
+        try:
+            from PIL import Image
+            with Image.open(path) as im:
+                return list(im.size)
+        except Exception:
+            return None
+
+    def _transform(self, entry, zone_id, size, ini):
+        """Same rules as the PC map: your own calibration clicks win,
+        otherwise map.ini (plus any Fine-tune offset)."""
+        v = self.viewer
+        manual, _reason = v.solve_calibration(v.load_calibration(entry['path']))
+        if manual is not None:
+            (ax, bx), (ay, by) = manual
+            return [ax, bx, ay, by], 'manual'
+        row = ini.get((zone_id, entry['num'] - 1)) if zone_id is not None else None
+        if row is None or not size or size[0] != size[1]:
+            return None, None
+        f = size[0] / 256.0
+        a, b, c, d = row['coef']
+        dx, dy = v.load_ini_offset(entry['path'])
+        return [a * f, b * f + dx, c * f, d * f + dy], 'ini'
+
+    def map_path(self, map_id):
+        with self._lock:
+            return self._map_paths.get(map_id)
+
+    # -- Pairing ---------------------------------------------------------------
+
+    def try_pair(self, code):
+        now = time.time()
+        with self._lock:
+            self._fail_times = [t for t in self._fail_times if now - t < 60]
+            if len(self._fail_times) >= PAIR_FAILS_PER_MINUTE:
+                return None, 'Too many wrong codes. Wait a minute and try again.'
+            if hmac.compare_digest(str(code).strip(), self.code):
+                return self.settings['webKey'], None
+            self._fail_times.append(now)
+        return None, 'That code doesn\'t match the one on the PC.'
+
+    def key_ok(self, key):
+        return bool(key) and hmac.compare_digest(str(key), self.settings['webKey'])
+
+    # -- Actions from devices ----------------------------------------------------
+
+    def counter_action(self, body):
+        """Builds a //counter command from a fixed list. Returns (ok, message)."""
+        action = body.get('action')
+        name = str(body.get('name') or '').strip()
+        needs_name = {'add', 'remove', 'resetitem', 'set', 'addset', 'deleteset'}
+        if action in needs_name and not SAFE_NAME.match(name):
+            return False, 'Names can use letters, numbers, spaces and basic punctuation only.'
+        if action in needs_name:
+            command = 'counter %s %s' % (action, name)
+        elif action == 'auto':
+            key, on = body.get('key'), body.get('on')
+            if key not in AUTO_KEYS or not isinstance(on, bool):
+                return False, 'Unknown setting.'
+            command = 'counter auto %s %s' % (key, 'on' if on else 'off')
+        elif action in ('quiet', 'unfocus', 'clear'):
+            command = 'counter %s' % action
+        else:
+            return False, 'Unknown action.'
+        if not self.send_command('//' + command):
+            return False, 'The game isn\'t connected to MogWatch right now (reload the addon?).'
+        return True, ''
+
+    def watch_get(self):
+        v = self.viewer
+        return {'names': v.load_current_watch(),
+                'lists': {k: sorted(n, key=str.lower) for k, n in v.load_watch_lists().items()},
+                'rev': self.state.watch_rev}
+
+    def watch_set(self, names):
+        clean = []
+        for n in names if isinstance(names, list) else []:
+            n = str(n).strip()[:60]
+            if n and n.lower() not in {c.lower() for c in clean}:
+                clean.append(n)
+        clean = clean[:200]
+        self.viewer.save_current_watch(clean)
+        self.on_watch_change(clean)
+        self.state.bump_watch()
+        return clean
+
+    def watch_lists_edit(self, body):
+        v = self.viewer
+        name = str(body.get('name') or '').strip()[:60]
+        if not name:
+            return False, 'Give the list a name.'
+        lists = v.load_watch_lists()
+        if body.get('action') == 'save':
+            names = [str(n).strip()[:60] for n in (body.get('names') or []) if str(n).strip()]
+            lists[name] = sorted(names, key=str.lower)[:200]
+        elif body.get('action') == 'delete':
+            lists.pop(name, None)
+        else:
+            return False, 'Unknown action.'
+        if not v.save_watch_lists(lists):
+            return False, 'Could not save the list on the PC.'
+        self.state.bump_watch()
+        return True, ''
+
+
+class RequestHandler(BaseHTTPRequestHandler):
+    owner = None                 # set on a per-server subclass
+    server_version = 'MogWatch'
+    sys_version = ''
+
+    def log_message(self, fmt, *args):
+        pass  # keep the windowed .exe quiet
+
+    # -- helpers --
+
+    def _send(self, status, body, ctype='application/json; charset=utf-8', cache=False):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, separators=(',', ':')).encode('utf-8')
+        elif isinstance(body, str):
+            body = body.encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'private, max-age=86400' if cache else 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+    def _authed(self):
+        if self.owner.key_ok(self.headers.get('X-MogWatch-Key')):
+            return True
+        self._send(401, {'error': 'pair'})
+        return False
+
+    def _body(self):
+        try:
+            length = min(int(self.headers.get('Content-Length') or 0), 64 * 1024)
+            data = json.loads(self.rfile.read(length) or b'{}')
+            return data if isinstance(data, dict) else {}
+        except (ValueError, OSError):
+            return {}
+
+    # -- routes --
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        q = parse_qs(url.query)
+        owner = self.owner
+        if url.path in ('/', '/index.html'):
+            page = os.path.join(owner.viewer.bundled_asset_dir(), 'mogwatch_web.html')
+            try:
+                with open(page, 'rb') as f:
+                    self._send(200, f.read(), 'text/html; charset=utf-8')
+            except OSError:
+                self._send(500, 'mogwatch_web.html is missing next to MogWatch.', 'text/plain')
+            return
+        if url.path == '/icon.png':
+            icon = os.path.join(owner.viewer.bundled_asset_dir(), 'mogwatch_icon.png')
+            try:
+                with open(icon, 'rb') as f:
+                    self._send(200, f.read(), 'image/png', cache=True)
+            except OSError:
+                self._send(404, b'', 'text/plain')
+            return
+        if url.path == '/manifest.webmanifest':
+            self._send(200, {'name': 'MogWatch', 'short_name': 'MogWatch', 'display': 'standalone',
+                             'background_color': '#0b1530', 'theme_color': '#0b1530',
+                             'start_url': '/', 'icons': [{'src': '/icon.png', 'sizes': '256x256',
+                                                          'type': 'image/png'}]},
+                       'application/manifest+json')
+            return
+        if not self._authed():
+            return
+        if url.path == '/api/state':
+            def num(name):
+                try:
+                    return int(q.get(name, ['0'])[0])
+                except ValueError:
+                    return 0
+            self._send(200, owner.state.snapshot(num('seq'), num('chat'), q.get('wait') == ['1']))
+        elif url.path == '/api/maps':
+            zone = q.get('zone', [''])[0]
+            try:
+                zone_id = int(q.get('zoneId', [''])[0])
+            except ValueError:
+                zone_id = None
+            self._send(200, owner.maps_for_zone(zone, zone_id))
+        elif url.path.startswith('/api/mapimg/'):
+            path = owner.map_path(url.path.rsplit('/', 1)[-1])
+            if not path:
+                self._send(404, {'error': 'unknown map'})
+                return
+            ext = os.path.splitext(path)[1].lower()
+            ctype = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+                     '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp'}.get(ext)
+            try:
+                if ctype is None:   # tiff/ppm etc.: convert for the browser
+                    from PIL import Image
+                    import io
+                    buf = io.BytesIO()
+                    with Image.open(path) as im:
+                        im.convert('RGB').save(buf, 'PNG')
+                    data, ctype = buf.getvalue(), 'image/png'
+                else:
+                    with open(path, 'rb') as f:
+                        data = f.read()
+                self._send(200, data, ctype, cache=True)
+            except Exception:
+                self._send(500, {'error': 'could not read map'})
+        elif url.path == '/api/watch':
+            self._send(200, owner.watch_get())
+        else:
+            self._send(404, {'error': 'not found'})
+
+    def do_POST(self):
+        owner = self.owner
+        url = urlparse(self.path)
+        body = self._body()
+        if url.path == '/api/pair':
+            key, error = owner.try_pair(body.get('code', ''))
+            self._send(200 if key else 403, {'key': key} if key else {'error': error})
+            return
+        if not self._authed():
+            return
+        if url.path == '/api/counter':
+            ok, message = owner.counter_action(body)
+            self._send(200 if ok else 400, {'ok': ok, 'error': message})
+        elif url.path == '/api/watch':
+            self._send(200, {'names': owner.watch_set(body.get('names'))})
+        elif url.path == '/api/watchlists':
+            ok, message = owner.watch_lists_edit(body)
+            self._send(200 if ok else 400, dict(owner.watch_get(), ok=ok, error=message))
+        else:
+            self._send(404, {'error': 'not found'})

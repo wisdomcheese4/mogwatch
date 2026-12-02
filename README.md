@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-view-it-on-your-phone-or-tablet">Phone &amp; tablet</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#features">Features</a> ·
   <a href="#addon-commands">Commands</a> ·
@@ -14,6 +15,68 @@
 </p>
 
 ![MogWatch dashboard](docs/images/dashboard.png)
+
+---
+
+## New: view it on your phone or tablet
+
+MogWatch can show everything on your **phone or tablet** too: player, target, party, the live map, Counter and chat. It opens in the device's web browser, so there's **no app to install**. You don't need a website either: MogWatch on your PC serves the page itself, over your **home Wi-Fi only**. Nothing is sent over the internet.
+
+![MogWatch on a phone: map, party and counter](docs/images/phone.png)
+
+- **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Counter** and **Chat** tabs along the bottom.
+- **Tablets** get the same layout as the PC window.
+- **Map:** **pinch to zoom**, drag to move, double-tap to zoom in, tap a dot to see its name. **Follow** keeps you centered as you move.
+- **Counter buttons and the watch list work from the phone too**, and changes show up on the PC immediately (and the other way round).
+
+![MogWatch on a tablet](docs/images/tablet.png)
+
+### Setting it up (once)
+
+**On the PC**
+1. Start MogWatch and log in to the game as usual.
+2. Click **Menu ▾** (top right) → **Phone & tablet...**
+3. Tick **Let phones and tablets connect**. A QR code, a web address and a 6-digit pairing code appear.
+4. If **Windows Firewall** asks about MogWatch, click **Allow** for **private networks**.
+
+Make sure your phone or tablet is on the **same Wi-Fi** as the PC, not mobile data or a guest network.
+
+<details open>
+<summary><b>Android (phone or tablet)</b></summary>
+
+1. Open the **Camera** app (or Google Lens) and point it at the QR code on the PC. Tap the link that appears. It opens in **Chrome** and connects on its own.
+   *No camera?* Type the address shown on the PC (like `http://192.168.1.20:8100`) into Chrome and enter the 6-digit code.
+2. **If Android asks to let Chrome find or connect to devices on your local network, tap Allow.** MogWatch on your PC counts as one of those devices.
+   - If it sends you to Chrome's settings page instead: tap **Permissions**, set **Nearby devices** (or **Local network**) to **Allow**, then go back and reload the page.
+   - If Chrome itself asks *"Allow this site to access devices on your local network?"*, tap **Allow**.
+3. **Make it an app icon (optional):** in Chrome tap **⋮** → **Add to Home screen** (or **Install app**). It then opens full screen like an app.
+
+</details>
+
+<details open>
+<summary><b>iPhone and iPad</b></summary>
+
+1. Open the **Camera** app and point it at the QR code on the PC. Tap the yellow link that appears. It opens in **Safari** and connects on its own.
+   *Or* type the address shown on the PC (like `http://192.168.1.20:8100`) into Safari and enter the 6-digit code.
+2. **Using Chrome or another browser instead of Safari?** If it asks to *find and connect to devices on your local network*, tap **Allow**. If you tapped Don't Allow by accident: **Settings** → (that browser, e.g. **Chrome**) → turn on **Local Network**.
+3. **Make it an app icon (optional):** in Safari tap the **Share** button → **Add to Home Screen**. It then opens full screen like an app.
+4. Don't use a **Private** tab: it forgets the pairing every time.
+
+</details>
+
+### Good to know
+- Each device pairs **once**. After that it reconnects by itself whenever MogWatch is running.
+- **New code** in the Phone & tablet window signs every paired device out (handy if you paired someone else's phone).
+- Devices can only use the same controls the PC window has. They can't type commands into the game.
+- The phone/tablet page only works while MogWatch is running on your PC. It isn't reachable from outside your home network.
+
+| Problem | Fix |
+|---|---|
+| The page never loads | Check the phone is on the same Wi-Fi as the PC. Then allow MogWatch through Windows Firewall: **Windows Security → Firewall & network protection → Allow an app through firewall**, tick **Private** for MogWatch. |
+| Android keeps sending me to Chrome settings | Give Chrome the **Nearby devices** / **Local network** permission (see the Android steps above). |
+| The PC window shows more than one address | Your PC is on more than one network. Try the others in the list. |
+| "That code doesn't match" | Codes change when someone clicks **New code**. Use the one shown on the PC right now. |
+| It says "Waiting for the game" | The PC is reachable, but the game isn't sending data yet. Load the addon (`//lua load mogwatch`). |
 
 ---
 
@@ -48,17 +111,20 @@ Everything within about 50 yalms (the game's own live-update range) shows as a c
 | 🔴 Red | Mobs. A white ring means you or your party has claim |
 | 🟣 Purple | Mobs claimed by someone outside your party |
 | 🔵 Blue | Other players |
-| 🩵 Light blue | Your party, alliance and trusts |
+| 🩵 Light blue with a white ring | Your party, alliance and trusts |
 | ⚪ White | Whatever you have targeted |
 
 Each type can be shown or hidden with the **Show** checkboxes. In multi-floor zones you only see dots on the floor you're viewing.
+
+### Party members further away
+Past 50 yalms, party and alliance members drop off the live dots, as they do in game. When you open the **in-game map**, the game sends the position of each faraway party member, and MogWatch shows it as a **light-blue diamond ◆**. Each marker stays for **10 minutes**, or until that person is back in live range and their normal dot takes over. Hover or tap a diamond to see who it is and how old the position is.
 
 ### Widescan on the map
 
 ![Widescan results and tracking on the map](docs/images/widescan.png)
 
 - **Scan results** appear as hollow rings for everything your widescan reached: 100 yalms on most jobs at level 99, further on Ranger and Beastmaster. That's twice the 50-yalm live range. Rings are solid for the first minute, dashed after that, and cleared 2½ minutes after the scan.
-- **Widescan tracking** shows a **gold ring that moves live**, even outside the 50-yalm live range. Track a mob in the in-game widescan list and you can watch it move for as long as the game keeps tracking it.
+- **Widescan tracking** shows a **pulsing pink ring that moves live**, even outside the 50-yalm live range. Track a mob in the in-game widescan list and you can watch it move for as long as the game keeps tracking it.
 - Hovering a ring shows the mob's name, level and how long ago it was scanned, or its live distance if you're tracking it.
 
 ### Watch list
@@ -140,6 +206,8 @@ From the [latest release](../../releases/latest), download:
        └── ...
    ```
 4. Double-click `MogWatch.exe`. The first time, it offers to put a shortcut on your desktop. You can also do that later from **Menu → Create desktop shortcut**.
+
+> **Maps somewhere else?** MogWatch looks next to itself first, then in the usual places (your Windower `addons\mogwatch` folder, Desktop, Downloads, Documents). If it still can't find them, use **Options → Choose Maps folder...** on the map tab. It remembers your choice.
 
 > **"Windows protected your PC"?** MogWatch isn't code-signed (certificates cost money), so Windows SmartScreen warns about it the first time. Click **More info → Run anyway**. Some antivirus programs also wrongly flag apps built with PyInstaller; you can check the source code in this repository.
 
@@ -239,7 +307,7 @@ When LootPopup is loaded (`//lua load lootpopup`), Counter shows a fading in-gam
 | Problem | Fix |
 |---|---|
 | The viewer says **"Starting..."** or never updates | Make sure the addon is loaded (`//lua load mogwatch`) and that both use the same port (8099 by default). If Windows Firewall asks about MogWatch, allow it on private networks. |
-| **"No map image found for <zone>"** | The `Maps` folder isn't next to `MogWatch.exe`, or there's no map for that zone. Check the file is named after the zone (see [Adding your own maps](#adding-your-own-maps)). |
+| **"No map image found for <zone>"** | MogWatch can't find the `Maps` folder, or there's no map for that zone. Use **Options → Choose Maps folder...**, and check the file is named after the zone (see [Adding your own maps](#adding-your-own-maps)). |
 | My position is off by a little | **Options → Fine-tune position**, one click while standing still. |
 | The wrong floor is shown | Note the height shown in the map bar (`auto: no floor match (height …)`) and pick the map by hand; it'll hold until you change floors. |
 | Watch lists or calibration don't save | MogWatch is in a protected folder like `Program Files`. Move it to `Documents` or your desktop. |
@@ -249,14 +317,14 @@ When LootPopup is loaded (`//lua load lootpopup`), Counter shows a fading in-gam
 
 ## Building from source
 
-The viewer is a single Python file using Tkinter, plus Pillow for map images.
+The viewer is a Python program using Tkinter, plus Pillow for map images. The phone/tablet server is `mogwatch_web.py` (Python's built-in HTTP server) and the page it serves is the single file `mogwatch_web.html`; the pairing QR code uses the small `qrcode` package.
 
 ```
 python viewer/mogwatch_viewer.py              # run it directly
 python viewer/mogwatch_viewer.py --port 9090  # if you changed the addon's port
 ```
 
-To build `MogWatch.exe`, run `viewer\build_exe.bat`. It installs PyInstaller and Pillow if they're missing and produces `viewer\dist\MogWatch.exe`. Python 3 is needed for building only (releases are built with Python 3.13); players don't need it.
+To build `MogWatch.exe`, run `viewer\build_exe.bat`. It installs PyInstaller, Pillow and qrcode if they're missing and produces `viewer\dist\MogWatch.exe`. Python 3 is needed for building only (releases are built with Python 3.13); players don't need it.
 
 ### Repository layout
 ```

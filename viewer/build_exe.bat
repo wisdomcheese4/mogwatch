@@ -55,7 +55,7 @@ if not exist "mogwatch.ico" (
 %PYCMD% -m PyInstaller --version >nul 2>&1
 if errorlevel 1 (
     echo [INFO] PyInstaller not found via "%PYCMD%" -- installing it now along with Pillow...
-    %PYCMD% -m pip install pyinstaller pillow
+    %PYCMD% -m pip install pyinstaller pillow qrcode
     if errorlevel 1 (
         echo.
         echo [ERROR] pip install failed. Scroll up to see why -- common causes:
@@ -95,12 +95,16 @@ if errorlevel 1 (
 )
 echo.
 
+REM The phone/tablet QR code needs the small qrcode package.
+%PYCMD% -c "import qrcode" >nul 2>&1
+if errorlevel 1 %PYCMD% -m pip install qrcode
+
 echo Building MogWatch.exe, this can take a minute or two...
 echo.
 if exist "mogwatch.ico" (
-    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --icon=mogwatch.ico --add-data "mogwatch.ico;." mogwatch_viewer.py
+    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --icon=mogwatch.ico --add-data "mogwatch.ico;." --add-data "mogwatch_web.html;." --add-data "mogwatch_icon.png;." mogwatch_viewer.py
 ) else (
-    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch mogwatch_viewer.py
+    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --add-data "mogwatch_web.html;." --add-data "mogwatch_icon.png;." mogwatch_viewer.py
 )
 
 if errorlevel 1 (
