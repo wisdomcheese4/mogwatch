@@ -3891,8 +3891,8 @@ class UpdateDialog(tk.Toplevel):
     @staticmethod
     def _note_sections(md):
         """The release notes as categories: [(title, [lines])], with the
-        bug fixes moved to just before the last category (usually
-        "Updating"). Lines before the first heading get the title None."""
+        bug fixes always last. Lines before the first heading get the
+        title None."""
         sections = [(None, [])]
         for line in md.replace('\r', '').split('\n'):
             if line.strip().startswith(('![', '<sub>', '|---', '> ')):
@@ -3908,11 +3908,7 @@ class UpdateDialog(tk.Toplevel):
         cats = [s for s in sections if s[0] is not None]
         fixes = [s for s in cats if re.search(r'\bfix', s[0], re.IGNORECASE)]
         rest = [s for s in cats if s not in fixes]
-        if fixes and len(rest) >= 2:
-            cats = rest[:-1] + fixes + rest[-1:]
-        else:
-            cats = rest + fixes
-        return lead + cats
+        return lead + rest + fixes
 
     def _fill_notes(self, widget, md):
         """Release notes by category: each category's name as a heading,

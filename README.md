@@ -332,7 +332,7 @@ From version 1.1.1 or later, MogWatch **updates itself**. When a new version is 
 2. replaces `Windower\addons\mogwatch\mogwatch.lua` (keeping a backup next to it, e.g. `mogwatch.lua.bak-v1.1.1`), plus `lootpopup.lua` if you have LootPopup;
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
 
-The **Install now** window lists what changed by category (new features first, then bug fixes, then how to update).
+The **Install now** window lists what changed by category (new features first, then how to update, with bug fixes always last).
 
 Nothing is installed unless you click **Install now**, and your maps, settings, watch lists and phone pairing stay as they are. If something gets in the way (it can't find your Windower addon folder, which is easiest with the game running and the addon loaded, or MogWatch can't write to its folder), nothing is changed and you can update by hand from the [releases page](../../releases/latest).
 
