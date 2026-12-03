@@ -34,6 +34,7 @@ from urllib.parse import urlparse, parse_qs
 
 DEFAULT_WEB_PORT = 8100
 CHAT_KEEP = 300                 # chat lines kept for devices that join late
+BATTLE_KEEP = 500               # battle log lines kept for devices
 PAIR_FAILS_PER_MINUTE = 5       # wrong pairing codes allowed per minute, total
 LONG_POLL_SECONDS = 15
 LIVE_TIMEOUT = 5.0              # no game data for this long = "waiting for game"
@@ -81,12 +82,14 @@ class WebState:
         self.received_at = 0.0
         self.chat = []          # [{'id': n, ...line}]
         self.chat_id = 0
+        self.battle = []        # [{'id': n, ...line}]
+        self.battle_id = 0
         self.watch_rev = 0
         self.extra = {}         # derived values (auto-selected map, per-dot floor)
 
     def publish(self, payload, extra):
         with self.cond:
-            body = {k: v for k, v in payload.items() if k not in ('chat', 'counter')}
+            body = {k: v for k, v in payload.items() if k not in ('chat', 'counter', 'battle')}
             self.payload = body
             if isinstance(payload.get('counter'), dict):
                 self.counter = payload['counter']
@@ -95,6 +98,11 @@ class WebState:
                     self.chat_id += 1
                     self.chat.append(dict(line, id=self.chat_id))
             del self.chat[:-CHAT_KEEP]
+            for line in payload.get('battle') or []:
+                if isinstance(line, dict):
+                    self.battle_id += 1
+                    self.battle.append(dict(line, id=self.battle_id))
+            del self.battle[:-BATTLE_KEEP]
             self.extra = extra
             self.received_at = time.time()
             self.seq += 1
@@ -106,13 +114,15 @@ class WebState:
             self.seq += 1
             self.cond.notify_all()
 
-    def snapshot(self, since_seq, since_chat, wait):
+    def snapshot(self, since_seq, since_chat, wait, since_battle=0):
         with self.cond:
             if wait and self.seq <= since_seq:
                 self.cond.wait(LONG_POLL_SECONDS)
             chat = [c for c in self.chat if c['id'] > since_chat]
             # A device that's been away longer than the kept history starts over.
             reset = bool(self.chat) and since_chat > 0 and self.chat[0]['id'] > since_chat + 1
+            battle = [b for b in self.battle if b['id'] > since_battle]
+            battle_reset = bool(self.battle) and since_battle > 0 and self.battle[0]['id'] > since_battle + 1
             return {
                 'seq': self.seq,
                 'live': self.payload is not None and time.time() - self.received_at < LIVE_TIMEOUT,
@@ -121,6 +131,9 @@ class WebState:
                 'chat': chat,
                 'chatReset': reset,
                 'chatId': self.chat_id,
+                'battle': battle,
+                'battleReset': battle_reset,
+                'battleId': self.battle_id,
                 'watchRev': self.watch_rev,
                 'extra': self.extra,
             }
@@ -146,6 +159,10 @@ class WebServer:
         self._fail_times = []
         self._lock = threading.Lock()
         self._maps_cache = None     # (zone_key, zone_id, result)
+        self.chat_colors = {}       # the PC's chat colours, passed on to devices
+        self.battle_colors = {}     # the PC's battle log colours
+        self.meter = None           # the PC's DamageMeter, summarised for devices
+        self.on_meter_reset = None  # called (from a server thread) when a device resets the meter
         self._map_paths = {}        # map id -> image path (only files from the Maps folder)
         self._ensure_secrets()
 
@@ -238,6 +255,9 @@ class WebServer:
                                        if isinstance(m, dict) else None)
             extra['floors'] = floors
             extra['markFloors'] = mark_floors
+        extra['chatColors'] = self.chat_colors
+        extra['battleColors'] = self.battle_colors
+        extra['meter'] = self.meter_summary()
         self.state.publish(payload, extra)
 
     def maps_folder_changed(self):
@@ -246,6 +266,19 @@ class WebServer:
             self._maps_cache = None
             self._map_paths = {}
         self.__dict__.pop('_ini_table', None)
+
+    def meter_summary(self):
+        """The damage meter as plain rows, biggest first."""
+        if self.meter is None:
+            return None
+        rows = []
+        for a, share in self.meter.rows():
+            rows.append({'n': a.name, 'total': a.total, 'share': round(share, 4), 'acc': a.accuracy,
+                         'crit': a.crit_rate, 'ws': a.ws_count, 'wsavg': a.ws_average, 'wsbest': a.ws_best,
+                         'wsacc': a.ws_accuracy, 'sc': a.sc_total, 'magic': a.magic_total,
+                         'byws': [[w, n, int(total / n) if n else 0] for w, (n, total)
+                                  in sorted(a.by_ws.items(), key=lambda kv: -kv[1][1])]})
+        return {'since': self.meter.started, 'rows': rows}
 
     def _ini(self):
         if not hasattr(self, '_ini_table'):
@@ -465,7 +498,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                     return int(q.get(name, ['0'])[0])
                 except ValueError:
                     return 0
-            self._send(200, owner.state.snapshot(num('seq'), num('chat'), q.get('wait') == ['1']))
+            self._send(200, owner.state.snapshot(num('seq'), num('chat'), q.get('wait') == ['1'], num('battle')))
         elif url.path == '/api/maps':
             zone = q.get('zone', [''])[0]
             try:
@@ -518,5 +551,9 @@ class RequestHandler(BaseHTTPRequestHandler):
         elif url.path == '/api/watchlists':
             ok, message = owner.watch_lists_edit(body)
             self._send(200 if ok else 400, dict(owner.watch_get(), ok=ok, error=message))
+        elif url.path == '/api/meter/reset':
+            if owner.on_meter_reset is not None:
+                owner.on_meter_reset()
+            self._send(200, {'ok': True})
         else:
             self._send(404, {'error': 'not found'})

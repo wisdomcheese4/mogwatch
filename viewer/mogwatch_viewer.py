@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.1.1'
+MOGWATCH_VERSION = '1.2.0'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -71,6 +71,7 @@ try:
     import mogwatch_update
 except ImportError:
     mogwatch_update = None
+import mogwatch_combat as combat
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
 # that need Pillow. Both are matched by scan_maps_folder() so a map still
@@ -2323,21 +2324,182 @@ class MapView(tk.Frame):
             self._scaled_photo_cache[full_key] = result
         return result
 
+# -- Chat types, colours and filters -------------------------------------
+#
+# Each chat line arrives with its type ('ty', fixed by the game's chat mode)
+# and the time it arrived ('t'). Colours start at the game's default chat
+# colours; FFXI keeps your own colour settings inside the game client where
+# addons can't read them, so each type also has a colour picker.
+
+CHAT_TYPES = [
+    # key,         label,          default colour (FFXI's defaults, approximately)
+    ('say',        'Say',          '#ffffff'),
+    ('shout',      'Shout',        '#ff9e58'),
+    ('yell',       'Yell',         '#ffcc66'),
+    ('tell',       'Tell',         '#ff8cff'),
+    ('party',      'Party',        '#7ee3ff'),
+    ('linkshell',  'Linkshell',    '#8dff8d'),
+    ('linkshell2', 'Linkshell 2',  '#c8ffa8'),
+    ('emote',      'Emote',        '#d6d6d6'),
+    ('unity',      'Unity',        '#ffc07a'),
+    ('assist',     'Assist',       '#a8d4ff'),
+    ('system',     'System',       '#ffff8c'),
+    ('other',      'Other',        '#c8c8c8'),
+]
+CHAT_TYPE_KEYS = [k for k, _l, _c in CHAT_TYPES]
+CHAT_DEFAULT_COLORS = {k: c for k, _l, c in CHAT_TYPES}
+CHAT_LABELS = {k: l for k, l, _c in CHAT_TYPES}
+_LABEL_TO_CHAT_TYPE = {'say': 'say', 'shout': 'shout', 'yell': 'yell', 'tell': 'tell', 'party': 'party',
+                       'linkshell': 'linkshell', 'linkshell2': 'linkshell2', 'linkshell 2': 'linkshell2',
+                       'emote': 'emote', 'unity': 'unity', 'system': 'system',
+                       'assist (j)': 'assist', 'assist (e)': 'assist'}
+
+
+def _is_hex_color(value):
+    return isinstance(value, str) and re.match(r'^#[0-9a-fA-F]{6}$', value) is not None
+
+
+def chat_type_of(line):
+    """The chat type of a line: from the addon (newer addons), else guessed
+    from its label (older addons), else 'other'."""
+    ty = line.get('ty')
+    if ty in CHAT_DEFAULT_COLORS:
+        return ty
+    return _LABEL_TO_CHAT_TYPE.get(str(line.get('label') or '').strip().lower(), 'other')
+
+
+def chat_line_time(line):
+    """When the line arrived: the addon's timestamp, or when the viewer got it."""
+    t = line.get('t')
+    if isinstance(t, (int, float)) and t > 0:
+        return t
+    return line.get('rt') or time.time()
+
+
+class StyleSettings:
+    """Shown/hidden categories plus a colour per category, saved in the
+    viewer settings under a prefix. Views listen for changes so docked and
+    popped-out copies stay in step. Used for chat and the battle log."""
+
+    def __init__(self, prefix, categories, defaults, extra_flags=None):
+        self.prefix, self.categories, self.defaults = prefix, list(categories), dict(defaults)
+        s = load_viewer_settings()
+        shown = s.get(prefix + 'Show') if isinstance(s.get(prefix + 'Show'), dict) else {}
+        colors = s.get(prefix + 'Colors') if isinstance(s.get(prefix + 'Colors'), dict) else {}
+        self.shown = {k: bool(shown.get(k, True)) for k in self.categories}
+        self.colors = {k: (colors.get(k) if _is_hex_color(colors.get(k)) else self.defaults[k])
+                       for k in self.defaults}
+        self.flags = {}
+        for name, default in (extra_flags or {}).items():
+            self.flags[name] = bool(s.get(prefix + name[0].upper() + name[1:], default))
+        self._listeners = []
+
+    def listen(self, callback):
+        self._listeners.append(callback)
+
+    def unlisten(self, callback):
+        if callback in self._listeners:
+            self._listeners.remove(callback)
+
+    def changed(self):
+        s = load_viewer_settings()
+        s[self.prefix + 'Show'] = dict(self.shown)
+        s[self.prefix + 'Colors'] = {k: v for k, v in self.colors.items() if v != self.defaults.get(k)}
+        for name, value in self.flags.items():
+            s[self.prefix + name[0].upper() + name[1:]] = value
+        save_viewer_settings(s)
+        for cb in list(self._listeners):
+            try:
+                cb()
+            except tk.TclError:
+                self.unlisten(cb)
+
+
+def ChatStyle():
+    """Chat filters, the Timestamps switch and chat colours."""
+    return StyleSettings('chat', CHAT_TYPE_KEYS, CHAT_DEFAULT_COLORS, {'timestamps': False})
+
+
+class ColorPickerWindow(tk.Toplevel):
+    """One colour per category, each with Change..., and a way back to the
+    defaults. Used for chat types and battle log categories."""
+
+    def __init__(self, master, title, entries, colors, defaults, on_change):
+        super().__init__(master)
+        self.title(title)
+        self.configure(bg=BG)
+        self.resizable(False, False)
+        self.colors, self.defaults, self.on_change = colors, defaults, on_change
+        tk.Label(self, text='Click Change to pick a colour. The defaults follow the game\'s '
+                 'default colours.', bg=BG, fg=MUTED, font=(UI_FONT, 8), wraplength=360,
+                 justify='left').pack(anchor='w', padx=12, pady=(10, 6))
+        grid = tk.Frame(self, bg=BG)
+        grid.pack(fill='x', padx=12)
+        self.samples = {}
+        for row, (key, label) in enumerate(entries):
+            sample = tk.Label(grid, text=label, bg=INSET_BG, fg=colors[key], font=(UI_FONT, 10),
+                              width=24, anchor='w', padx=6)
+            sample.grid(row=row, column=0, sticky='w', pady=2)
+            ttk.Button(grid, text='Change...', command=lambda k=key: self._pick(k)).grid(
+                row=row, column=1, padx=(6, 0), pady=2)
+            self.samples[key] = sample
+        ttk.Button(self, text='Reset all to defaults', command=self._reset).pack(
+            anchor='w', padx=12, pady=(8, 12))
+
+    def _pick(self, key):
+        from tkinter import colorchooser
+        _rgb, hex_color = colorchooser.askcolor(color=self.colors[key], parent=self,
+                                                title='Colour for %s' % self.samples[key].cget('text'))
+        if hex_color:
+            self.colors[key] = hex_color.lower()
+            self.samples[key].config(fg=self.colors[key])
+            self.on_change()
+
+    def _reset(self):
+        for key in self.samples:
+            self.colors[key] = self.defaults[key]
+            self.samples[key].config(fg=self.colors[key])
+        self.on_change()
+
+
 class ChatView(tk.Frame):
     """Relayed chat log. Best-effort: this rides the same UDP status
     frames as everything else, so a dropped packet means a dropped line --
     fine for a glance-at-it companion display, not a substitute for the
     game's own chat log if you need every line guaranteed.
 
-    history: lines received before this view existed (the app keeps them,
-    so popping the chat out or docking it back loses nothing)."""
+    history: the app's chat history list (shared, so popping the chat out
+    or docking it back, and changing filters, re-shows everything).
+    style: the shared chat StyleSettings (filters, timestamps, colours)."""
 
-    def __init__(self, master, history=None):
+    def __init__(self, master, history=None, style=None):
         super().__init__(master, bg=BG)
+        self.history = history if history is not None else []
+        self.style = style or ChatStyle()
 
-        tk.Label(self, text='Best-effort relay over UDP: a dropped packet means a dropped line.',
-                 bg=BG, fg=MUTED, font=(UI_FONT, 8),
-                 justify='left').pack(anchor='w', padx=10, pady=(8, 4))
+        bar = tk.Frame(self, bg=BG)
+        bar.pack(fill='x', padx=10, pady=(8, 2))
+        tk.Label(bar, text='Show:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).grid(row=0, column=0, sticky='nw')
+        self.type_vars = {}
+        self.type_checks = {}
+        for i, (key, label, _c) in enumerate(CHAT_TYPES):
+            var = tk.BooleanVar(value=self.style.shown[key])
+            cb = tk.Checkbutton(bar, text=label, variable=var, command=self._filters_changed,
+                                bg=BG, fg=self.style.colors[key], selectcolor=PANEL_BG,
+                                activebackground=BG, activeforeground=self.style.colors[key],
+                                font=(UI_FONT, 8), bd=0, highlightthickness=0)
+            cb.grid(row=i // 6, column=1 + i % 6, sticky='w', padx=(4, 0))
+            self.type_vars[key], self.type_checks[key] = var, cb
+        # Timestamps sits with the other chat filters.
+        self.ts_var = tk.BooleanVar(value=self.style.flags['timestamps'])
+        tk.Checkbutton(bar, text='Timestamps', variable=self.ts_var, command=self._filters_changed,
+                       bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG,
+                       activeforeground=GOLD_LIGHT, font=(UI_FONT, 8), bd=0,
+                       highlightthickness=0).grid(row=2, column=1, sticky='w', padx=(4, 0))
+        ttk.Button(bar, text='Colours...', command=self._open_colors).grid(
+            row=2, column=2, columnspan=2, sticky='w', padx=(4, 0), pady=(2, 0))
+        tk.Label(self, text='Best-effort relay: a dropped packet means a dropped line.',
+                 bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(anchor='w', padx=10, pady=(0, 4))
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -2350,11 +2512,75 @@ class ChatView(tk.Frame):
         vbar.config(command=self.text.yview)
         vbar.pack(side='right', fill='y')
         self.text.pack(side='left', fill='both', expand=True)
-        self.text.tag_configure('outgoing', foreground=ACCENT)
+        self.text.tag_configure('time', foreground=MUTED)
         self.text.tag_configure('mode', foreground=MUTED)
-        if history:
-            self.update_payload({'chat': history})
-            self.text.see('end')
+        self._apply_colors()
+        self.style.listen(self._style_changed)
+        self.bind('<Destroy>', lambda e: self.style.unlisten(self._style_changed) if e.widget is self else None)
+        self._render_all()
+
+    # -- style ---------------------------------------------------------------
+
+    def _apply_colors(self):
+        for key in CHAT_TYPE_KEYS:
+            color = self.style.colors[key]
+            self.text.tag_configure('ty_' + key, foreground=color)
+            self.type_checks[key].config(fg=color, activeforeground=color)
+
+    def _filters_changed(self):
+        for key, var in self.type_vars.items():
+            self.style.shown[key] = var.get()
+        self.style.flags['timestamps'] = self.ts_var.get()
+        self.style.changed()
+
+    def _style_changed(self):
+        for key, var in self.type_vars.items():
+            if var.get() != self.style.shown[key]:
+                var.set(self.style.shown[key])
+        if self.ts_var.get() != self.style.flags['timestamps']:
+            self.ts_var.set(self.style.flags['timestamps'])
+        self._apply_colors()
+        self._render_all()
+
+    def _open_colors(self):
+        win = getattr(self, '_color_window', None)
+        if win is not None and win.winfo_exists():
+            win.lift()
+            return
+        self._color_window = ColorPickerWindow(
+            self, 'MogWatch - Chat colours', [(k, l) for k, l, _c in CHAT_TYPES],
+            self.style.colors, CHAT_DEFAULT_COLORS, self.style.changed)
+
+    # -- lines -----------------------------------------------------------------
+
+    def _insert(self, line):
+        ty = chat_type_of(line)
+        if not self.style.shown.get(ty, True):
+            return
+        if self.style.flags['timestamps']:
+            stamp = time.strftime('%H:%M:%S', time.localtime(chat_line_time(line)))
+            self.text.insert('end', '[%s] ' % stamp, ('time',))
+        text = line.get('text', '')
+        mode, label = line.get('mode'), line.get('label')
+        if line.get('outgoing', False):
+            prefix = 'You: '
+        elif label:
+            prefix = '%s: ' % label
+        elif mode is not None:
+            prefix = 'Mode %s: ' % mode
+        else:
+            prefix = ''
+        self.text.insert('end', prefix, ('mode', 'ty_' + ty))
+        self.text.insert('end', text + '\n', ('ty_' + ty,))
+
+    def _render_all(self):
+        self.text.config(state='normal')
+        self.text.delete('1.0', 'end')
+        for line in self.history:
+            if isinstance(line, dict):
+                self._insert(line)
+        self.text.see('end')
+        self.text.config(state='disabled')
 
     def update_payload(self, payload):
         lines = payload.get('chat') or []
@@ -2363,22 +2589,8 @@ class ChatView(tk.Frame):
         self.text.config(state='normal')
         was_at_bottom = self.text.yview()[1] >= 0.999
         for line in lines:
-            if not isinstance(line, dict):
-                continue
-            text = line.get('text', '')
-            outgoing = line.get('outgoing', False)
-            mode = line.get('mode')
-            label = line.get('label')
-            if outgoing:
-                prefix = 'You: '
-            elif label:
-                prefix = '%s: ' % label
-            elif mode is not None:
-                prefix = 'Mode %s: ' % mode
-            else:
-                prefix = ''
-            self.text.insert('end', prefix, ('mode',))
-            self.text.insert('end', text + '\n', ('outgoing',) if outgoing else ())
+            if isinstance(line, dict):
+                self._insert(line)
         if was_at_bottom:
             self.text.see('end')
         self.text.config(state='disabled')
@@ -2902,8 +3114,11 @@ class CounterView(tk.Frame):
         self._has_rendered_once = True
 
     def _flash_expiry_tick(self):
-        if not self.winfo_exists():
-            return  # this copy was replaced (popped out / docked back)
+        try:
+            if not self.winfo_exists():
+                return  # this copy was replaced (popped out / docked back)
+        except tk.TclError:
+            return  # the app is closing
         # Rebuilding on every single incoming payload (up to ~5x/second)
         # caused visible flicker even when nothing had actually changed --
         # update_payload() now skips rebuilding unless the item data
@@ -3012,6 +3227,283 @@ class CounterView(tk.Frame):
             menu.add_command(label='Remove',
                               command=lambda: self._send('counter remove %s' % item_name))
         menu.tk_popup(event.x_root, event.y_root)
+
+
+
+def fmt_secs(secs):
+    """92 -> '1:32', 7.4 -> '7.4s'."""
+    if secs is None:
+        return ''
+    if secs < 10:
+        return '%.1fs' % max(0.0, secs)
+    secs = int(round(secs))
+    return '%d:%02d' % divmod(secs, 60) if secs < 3600 else '%d:%02d:%02d' % (secs // 3600, secs // 60 % 60, secs % 60)
+
+
+def BattleStyle():
+    """Battle log filters (kind and source), Timestamps switch and colours."""
+    return StyleSettings('battle', combat.BATTLE_FILTER_KEYS, combat.BATTLE_DEFAULT_COLORS, {'timestamps': False})
+
+
+class BattleView(tk.Frame):
+    """The battle log: everything you, your party and alliance do, and what
+    enemies do to you, coloured like the game's battle text, with filters."""
+
+    def __init__(self, master, history, style):
+        super().__init__(master, bg=BG)
+        self.history, self.style = history, style
+        bar = tk.Frame(self, bg=BG)
+        bar.pack(fill='x', padx=10, pady=(8, 2))
+        self.vars = {}
+        tk.Label(bar, text='Show:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).grid(row=0, column=0, sticky='nw')
+        for i, (key, label) in enumerate(combat.BATTLE_KINDS):
+            self._check(bar, key, label).grid(row=i // 5, column=1 + i % 5, sticky='w', padx=(4, 0))
+        tk.Label(bar, text='Who:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).grid(row=2, column=0, sticky='nw', pady=(3, 0))
+        for i, (key, label) in enumerate(combat.BATTLE_SOURCES):
+            self._check(bar, key, label).grid(row=2, column=1 + i, sticky='w', padx=(4, 0), pady=(3, 0))
+        tools = tk.Frame(self, bg=BG)
+        tools.pack(fill='x', padx=10, pady=(2, 4))
+        self.ts_var = tk.BooleanVar(value=self.style.flags['timestamps'])
+        tk.Checkbutton(tools, text='Timestamps', variable=self.ts_var, command=self._changed, bg=BG,
+                       fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG, activeforeground=GOLD_LIGHT,
+                       font=(UI_FONT, 8), bd=0, highlightthickness=0).pack(side='left')
+        ttk.Button(tools, text='Colours...', command=self._open_colors).pack(side='left', padx=(8, 0))
+        ttk.Button(tools, text='Clear', command=self._clear).pack(side='left', padx=(6, 0))
+        self.empty = tk.Label(tools, text='', bg=BG, fg=MUTED, font=(UI_FONT, 8))
+        self.empty.pack(side='right')
+
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
+        vbar = ttk.Scrollbar(body, orient='vertical')
+        self.text = tk.Text(body, bg=INSET_BG, fg=TEXT, wrap='word', yscrollcommand=vbar.set, state='disabled',
+                            font=(CJK_FONT, 10), relief='flat', padx=8, pady=6, highlightthickness=1,
+                            highlightbackground=INSET_BORDER, highlightcolor=INSET_BORDER)
+        vbar.config(command=self.text.yview)
+        vbar.pack(side='right', fill='y')
+        self.text.pack(side='left', fill='both', expand=True)
+        self.text.tag_configure('time', foreground=MUTED)
+        self._apply_colors()
+        self.style.listen(self._style_changed)
+        self.bind('<Destroy>', lambda e: self.style.unlisten(self._style_changed) if e.widget is self else None)
+        self._render_all()
+
+    def _check(self, parent, key, label):
+        var = tk.BooleanVar(value=self.style.shown.get(key, True))
+        self.vars[key] = var
+        return tk.Checkbutton(parent, text=label, variable=var, command=self._changed, bg=BG, fg=TEXT,
+                              selectcolor=PANEL_BG, activebackground=BG, activeforeground=TEXT,
+                              font=(UI_FONT, 8), bd=0, highlightthickness=0)
+
+    def _apply_colors(self):
+        for key, color in self.style.colors.items():
+            self.text.tag_configure('c_' + key, foreground=color)
+
+    def _changed(self):
+        for key, var in self.vars.items():
+            self.style.shown[key] = var.get()
+        self.style.flags['timestamps'] = self.ts_var.get()
+        self.style.changed()
+
+    def _style_changed(self):
+        for key, var in self.vars.items():
+            if var.get() != self.style.shown.get(key, True):
+                var.set(self.style.shown.get(key, True))
+        if self.ts_var.get() != self.style.flags['timestamps']:
+            self.ts_var.set(self.style.flags['timestamps'])
+        self._apply_colors()
+        self._render_all()
+
+    def _open_colors(self):
+        win = getattr(self, '_color_window', None)
+        if win is not None and win.winfo_exists():
+            win.lift()
+            return
+        self._color_window = ColorPickerWindow(
+            self, 'MogWatch - Battle log colours', [(k, l) for k, l, _c in combat.BATTLE_COLORS],
+            self.style.colors, combat.BATTLE_DEFAULT_COLORS, self.style.changed)
+
+    def _clear(self):
+        del self.history[:]
+        self._render_all()
+
+    def _insert(self, line):
+        if not combat.battle_line_shown(line, self.style.shown):
+            return
+        if self.style.flags['timestamps']:
+            when = line.get('t') if isinstance(line.get('t'), (int, float)) else line.get('rt', time.time())
+            self.text.insert('end', '[%s] ' % time.strftime('%H:%M:%S', time.localtime(when)), ('time',))
+        self.text.insert('end', (line.get('text') or '') + '\n', ('c_' + combat.battle_color_key(line),))
+
+    def _render_all(self):
+        self.text.config(state='normal')
+        self.text.delete('1.0', 'end')
+        for line in self.history:
+            self._insert(line)
+        self.text.see('end')
+        self.text.config(state='disabled')
+        self.empty.config(text='' if self.history else 'Nothing yet: battle lines appear as you fight.')
+
+    def update_payload(self, payload):
+        lines = [l for l in (payload.get('battle') or []) if isinstance(l, dict)]
+        if not lines:
+            return
+        self.empty.config(text='')
+        self.text.config(state='normal')
+        at_bottom = self.text.yview()[1] >= 0.999
+        for line in lines:
+            self._insert(line)
+        excess = int(self.text.index('end-1c').split('.')[0]) - 4000
+        if excess > 0:
+            self.text.delete('1.0', '%d.0' % (excess + 1))
+        if at_bottom:
+            self.text.see('end')
+        self.text.config(state='disabled')
+
+
+class MeterView(tk.Frame):
+    """Damage meter: each party/alliance member's damage, share, accuracy,
+    critical hit rate and weapon skill averages, from the battle log."""
+
+    COLUMNS = (('total', 'Damage', 80), ('share', 'Share', 56), ('acc', 'Accuracy', 66), ('crit', 'Crit', 50),
+               ('ws', 'WS', 36), ('wsavg', 'WS avg', 70), ('wsbest', 'WS best', 70), ('wsacc', 'WS acc', 58),
+               ('sc', 'Skillchain', 70), ('magic', 'Magic', 64))
+
+    def __init__(self, master, meter, on_reset):
+        super().__init__(master, bg=BG)
+        self.meter, self.on_reset = meter, on_reset
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill='x', padx=10, pady=(10, 4))
+        tk.Label(top, text='DAMAGE METER', bg=BG, fg=MUTED, font=(UI_FONT, 9, 'bold')).pack(side='left')
+        self.since = tk.Label(top, text='', bg=BG, fg=MUTED, font=(UI_FONT, 8))
+        self.since.pack(side='left', padx=(10, 0))
+        ttk.Button(top, text='Reset', command=self._reset).pack(side='right')
+        wrap = tk.Frame(self, bg=BG)
+        wrap.pack(fill='both', expand=True, padx=10)
+        self.tree = ttk.Treeview(wrap, columns=[c for c, _h, _w in self.COLUMNS], show='tree headings',
+                                 selectmode='browse')
+        self.tree.heading('#0', text='Name', anchor='w')
+        self.tree.column('#0', width=120, anchor='w', stretch=True)
+        for key, head, width in self.COLUMNS:
+            self.tree.heading(key, text=head, anchor='e')
+            self.tree.column(key, width=width, anchor='e', stretch=False)
+        self.tree.pack(fill='both', expand=True)
+        self.tree.bind('<<TreeviewSelect>>', lambda e: self._show_detail())
+        self.detail = tk.Label(self, text='Click a name to see each of their weapon skills.', bg=BG, fg=MUTED,
+                               font=(UI_FONT, 9), justify='left', anchor='w', wraplength=760)
+        self.detail.pack(fill='x', padx=10, pady=(6, 10))
+        self._last_sig = None
+        self.refresh(force=True)
+
+    def _reset(self):
+        self.on_reset()
+        self.refresh(force=True)
+        self.detail.config(text='Click a name to see each of their weapon skills.')
+
+    @staticmethod
+    def _pct(v):
+        return '' if v is None else '%d%%' % round(v * 100)
+
+    @staticmethod
+    def _num(v):
+        return '' if not v else '{:,}'.format(int(round(v)))
+
+    def refresh(self, force=False):
+        rows = self.meter.rows()
+        sig = tuple((a.name, a.total, a.melee_hits, a.melee_misses, a.ws_count, a.ws_misses) for a, _s in rows)
+        self.since.config(text='since %s' % time.strftime('%H:%M', time.localtime(self.meter.started)))
+        if sig == self._last_sig and not force:
+            return
+        self._last_sig = sig
+        selected = self.tree.selection()
+        self.tree.delete(*self.tree.get_children())
+        if not rows:
+            self.tree.insert('', 'end', text='No damage yet', values=[''] * len(self.COLUMNS))
+            return
+        for a, share in rows:
+            self.tree.insert('', 'end', iid=a.name, text=a.name, values=(
+                self._num(a.total), self._pct(share), self._pct(a.accuracy), self._pct(a.crit_rate),
+                a.ws_count or '', self._num(a.ws_average), self._num(a.ws_best), self._pct(a.ws_accuracy),
+                self._num(a.sc_total), self._num(a.magic_total)))
+        if selected and self.tree.exists(selected[0]):
+            self.tree.selection_set(selected[0])
+
+    def _show_detail(self):
+        sel = self.tree.selection()
+        a = self.meter.actors.get(sel[0]) if sel else None
+        if a is None:
+            return
+        if not a.by_ws:
+            self.detail.config(text='%s: no weapon skills yet.' % a.name)
+            return
+        parts = ['%s x%d, avg %s' % (ws, n, '{:,}'.format(int(total / n))) for ws, (n, total)
+                 in sorted(a.by_ws.items(), key=lambda kv: -kv[1][1])]
+        self.detail.config(text='%s: %s' % (a.name, '  |  '.join(parts)))
+
+    def update_payload(self, payload):
+        if payload.get('battle'):
+            self.refresh()
+
+
+class TimersView(tk.Frame):
+    """Your job ability and spell recast timers, counting down."""
+
+    def __init__(self, master):
+        super().__init__(master, bg=BG)
+        tk.Label(self, text='RECAST TIMERS', bg=BG, fg=MUTED, font=(UI_FONT, 9, 'bold')).pack(
+            anchor='w', padx=10, pady=(10, 4))
+        self.canvas = tk.Canvas(self, bg=INSET_BG, highlightthickness=1, highlightbackground=INSET_BORDER)
+        self.canvas.pack(fill='both', expand=True, padx=10, pady=(0, 10))
+        self.recasts = None          # None = addon too old / no data yet
+        self.received = time.monotonic()
+        self.longest = {}            # name -> longest time seen, for the bar length
+        self._tick()
+
+    def update_payload(self, payload):
+        if 'recasts' in payload or 'battle' in payload:
+            self.recasts = [r for r in (payload.get('recasts') or []) if isinstance(r, dict)]
+            self.received = time.monotonic()
+            for r in self.recasts:
+                n = r.get('n')
+                if isinstance(r.get('s'), (int, float)):
+                    self.longest[n] = max(self.longest.get(n, 0), r['s'])
+
+    def _tick(self):
+        try:
+            if not self.winfo_exists():
+                return
+            self._draw()
+            self.after(200, self._tick)
+        except tk.TclError:
+            return  # the app is closing
+
+    def _draw(self):
+        c = self.canvas
+        c.delete('all')
+        w = max(c.winfo_width(), 200)
+        if self.recasts is None:
+            c.create_text(14, 18, anchor='w', fill=MUTED, font=(UI_FONT, 9),
+                          text='Recast timers need the updated MogWatch addon (//lua r mogwatch).')
+            return
+        elapsed = time.monotonic() - self.received
+        live = [(r, r['s'] - elapsed) for r in self.recasts if isinstance(r.get('s'), (int, float)) and r['s'] - elapsed > 0]
+        if not live:
+            c.create_text(14, 18, anchor='w', fill=MUTED, font=(UI_FONT, 9),
+                          text='Everything is ready. Abilities and spells on cooldown show up here.')
+            return
+        y = 10
+        for r, left in sorted(live, key=lambda x: x[1]):
+            kind = 'Ability' if r.get('k') == 'ja' else 'Magic'
+            color = TP_COLOR if r.get('k') == 'ja' else MP_COLOR
+            c.create_text(12, y + 9, anchor='w', fill=TEXT, font=(UI_FONT, 10), text=r.get('n') or '?')
+            c.create_text(220, y + 9, anchor='w', fill=MUTED, font=(UI_FONT, 8), text=kind)
+            x0, x1 = 280, w - 70
+            frac = left / max(self.longest.get(r.get('n'), left), 0.1)
+            c.create_rectangle(x0, y + 4, x1, y + 15, fill=BG, outline=INSET_BORDER)
+            if x1 > x0:
+                c.create_rectangle(x0 + 1, y + 5, x0 + 1 + (x1 - x0 - 2) * max(0.0, min(1.0, frac)), y + 14,
+                                   fill=color, outline='')
+            c.create_text(w - 12, y + 9, anchor='e', fill=GOLD_LIGHT, font=(UI_FONT, 10), text=fmt_secs(left))
+            y += 24
 
 
 class PhoneDialog(tk.Toplevel):
@@ -3270,6 +3762,12 @@ class ViewerApp:
         self.views = {}          # key -> view docked in the dashboard (None while popped out)
         self.popouts = {}        # key -> PopoutWindow currently holding that view
         self.chat_history = []   # kept here so chat survives pop-out / dock-back
+        self.chat_style = ChatStyle()   # chat filters, timestamps and colours (shared by every chat view)
+        self.chat_style.listen(self._chat_style_changed)
+        self.battle_history = []          # battle log lines (kept here like chat)
+        self.battle_style = BattleStyle()
+        self.battle_style.listen(self._battle_style_changed)
+        self.meter = combat.DamageMeter()
         self._last_payload = None
 
         root.title('MogWatch')
@@ -3334,7 +3832,8 @@ class ViewerApp:
         self.notebook = ttk.Notebook(main)
         self.notebook.pack(fill='both', expand=True)
         self.slots = {'party': self.party_slot}
-        for key, label in (('map', 'Map'), ('counter', 'Counter'), ('chat', 'Chat')):
+        for key, label in (('map', 'Map'), ('battle', 'Battle'), ('meter', 'Meter'), ('timers', 'Timers'),
+                           ('counter', 'Counter'), ('chat', 'Chat')):
             frame = tk.Frame(self.notebook, bg=BG)
             self.notebook.add(frame, text='  %s  ' % label)
             self.slots[key] = frame
@@ -3342,8 +3841,14 @@ class ViewerApp:
                                      command=lambda: self._toggle_popout(self._current_tab()))
         self.popout_btn.place(in_=self.notebook, relx=1.0, y=0, anchor='ne')
         self.notebook.bind('<<NotebookTabChanged>>', lambda e: self._update_popout_button())
+        # Drag a tab left or right to reorder the tabs; the order is saved.
+        self._apply_tab_order()
+        self._drag_tab = None
+        self.notebook.bind('<ButtonPress-1>', self._tab_press, add='+')
+        self.notebook.bind('<B1-Motion>', self._tab_drag, add='+')
+        self.notebook.bind('<ButtonRelease-1>', self._tab_release, add='+')
 
-        for key in ('map', 'counter', 'chat', 'party'):
+        for key in ('map', 'battle', 'meter', 'timers', 'counter', 'chat', 'party'):
             self._dock(key)
 
         self.thread = threading.Thread(
@@ -3360,6 +3865,7 @@ class ViewerApp:
 
         root.protocol('WM_DELETE_WINDOW', self.on_close)
         self.root.after(50, self.poll_queue)
+        self.root.after(200, self._target_extras_tick)
         # A couple seconds after startup, not blocking initial UI setup --
         # this is a background convenience check, not something that
         # should hold up the app appearing.
@@ -3408,11 +3914,16 @@ class ViewerApp:
                 {k: settings[k] for k in ('webCode', 'webKey') if k in settings},
                 self._web_save_settings, self.command_server.send_command,
                 lambda names: self.queue.put(('watch_names', names)))
+        self.web.chat_colors = dict(self.chat_style.colors)
+        self.web.battle_colors = dict(self.battle_style.colors)
+        self.web.meter = self.meter
+        self.web.on_meter_reset = lambda: self.queue.put(('meter_reset', None))
         if not self.web.start():
             return False, self.web.error
         if self._last_payload is not None:
             # Seed devices with what's already on screen, chat history included.
-            self.web.publish(dict(self._last_payload, chat=self.chat_history[-300:]))
+            self.web.publish(dict(self._last_payload, chat=self.chat_history[-300:],
+                                  battle=self.battle_history[-500:]))
         return True, None
 
     def _stop_web(self):
@@ -3422,6 +3933,14 @@ class ViewerApp:
     def _maps_folder_changed(self):
         if self.web is not None:
             self.web.maps_folder_changed()
+
+    def _battle_style_changed(self):
+        if self.web is not None:
+            self.web.battle_colors = dict(self.battle_style.colors)
+
+    def _chat_style_changed(self):
+        if self.web is not None:
+            self.web.chat_colors = dict(self.chat_style.colors)
 
     def _watch_changed_on_pc(self):
         if self.web is not None:
@@ -3602,6 +4121,116 @@ class ViewerApp:
 
         self.target_hp_bar = StatBar(card, TARGET_COLOR)
         self.target_hp_bar.pack(fill='x', padx=10, pady=(0, 10))
+        # What it's casting/readying, its debuffs, and the skillchain helper.
+        # Shown only while there's something to show.
+        self.target_doing = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['cast'],
+                                     font=(UI_FONT, 10, 'bold'), anchor='w', justify='left', wraplength=300)
+        self.target_debuffs = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['buff'],
+                                       font=(UI_FONT, 9), anchor='w', justify='left', wraplength=300)
+        self.sc_box = tk.Frame(card, bg=INSET_BG, highlightthickness=1, highlightbackground=GOLD)
+        self.sc_title = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=GOLD_LIGHT, font=(UI_FONT, 9, 'bold'),
+                                 anchor='w', justify='left', wraplength=290)
+        self.sc_title.pack(fill='x', padx=6, pady=(4, 2))
+        # Elements that magic burst the skillchain that just formed.
+        self.sc_burst = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=combat.BATTLE_DEFAULT_COLORS['mb'],
+                                 font=(UI_FONT, 9, 'bold'), anchor='w', justify='left', wraplength=290)
+        self.sc_bar = StatBar(self.sc_box, combat.BATTLE_DEFAULT_COLORS['sc'], height=14)
+        self.sc_bar.pack(fill='x', padx=6)
+        self.sc_closers = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=TEXT, font=(UI_FONT, 9),
+                                   anchor='w', justify='left', wraplength=290)
+        self.sc_closers.pack(fill='x', padx=6, pady=(2, 5))
+        self._target_info = None
+        self._sc_window = None
+        self._target_received = time.monotonic()
+
+
+    # -- Target extras: casting/readying, debuffs, skillchain helper ------------
+
+    def _target_extras_tick(self):
+        try:
+            self._draw_target_extras()
+        except tk.TclError:
+            return
+        self.root.after(200, self._target_extras_tick)
+
+    def _draw_target_extras(self):
+        elapsed = time.monotonic() - self._target_received
+        info, sc = self._target_info or {}, self._sc_window
+        doing = info.get('doing') if isinstance(info.get('doing'), dict) else None
+        text = ''
+        if doing:
+            verb = 'Casting' if doing.get('k') == 'casting' else 'Readying'
+            text = '%s %s' % (verb, doing.get('n') or '?')
+        self._show(self.target_doing, text, before=self.target_debuffs)
+        parts = []
+        for d in info.get('debuffs') or []:
+            left = d.get('left')
+            if isinstance(left, (int, float)):
+                left -= elapsed
+                parts.append('%s %s' % (d.get('n'), fmt_secs(max(0, left)) if left > 0 else '(due)'))
+            else:
+                parts.append(str(d.get('n')))
+        self._show(self.target_debuffs, ('Debuffs: ' + ', '.join(parts)) if parts else '', before=self.sc_box)
+        if not sc:
+            if self.sc_box.winfo_ismapped():
+                self.sc_box.pack_forget()
+            return
+        age = (sc.get('age') or 0) + elapsed
+        opens, closes = sc.get('opens') or 3, sc.get('closes') or 10
+        if age > closes:
+            self._sc_window = None
+            self.sc_box.pack_forget()
+            return
+        made = sc.get('result')
+        props = ', '.join(sc.get('props') or []) or '?'
+        if made:
+            head = 'Skillchain! %s' % made
+        else:
+            head = 'Opener: %s' % props
+        who = '%s (%s)' % (sc.get('ws') or '?', sc.get('by') or '?')
+        who = ('Step %s: %s' % (sc.get('step'), who)) if made else ('from %s' % who)
+        elements = combat.burst_elements(made) if made else ()
+        burst_text = ('Burst: ' + ', '.join(elements)) if elements else ''
+        if self.sc_burst.cget('text') != burst_text:
+            self.sc_burst.config(text=burst_text)
+        if burst_text and not self.sc_burst.winfo_ismapped():
+            self.sc_burst.pack(fill='x', padx=6, pady=(0, 2), before=self.sc_bar)
+        elif not burst_text and self.sc_burst.winfo_ismapped():
+            self.sc_burst.pack_forget()
+        if age < opens:
+            self.sc_title.config(text='%s \u2014 opens in %s\n%s' % (head, fmt_secs(opens - age), who))
+            self.sc_bar.set_fraction(0, label='opens in %s' % fmt_secs(opens - age))
+        else:
+            left = closes - age
+            self.sc_title.config(text='%s \u2014 %s left\n%s' % (head, fmt_secs(left), who))
+            self.sc_bar.set_fraction(left / max(closes - opens, 0.1), label=fmt_secs(left))
+        closers = sc.get('closers') or []
+        if sc.get('closed'):
+            # Level 4 or the fifth step: nothing can continue it.
+            self.sc_closers.config(text='Chain complete: magic burst now.')
+        elif closers:
+            lines = ['%s \u2192 %s (Lv.%s)' % (c.get('n'), c.get('r'), c.get('l')) for c in closers[:3]]
+            more = '\n(+%d more)' % (len(closers) - 3) if len(closers) > 3 else ''
+            self.sc_closers.config(text='\n'.join(lines) + more)
+        else:
+            self.sc_closers.config(text='None of your weapon skills close it.')
+        if not self.sc_box.winfo_ismapped():
+            self.sc_box.pack(fill='x', padx=10, pady=(0, 10))
+
+    def _show(self, label, text, before=None):
+        if label.cget('text') != text:
+            label.config(text=text)
+        if text and not label.winfo_ismapped():
+            where = {'before': before} if before is not None and before.winfo_ismapped() else {}
+            label.pack(fill='x', padx=10, pady=(0, 6), **where)
+        elif not text and label.winfo_ismapped():
+            label.pack_forget()
+
+    def _reset_meter(self):
+        self.meter.reset()
+        view = self._target('meter')
+        if view is not None:
+            view.refresh(force=True)
 
     # -- Docking and popping out ------------------------------------------
     #
@@ -3615,6 +4244,9 @@ class ViewerApp:
         'map': ('Map', '640x760'),
         'counter': ('Counter', '480x620'),
         'chat': ('Chat Log', '520x440'),
+        'battle': ('Battle Log', '620x520'),
+        'meter': ('Damage Meter', '800x360'),
+        'timers': ('Timers', '480x360'),
         'party': ('Party', '560x240'),
     }
 
@@ -3627,10 +4259,16 @@ class ViewerApp:
         if key == 'counter':
             return CounterView(parent, self.command_server)
         if key == 'chat':
-            return ChatView(parent, history=list(self.chat_history))
+            return ChatView(parent, history=self.chat_history, style=self.chat_style)
         if key == 'party':
             return PartyView(parent, compact=docked, auto_size=not docked,
                              title=None if docked else 'PARTY')
+        if key == 'battle':
+            return BattleView(parent, self.battle_history, self.battle_style)
+        if key == 'meter':
+            return MeterView(parent, self.meter, self._reset_meter)
+        if key == 'timers':
+            return TimersView(parent)
         raise KeyError(key)
 
     def _clear_slot(self, key):
@@ -3672,9 +4310,58 @@ class ViewerApp:
         else:
             self._pop_out(key)
 
+    TAB_KEYS = ('map', 'battle', 'meter', 'timers', 'counter', 'chat')
+
+    def _tab_key(self, tab_id):
+        for key in self.TAB_KEYS:
+            if str(self.slots[key]) == str(tab_id):
+                return key
+        return None
+
+    def _apply_tab_order(self):
+        order = load_viewer_settings().get('tabOrder')
+        if not isinstance(order, list):
+            return
+        keys = [k for k in order if k in self.TAB_KEYS]
+        keys += [k for k in self.TAB_KEYS if k not in keys]   # tabs added in later versions go at the end
+        for position, key in enumerate(keys):
+            self.notebook.insert(position, self.slots[key])
+
+    def _tab_under(self, x, y):
+        if 'label' not in str(self.notebook.identify(x, y)) and 'tab' not in str(self.notebook.identify(x, y)):
+            return None
+        try:
+            return self.notebook.index('@%d,%d' % (x, y))
+        except tk.TclError:
+            return None
+
+    def _tab_press(self, event):
+        index = self._tab_under(event.x, event.y)
+        self._drag_tab = self.notebook.tabs()[index] if index is not None else None
+        self._drag_moved = False
+
+    def _tab_drag(self, event):
+        if self._drag_tab is None:
+            return
+        target = self._tab_under(event.x, event.y)
+        if target is None:
+            return
+        if target != self.notebook.index(self._drag_tab):
+            self.notebook.insert(target, self._drag_tab)
+            self.notebook.config(cursor='fleur')
+            self._drag_moved = True
+
+    def _tab_release(self, event):
+        if self._drag_tab is not None and self._drag_moved:
+            settings = load_viewer_settings()
+            settings['tabOrder'] = [self._tab_key(t) for t in self.notebook.tabs() if self._tab_key(t)]
+            save_viewer_settings(settings)
+        self._drag_tab = None
+        self.notebook.config(cursor='')
+
     def _current_tab(self):
         selected = self.notebook.select()
-        for key in ('map', 'counter', 'chat'):
+        for key in ('map', 'battle', 'meter', 'timers', 'counter', 'chat'):
             if str(self.slots[key]) == selected:
                 return key
         return 'map'
@@ -3707,7 +4394,7 @@ class ViewerApp:
         if self._last_payload is not None:
             # chat lines in the last payload are already in the history the
             # new view was built with -- don't add them twice.
-            self._feed(key, dict(self._last_payload, chat=[]))
+            self._feed(key, dict(self._last_payload, chat=[], battle=[]))
 
     # Older names, kept so the rest of the code (and tests) can still ask
     # for "the map window" etc. -- they return whichever copy is live.
@@ -3739,6 +4426,8 @@ class ViewerApp:
                         self.apply_payload(value)
                     elif kind == 'update_available':
                         self._on_update_available(value)
+                    elif kind == 'meter_reset':
+                        self._reset_meter()
                     elif kind == 'watch_names':
                         view = self._target('map')
                         if view is not None:
@@ -3804,16 +4493,32 @@ class ViewerApp:
             self.target_name_var.set('(no target)')
             self.target_hp_bar.set_fraction(0, label='')
             self.target_distance_var.set('')
+        info, sc = payload.get('targetInfo'), payload.get('scWindow')
+        self._target_info = info if isinstance(info, dict) and target else None
+        self._sc_window = sc if isinstance(sc, dict) and target else None
+        self._target_received = time.monotonic()
+
+        battle = [line for line in (payload.get('battle') or []) if isinstance(line, dict)]
+        if battle:
+            now = time.time()
+            for line in battle:
+                line.setdefault('rt', now)
+                self.meter.add(line)
+            self.battle_history.extend(battle)
+            del self.battle_history[:-3000]
 
         chat = [line for line in (payload.get('chat') or []) if isinstance(line, dict)]
         if chat:
+            now = time.time()
+            for line in chat:
+                line.setdefault('rt', now)   # older addons send no time: record when it arrived
             self.chat_history.extend(chat)
             del self.chat_history[:-1000]
         self._last_payload = payload
         # Counter is merged into mogwatch.lua, so its state rides this same
         # payload; _feed routes each part to whichever copy of each view
         # (docked or popped out) is live.
-        for key in ('map', 'party', 'counter', 'chat'):
+        for key in ('map', 'party', 'counter', 'chat', 'battle', 'meter', 'timers'):
             self._feed(key, payload)
         if self.web is not None:
             self.web.publish(payload)

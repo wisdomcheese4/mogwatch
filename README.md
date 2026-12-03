@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-120">New in 1.2.0</a> ·
   <a href="#new-view-it-on-your-phone-or-tablet">Phone &amp; tablet</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#features">Features</a> ·
@@ -16,6 +17,20 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the party list shows <i>in Southern San d'Oria</i>.</sub>
+
+---
+
+## New in 1.2.0
+
+- **[Battle log](#battle-log):** battle text for you, your party, alliance and enemies hitting you, coloured like the game, with filters.
+- **[Damage meter](#damage-meter):** damage, share, accuracy, crit rate and weapon skill averages for everyone in your party and alliance.
+- **[Recast timers](#recast-timers):** your job abilities and spells counting down.
+- **[Target info and skillchain helper](#target-info-and-skillchain-helper):** what your target is casting or readying, its debuffs with time left, and a skillchain timer that shows which of your weapon skills continue the chain (and the tier it makes) plus which elements magic burst it.
+- **[Chat](#chat-log):** every chat type in its game colour (with a colour picker), filters, and timestamps you can show or hide. Linkshell 2, emotes and assist channels now come through too.
+- **Drag the tabs** into any order you like; MogWatch remembers it.
+- **All of it on your [phone and tablet](#new-view-it-on-your-phone-or-tablet)** too.
+
+![Battle log, target info and skillchain helper](docs/images/battle.png)
 
 ---
 
@@ -32,12 +47,26 @@ MogWatch can show everything on your **phone or tablet** too: player, target, pa
 </p>
 <p align="center"><sub>Map (tapping Pippaporo's party map marker) · Party (Rhaek is in another area) · Counter</sub></p>
 
-- **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Counter** and **Chat** tabs along the bottom.
+- **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Battle**, **Chat** and **More** (Damage meter, Recast timers, Counter) along the bottom.
 - **Tablets** get the same layout as the PC window.
+- **Battle log, damage meter, recast timers and target info** are on the phone and tablet too, along with the **skillchain helper** (on phones it sits under your HP/MP/TP on every tab). On phones, the meter, timers and Counter are under **More**.
 - **Map:** **pinch to zoom**, drag to move, double-tap to zoom in, tap a dot to see its name. **Follow** keeps you centered as you move. Your zoom stays the same when you zone or change floors.
 - **Counter buttons and the watch list work from the phone too**, and changes show up on the PC immediately (and the other way round).
 
+<p align="center">
+  <img src="docs/images/phone-battle.png" width="23%" alt="Phone: battle log">
+  &nbsp;
+  <img src="docs/images/phone-meter.png" width="23%" alt="Phone: damage meter">
+  &nbsp;
+  <img src="docs/images/phone-skillchain.png" width="23%" alt="Phone: skillchain helper on the map tab">
+  &nbsp;
+  <img src="docs/images/phone-chat.png" width="23%" alt="Phone: chat in game colours with timestamps">
+</p>
+<p align="center"><sub>New in 1.2.0 on phones: Battle log · Damage meter (under More) · the skillchain helper under your HP/MP/TP on every tab · chat colours and timestamps</sub></p>
+
 ![MogWatch on a tablet](docs/images/tablet.png)
+
+![Battle log on a tablet](docs/images/tablet-battle.png)
 
 ### Setting it up (once)
 
@@ -166,13 +195,52 @@ The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs an
 
 ![Chat tab](docs/images/chat.png)
 
-A relay of your chat channels (party, linkshell, tells and more) so you can follow conversations from the viewer.
+A relay of your chat channels (party, linkshell, linkshell 2, tells, emotes, unity, assist and more) so you can follow conversations from the viewer.
 
-### One window, with pop-outs
+- **Coloured like the game:** each chat type uses the game's default colour. The game keeps your own colour settings where addons can't read them, so **Colours...** has a colour picker for every type, plus **Reset all to defaults**.
+- **Filters:** tick or untick each chat type to show or hide it.
+- **Timestamps:** every line's time is always recorded; tick **Timestamps** to show the times, untick to hide them again.
+- On your phone or tablet, chat uses the colours you picked on the PC, with its own filters and Timestamps switch.
+
+### Battle log
+
+![Battle tab](docs/images/battle.png)
+
+A **Battle** tab with the battle text for you, your party and alliance, and enemies hitting you, coloured like the game's battle text (your colours can be changed with **Colours...**).
+
+- **Show:** physical, magical, weapon skills, skillchains, magic bursts, healing, buffs & debuffs, misses & evades, defeats & rewards.
+- **Who:** you, party, alliance, enemies hitting you. A line shows when both its type and its source are ticked.
+- Optional timestamps, and **Clear** to empty the log.
+
+### Damage meter
+
+![Damage meter tab](docs/images/meter.png)
+
+The **Meter** tab adds up the battle log: each party and alliance member's total damage and share, melee/ranged **accuracy**, critical hit rate, **weapon skill** count, average, best and accuracy, skillchain and magic damage. Click a name to see each of their weapon skills. **Reset** starts it over.
+
+### Recast timers
+
+![Timers tab](docs/images/timers.png)
+
+The **Timers** tab lists your job abilities and spells that are on cooldown, counting down, soonest first.
+
+### Target info and skillchain helper
+
+<img src="docs/images/skillchain.png" align="right" width="320" alt="Target info and skillchain helper">
+
+Under your target's HP bar:
+- **Casting ... / Readying ...** while it's casting a spell or readying a TP move.
+- **Debuffs** your party has landed on it, with the time left (from each spell's base duration; gear and merits that extend durations aren't known, so treat the time as a guide).
+- **Skillchain helper:** when a weapon skill opens a skillchain window, a countdown to when the window opens and closes, and which of **your** weapon skills would close it, with the skillchain it makes. When a skillchain forms, it also shows which elements can **magic burst** it (e.g. *Burst: Wind, Lightning* for Fragmentation). The window opens about 3 seconds after the skill and closes about 10 seconds after it, a second sooner for each step; a chain ends after five steps or a level-4 skillchain (**Chain complete: magic burst now**).
+- **Trusts and pets:** if you have Ivaar's **skillchains** addon installed, MogWatch reads its skill table to know the skillchain properties (and window timing) of trust and pet skills too, so a trust's weapon skill opens the window and shows your closers. Without it, a trust's skill only shows once it makes a skillchain.
+
+<br clear="right">
+
+### One window, with pop-outs, in your order
 
 ![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
-Everything lives in one dashboard: **Map**, **Counter** and **Chat** tabs, with you, your target and your party on the left. Any tab, and the party list, can **pop out** into its own window, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back.
+Everything lives in one dashboard: **Map**, **Counter** and **Chat** tabs, with you, your target and your party on the left. Any tab, and the party list, can **pop out** into its own window, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
 
 ---
 
@@ -369,6 +437,7 @@ MogWatch builds on a lot of community work:
 - **Maps:** Brehanin's community map pack, drawn and contributed by many Japanese, North American and European players, with many maps from **FFXIAtlas.com (Vana'diel Atlas)**.
 - **Map calibration:** the community `map.ini`, refined by the FFXI community over many years (Japanese players, the Windower forums' "map.ini community edition", Themanii) and maintained by **KenshiDRK** in [mappy (Kenshi Version)](https://github.com/KenshiDRK/mappy--Kenshi-Version).
 - **Techniques from other Windower addons** (no code copied): widescantool by **Mujihina** (far-away widescan names), InfoBar by **Kenshi** (entity types), DistancePlus by **Sammeh** (Windower's height axis).
+- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper; MogWatch reads its trust/pet skill table if you have it installed), targetinfo by **Arcon** (what your target is casting or readying).
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller.
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.

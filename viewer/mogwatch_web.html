@@ -100,7 +100,53 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 .tabs button[data-tab=party] { display: none; }
 .pane-wrap { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 0 3px 3px 3px; position: relative; }
 .pane { position: absolute; inset: 0; display: none; flex-direction: column; padding: 10px; gap: 8px; }
-body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=chat] #tab-chat { display: flex; }
+body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=chat] #tab-chat,
+body[data-tab=battle] #tab-battle, body[data-tab=meter] #tab-meter, body[data-tab=timers] #tab-timers { display: flex; }
+.tabs button { padding: 8px 14px; }
+
+/* battle log */
+.chipbar { display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; flex: none; }
+.chipbar button { padding: 5px 9px; font-size: 13px; white-space: nowrap; opacity: .45; color: var(--text); }
+.chipbar button.on { opacity: 1; border-color: var(--gold); }
+.chipbar .lbl { color: var(--muted); font-size: 12px; align-self: center; white-space: nowrap; }
+#battle { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--inset); border: 1px solid var(--inset-b);
+  border-radius: 3px; padding: 8px 10px; font-family: var(--chat); font-size: 13px; line-height: 1.4; }
+#battle .ts { color: var(--muted); display: none; }
+body.show-bts #battle .ts { display: inline; }
+
+/* meter */
+#meter { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.mrow { background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; padding: 7px 9px; margin-bottom: 6px; }
+.mrow .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mrow .nm { font-size: 15px; }
+.mrow .dmg { color: var(--gold-l); font-size: 15px; }
+.mrow .share { position: relative; height: 6px; background: var(--bg); border-radius: 3px; margin: 5px 0 4px; overflow: hidden; }
+.mrow .share i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gold); border-radius: 3px; }
+.mrow .stats { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.mrow .stats b { color: var(--text); font-weight: normal; }
+.mrow .ws { display: none; font-size: 12px; margin-top: 5px; color: var(--text); }
+.mrow.open .ws { display: block; }
+
+/* timers */
+#timers { flex: 1; overflow-y: auto; }
+.trow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 2px; border-bottom: 1px solid rgba(59,77,128,.45); }
+.trow .tn { font-size: 15px; } .trow .tk { color: var(--muted); font-size: 11px; }
+.trow .tt { color: var(--gold-l); text-align: right; font-size: 15px; }
+.trow .tb { grid-column: 1 / 3; height: 7px; background: var(--bg); border: 1px solid var(--inset-b); border-radius: 4px; overflow: hidden; }
+.trow .tb i { display: block; height: 100%; }
+
+/* target extras and skillchain helper */
+#t-doing { color: #d9c2ff; font-weight: bold; margin-top: 8px; }
+#t-debuffs { color: #80e5ff; font-size: 13px; margin-top: 6px; }
+.scbox { border: 1px solid var(--gold); background: var(--inset); border-radius: 3px; padding: 6px 8px; margin-top: 8px; }
+.scbox .sct { color: var(--gold-l); font-weight: bold; font-size: 14px; }
+.scbox .scw { color: var(--gold-l); font-size: 12px; }
+.scbox .scb { color: #ff9ee6; font-weight: bold; font-size: 13px; margin-top: 2px; }
+.scbox .bar { height: 14px; margin-top: 4px; }
+.scbox .bar span { font-size: 11px; line-height: 12px; }
+.scbox .scc { font-size: 13px; margin-top: 4px; }
+#s-sc { display: none; }
+.more-list button { display: block; width: 100%; text-align: left; margin-bottom: 6px; font-size: 16px; padding: 10px 12px; }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .row > input, .row > select.grow { flex: 1; }
 .msg { font-size: 13px; color: var(--bad); min-height: 0; }
@@ -143,6 +189,12 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
 #chat .ln { word-wrap: break-word; }
 #chat .p { color: var(--muted); }
 #chat .out { color: var(--gold); }
+#chat .ts { color: var(--muted); display: none; }
+body.show-ts #chat .ts { display: inline; }
+.chatbar { display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; flex: none; }
+.chatbar button { padding: 5px 9px; font-size: 13px; white-space: nowrap; background: var(--btn); opacity: .45; }
+.chatbar button.on { opacity: 1; background: var(--btn); border-color: currentColor; }
+.chatbar button.tsbtn { color: var(--gold-l); }
 
 /* sheets (options, watch list) */
 .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
@@ -186,6 +238,10 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
     padding: 9px 0 8px; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   #bottombar button .ic { font-size: 20px; line-height: 1; }
   #bottombar button.active { color: var(--gold-l); background: rgba(201,167,90,.12); }
+  /* a compact skillchain / casting line under your bars, so it shows on every tab */
+  #s-sc { display: block; margin-top: 6px; }
+  #s-sc .scbox { margin-top: 0; padding: 4px 8px; }
+  #s-sc .scc { font-size: 12px; margin-top: 3px; line-height: 1.35; }
   .maptools select { max-width: none; }
 }
 </style>
@@ -213,6 +269,7 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
     <div class="bars3"><div class="bar" id="s-hp" style="--c:var(--hp)"><div class="fill"></div><span></span></div>
       <div class="bar" id="s-mp" style="--c:var(--mp)"><div class="fill"></div><span></span></div>
       <div class="bar" id="s-tp" style="--c:var(--tp)"><div class="fill"></div><span></span></div></div>
+    <div id="s-sc"></div>
   </div>
 
   <div id="layout">
@@ -231,6 +288,9 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
         <div class="label">Target</div>
         <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="name" id="t-name" style="font-size:17px">(no target)</span><span class="muted" id="t-dist"></span></div>
         <div class="bar" id="t-hp" style="--c:var(--bad)"><div class="fill"></div><span></span></div>
+        <div id="t-doing" hidden></div>
+        <div id="t-debuffs" hidden></div>
+        <div id="t-sc"></div>
       </div>
       <div class="label" style="margin:4px 0 4px">Party</div>
       <div class="panel" id="party" style="padding:4px 8px 8px"><div class="muted none" style="padding:6px 2px">Not in a party</div></div>
@@ -240,6 +300,9 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
       <div class="tabs">
         <button data-tab="map" class="active">Map</button>
         <button data-tab="party">Party</button>
+        <button data-tab="battle">Battle</button>
+        <button data-tab="meter">Meter</button>
+        <button data-tab="timers">Timers</button>
         <button data-tab="counter">Counter</button>
         <button data-tab="chat">Chat</button>
       </div>
@@ -275,9 +338,29 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
           <div class="msg" id="c-msg"></div>
         </section>
 
+        <section class="pane" id="tab-battle">
+          <div class="chipbar" id="b-kinds"><span class="lbl">Show</span></div>
+          <div class="chipbar" id="b-who"><span class="lbl">Who</span></div>
+          <div id="battle"><div class="muted empty">Nothing yet: battle lines appear as you fight.</div></div>
+          <style id="battle-hide"></style>
+        </section>
+
+        <section class="pane" id="tab-meter">
+          <div class="row"><span class="label" style="margin:0">Damage meter</span><span class="muted" id="m-since" style="font-size:12px;flex:1"></span>
+            <button class="small" id="m-reset">Reset</button></div>
+          <div id="meter"><div class="muted">No damage yet.</div></div>
+        </section>
+
+        <section class="pane" id="tab-timers">
+          <div class="label" style="margin:0">Recast timers</div>
+          <div id="timers"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
         <section class="pane" id="tab-chat">
+          <div class="chatbar" id="chatbar"></div>
           <div class="muted" style="font-size:12px">Best-effort relay: a dropped packet means a dropped line.</div>
           <div id="chat"></div>
+          <style id="chat-hide"></style>
         </section>
       </div>
     </main>
@@ -286,9 +369,21 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
   <nav id="bottombar">
     <button data-tab="map" class="active"><span class="ic">🗺</span>Map</button>
     <button data-tab="party"><span class="ic">⚔</span>Party</button>
-    <button data-tab="counter"><span class="ic">#</span>Counter</button>
+    <button data-tab="battle"><span class="ic">✦</span>Battle</button>
     <button data-tab="chat"><span class="ic">✉</span>Chat</button>
+    <button id="more-btn"><span class="ic">☰</span>More</button>
   </nav>
+</div>
+
+<div class="sheet" id="more" hidden>
+  <div class="card">
+    <h2>More <button class="small" data-close>Close</button></h2>
+    <div class="more-list">
+      <button data-goto="meter">Damage meter</button>
+      <button data-goto="timers">Recast timers</button>
+      <button data-goto="counter">Counter</button>
+    </div>
+  </div>
 </div>
 
 <div class="sheet" id="opts" hidden>
@@ -336,7 +431,9 @@ var prefs = { show: { npc: true, mob: true, pc: true, party: true, ws: true }, a
 try { var saved = JSON.parse(localStorage.getItem(PREF_STORE) || '{}');
   if (saved.show) Object.assign(prefs.show, saved.show);
   if (typeof saved.autoMap === 'boolean') prefs.autoMap = saved.autoMap;
-  if (saved.tab) prefs.tab = saved.tab; } catch (e) {}
+  if (saved.tab) prefs.tab = saved.tab;
+  if (saved.chatShow && typeof saved.chatShow === 'object') prefs.chatShow = saved.chatShow;
+  if (typeof saved.chatTs === 'boolean') prefs.chatTs = saved.chatTs; } catch (e) {}
 function savePrefs() { localStorage.setItem(PREF_STORE, JSON.stringify(prefs)); }
 
 var DOT = { npc: '#3ddc5a', mob: '#ff4040', pc: '#3d7bff', party: '#7fd8ff' };
@@ -384,6 +481,9 @@ function setTab(t) {
   if (t === 'party' && !isPhone()) t = 'map';
   document.body.dataset.tab = t; prefs.tab = t; savePrefs();
   $$('[data-tab]').forEach(function (b) { if (b.tagName === 'BUTTON') b.classList.toggle('active', b.dataset.tab === t); });
+  $('#more-btn').classList.toggle('active', t === 'meter' || t === 'timers' || t === 'counter');
+  if (t === 'battle') { var bl = $('#battle'); bl.scrollTop = bl.scrollHeight; }
+  if (t === 'meter') renderMeter(true);
   if (t === 'map') { resizeMap(); requestAnimationFrame(resizeMap); }
   if (t === 'chat') { var c = $('#chat'); c.scrollTop = c.scrollHeight; }
 }
@@ -398,7 +498,7 @@ async function poll() {
   var wait = 0;
   while (key) {
     try {
-      var r = await api('/api/state?seq=' + S.seq + '&chat=' + S.chatId + '&wait=' + wait);
+      var r = await api('/api/state?seq=' + S.seq + '&chat=' + S.chatId + '&battle=' + (S.battleId || 0) + '&wait=' + wait);
       var st = await r.json(); wait = 1;
       applyState(st);
     } catch (e) {
@@ -410,12 +510,17 @@ async function poll() {
   polling = false;
 }
 function applyState(st) {
-  if (st.seq < S.seq) { S.chatId = 0; }   // MogWatch restarted on the PC
+  if (st.seq < S.seq) { S.chatId = 0; S.battleId = 0; }   // MogWatch restarted on the PC
   S.seq = st.seq;
   if (st.chatReset) clearChat();
   if (st.chat && st.chat.length) addChat(st.chat);
   S.chatId = st.chatId;
+  if (st.battleReset) clearBattle();
+  if (st.battle && st.battle.length) addBattle(st.battle);
+  if (typeof st.battleId === 'number') S.battleId = st.battleId;
+  S.received = performance.now();
   S.payload = st.payload; S.counter = st.counter; S.extra = st.extra || {}; S.live = st.live;
+  applyChatColors(); applyBattleColors(); renderMeter(false);
   if (st.watchRev !== S.watchRev) { S.watchRev = st.watchRev; loadWatch(); }
   if (!st.payload) setStatus('wait', 'Connected to the PC. Waiting for the game…');
   else if (st.live) setStatus('live', 'Live');
@@ -516,18 +621,253 @@ function renderParty(members) {
 
 // ------------------------------------------------------------------ chat
 function clearChat() { $('#chat').textContent = ''; }
+// Chat types, in the same order and with the same default colours as the PC.
+// Colours follow whatever you picked on the PC; filters and the Timestamps
+// switch are kept per device.
+var CHAT_TYPES = [['say', 'Say', '#ffffff'], ['shout', 'Shout', '#ff9e58'], ['yell', 'Yell', '#ffcc66'],
+  ['tell', 'Tell', '#ff8cff'], ['party', 'Party', '#7ee3ff'], ['linkshell', 'Linkshell', '#8dff8d'],
+  ['linkshell2', 'Linkshell 2', '#c8ffa8'], ['emote', 'Emote', '#d6d6d6'], ['unity', 'Unity', '#ffc07a'],
+  ['assist', 'Assist', '#a8d4ff'], ['system', 'System', '#ffff8c'], ['other', 'Other', '#c8c8c8']];
+var LABEL_TYPE = { 'say': 'say', 'shout': 'shout', 'yell': 'yell', 'tell': 'tell', 'party': 'party', 'linkshell': 'linkshell',
+  'linkshell2': 'linkshell2', 'linkshell 2': 'linkshell2', 'emote': 'emote', 'unity': 'unity', 'system': 'system',
+  'assist (j)': 'assist', 'assist (e)': 'assist' };
+prefs.chatShow = prefs.chatShow || {}; prefs.chatTs = !!prefs.chatTs;
+var chatColorsSeen = '';
+function chatType(l) {
+  for (var i = 0; i < CHAT_TYPES.length; i++) if (CHAT_TYPES[i][0] === l.ty) return l.ty;
+  return LABEL_TYPE[String(l.label || '').toLowerCase()] || 'other';
+}
+function applyChatColors() {
+  var pc = S.extra.chatColors || {}, sig = JSON.stringify(pc);
+  if (sig === chatColorsSeen) return;
+  chatColorsSeen = sig;
+  CHAT_TYPES.forEach(function (c) { document.documentElement.style.setProperty('--chat-' + c[0], pc[c[0]] || c[2]); });
+}
+function applyChatFilters() {
+  var hide = CHAT_TYPES.filter(function (c) { return prefs.chatShow[c[0]] === false; })
+    .map(function (c) { return '#chat .ty-' + c[0]; });
+  $('#chat-hide').textContent = hide.length ? hide.join(',') + '{display:none}' : '';
+  document.body.classList.toggle('show-ts', prefs.chatTs);
+  $$('#chatbar button').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.ty ? prefs.chatShow[b.dataset.ty] !== false : prefs.chatTs);
+  });
+}
+(function buildChatBar() {
+  var bar = $('#chatbar');
+  CHAT_TYPES.forEach(function (c) {
+    var b = el('button', null, c[1]); b.dataset.ty = c[0]; b.style.color = 'var(--chat-' + c[0] + ')';
+    b.onclick = function () { prefs.chatShow[c[0]] = prefs.chatShow[c[0]] === false; savePrefs(); applyChatFilters(); };
+    bar.appendChild(b);
+  });
+  var ts = el('button', 'tsbtn', 'Timestamps');
+  ts.onclick = function () { prefs.chatTs = !prefs.chatTs; savePrefs(); applyChatFilters(); var c = $('#chat'); c.scrollTop = c.scrollHeight; };
+  bar.appendChild(ts);
+  CHAT_TYPES.forEach(function (c) { document.documentElement.style.setProperty('--chat-' + c[0], c[2]); });
+  applyChatFilters();
+})();
 function addChat(lines) {
   var box = $('#chat'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   lines.forEach(function (l) {
-    var row = el('div', 'ln'), pre = '';
+    var ty = chatType(l), row = el('div', 'ln ty-' + ty), pre = '';
+    row.style.color = 'var(--chat-' + ty + ')';
+    var when = (typeof l.t === 'number' && l.t > 0) ? new Date(l.t * 1000) : new Date();
+    row.appendChild(el('span', 'ts', '[' + when.toTimeString().slice(0, 8) + '] '));
     if (l.outgoing) pre = 'You: '; else if (l.label) pre = l.label + ': '; else if (l.mode != null) pre = 'Mode ' + l.mode + ': ';
-    if (pre) row.appendChild(el('span', 'p', pre));
+    if (pre) row.appendChild(el('span', null, pre));
     row.appendChild(el('span', l.outgoing ? 'out' : null, l.text || ''));
     box.appendChild(row);
   });
   while (box.childNodes.length > 1000) box.removeChild(box.firstChild);
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
+
+
+// ------------------------------------------------------------------ battle log, meter, timers, target extras
+// Battle lines come from the PC with a kind (k), source (s) and colour group (col),
+// coloured with the PC's battle colours; filters and Timestamps are kept per device.
+var B_KINDS = [['phys', 'Physical'], ['mag', 'Magical'], ['ws', 'Weapon skills'], ['sc', 'Skillchains'], ['mb', 'Magic bursts'],
+  ['heal', 'Healing'], ['buff', 'Buffs & debuffs'], ['miss', 'Misses & evades'], ['defeat', 'Defeats & rewards'], ['other', 'Other']];
+var B_WHO = [['you', 'You'], ['party', 'Party'], ['alliance', 'Alliance'], ['enemy', 'Enemies hitting you']];
+var B_COLORS = { you: '#ffffff', party: '#a9d8ff', alliance: '#c9b8ff', taken: '#ff8a80', heal: '#86e08f', buff: '#80e5ff',
+  miss: '#a6a6a6', sc: '#ffd65c', mb: '#ff9ee6', defeat: '#ffe58a', cast: '#d9c2ff', enemy: '#ff8a80' };
+var BURST = { Transfixion: 'Light', Compression: 'Dark', Liquefaction: 'Fire', Scission: 'Earth', Reverberation: 'Water',
+  Detonation: 'Wind', Induration: 'Ice', Impaction: 'Lightning', Gravitation: 'Earth, Dark', Distortion: 'Water, Ice',
+  Fusion: 'Fire, Light', Fragmentation: 'Wind, Lightning', Light: 'Fire, Wind, Lightning, Light',
+  Darkness: 'Earth, Water, Ice, Dark', Radiance: 'Fire, Wind, Lightning, Light', Umbra: 'Earth, Water, Ice, Dark' };
+try { var sv = JSON.parse(localStorage.getItem(PREF_STORE) || '{}');
+  prefs.battleShow = (sv.battleShow && typeof sv.battleShow === 'object') ? sv.battleShow : {};
+  prefs.battleTs = !!sv.battleTs; } catch (e) { prefs.battleShow = {}; prefs.battleTs = false; }
+var battleColorsSeen = '';
+function applyBattleColors() {
+  var pc = S.extra.battleColors || {}, sig = JSON.stringify(pc);
+  if (sig === battleColorsSeen) return;
+  battleColorsSeen = sig;
+  Object.keys(B_COLORS).forEach(function (k) { document.documentElement.style.setProperty('--b-' + k, pc[k] || B_COLORS[k]); });
+}
+function applyBattleFilters() {
+  var hide = B_KINDS.concat(B_WHO).filter(function (c) { return prefs.battleShow[c[0]] === false; })
+    .map(function (c) { return '#battle .' + (B_WHO.some(function (w) { return w[0] === c[0]; }) ? 's-' : 'k-') + c[0]; });
+  $('#battle-hide').textContent = hide.length ? hide.join(',') + '{display:none}' : '';
+  document.body.classList.toggle('show-bts', prefs.battleTs);
+  $$('#b-kinds button, #b-who button').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.k ? prefs.battleShow[b.dataset.k] !== false : prefs.battleTs);
+  });
+}
+(function buildBattleBars() {
+  Object.keys(B_COLORS).forEach(function (k) { document.documentElement.style.setProperty('--b-' + k, B_COLORS[k]); });
+  function chip(bar, key, label) {
+    var b = el('button', null, label); b.dataset.k = key;
+    b.onclick = function () { prefs.battleShow[key] = prefs.battleShow[key] === false; savePrefs(); applyBattleFilters(); };
+    bar.appendChild(b);
+  }
+  B_KINDS.forEach(function (c) { chip($('#b-kinds'), c[0], c[1]); });
+  B_WHO.forEach(function (c) { chip($('#b-who'), c[0], c[1]); });
+  var ts = el('button', null, 'Timestamps'); ts.style.color = 'var(--gold-l)';
+  ts.onclick = function () { prefs.battleTs = !prefs.battleTs; savePrefs(); applyBattleFilters(); };
+  $('#b-who').appendChild(ts);
+  var clr = el('button', null, 'Clear'); clr.style.opacity = 1; clr.style.color = 'var(--gold-l)';
+  clr.onclick = clearBattle;
+  $('#b-who').appendChild(clr);
+  applyBattleFilters();
+})();
+function clearBattle() { $('#battle').textContent = ''; }
+function addBattle(lines) {
+  var box = $('#battle'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  var empty = box.querySelector('.empty'); if (empty) box.removeChild(empty);
+  lines.forEach(function (l) {
+    var kind = B_KINDS.some(function (k) { return k[0] === l.k; }) ? l.k : 'other';
+    var src = B_WHO.some(function (w) { return w[0] === l.s; }) ? l.s : 'you';
+    var col = B_COLORS[l.col] ? l.col : 'you';
+    var row = el('div', 'ln k-' + kind + ' s-' + src);
+    row.style.color = 'var(--b-' + col + ')';
+    var when = (typeof l.t === 'number' && l.t > 0) ? new Date(l.t * 1000) : new Date();
+    row.appendChild(el('span', 'ts', '[' + when.toTimeString().slice(0, 8) + '] '));
+    row.appendChild(document.createTextNode(l.text || ''));
+    box.appendChild(row);
+  });
+  while (box.childNodes.length > 1500) box.removeChild(box.firstChild);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function pct(v) { return (v === null || v === undefined) ? '–' : Math.round(v * 100) + '%'; }
+function n0(v) { return v ? Math.round(v).toLocaleString('en-US') : '–'; }
+var meterSig = '', meterOpen = {};
+function renderMeter(force) {
+  var m = S.extra.meter;
+  if (!m) return;
+  var sig = JSON.stringify(m.rows);
+  $('#m-since').textContent = m.since ? 'since ' + new Date(m.since * 1000).toTimeString().slice(0, 5) : '';
+  if (sig === meterSig && !force) return;
+  if (document.body.dataset.tab !== 'meter' && !force) { return; }
+  meterSig = sig;
+  var box = $('#meter'); box.textContent = '';
+  if (!m.rows.length) { box.appendChild(el('div', 'muted', 'No damage yet.')); return; }
+  m.rows.forEach(function (r) {
+    var row = el('div', 'mrow' + (meterOpen[r.n] ? ' open' : ''));
+    var top = el('div', 'top'); top.appendChild(el('span', 'nm', r.n));
+    top.appendChild(el('span', 'dmg', n0(r.total) + '  ' + pct(r.share))); row.appendChild(top);
+    var bar = el('div', 'share'), fill = el('i'); fill.style.width = (r.share * 100).toFixed(1) + '%'; bar.appendChild(fill); row.appendChild(bar);
+    var stats = el('div', 'stats');
+    [['Acc', pct(r.acc)], ['Crit', pct(r.crit)], ['WS', r.ws || '–'], ['WS avg', n0(r.wsavg)], ['WS best', n0(r.wsbest)],
+     ['WS acc', pct(r.wsacc)], ['SC', n0(r.sc)], ['Magic', n0(r.magic)]].forEach(function (s) {
+      var sp = el('span', null, s[0] + ' '); sp.appendChild(el('b', null, String(s[1]))); stats.appendChild(sp);
+    });
+    row.appendChild(stats);
+    var ws = el('div', 'ws', (r.byws || []).length ? r.byws.map(function (w) { return w[0] + ' x' + w[1] + ', avg ' + n0(w[2]); }).join('  ·  ')
+      : 'No weapon skills yet.');
+    row.appendChild(ws);
+    row.onclick = function () { meterOpen[r.n] = !meterOpen[r.n]; row.classList.toggle('open', !!meterOpen[r.n]); };
+    box.appendChild(row);
+  });
+}
+$('#m-reset').onclick = function () {
+  if (!confirm('Reset the damage meter? This resets it on the PC too.')) return;
+  api('/api/meter/reset', {}).then(function () { meterSig = ''; }).catch(function () {});
+};
+
+function fmtSecs(s) {
+  if (s === null || s === undefined) return '';
+  if (s < 10) return Math.max(0, s).toFixed(1) + 's';
+  s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+}
+var longest = {};
+function renderTimers() {
+  var p = S.payload || {}, box = $('#timers');
+  if (!p.player) return;
+  if (!('recasts' in p)) { box.textContent = ''; box.appendChild(el('div', 'muted', 'Recast timers need the updated MogWatch addon (//lua r mogwatch).')); return; }
+  var elapsed = (performance.now() - (S.received || performance.now())) / 1000;
+  var live = (p.recasts || []).map(function (r) { return [r, r.s - elapsed]; }).filter(function (x) { return x[1] > 0; })
+    .sort(function (a, b) { return a[1] - b[1]; });
+  box.textContent = '';
+  if (!live.length) { box.appendChild(el('div', 'muted', 'Everything is ready. Abilities and spells on cooldown show up here.')); return; }
+  live.forEach(function (x) {
+    var r = x[0], left = x[1];
+    longest[r.n] = Math.max(longest[r.n] || 0, r.s);
+    var row = el('div', 'trow');
+    var nm = el('div'); nm.appendChild(el('span', 'tn', r.n + ' ')); nm.appendChild(el('span', 'tk', r.k === 'ja' ? 'Ability' : 'Magic'));
+    row.appendChild(nm); row.appendChild(el('div', 'tt', fmtSecs(left)));
+    var bar = el('div', 'tb'), fill = el('i');
+    fill.style.width = Math.max(0, Math.min(100, left / (longest[r.n] || left) * 100)) + '%';
+    fill.style.background = r.k === 'ja' ? 'var(--tp)' : 'var(--mp)';
+    bar.appendChild(fill); row.appendChild(bar); box.appendChild(row);
+  });
+}
+
+function scBox(sc, elapsed, compact) {
+  var age = (sc.age || 0) + elapsed, opens = sc.opens || 3, closes = sc.closes || 10;
+  if (age > closes) return null;
+  var made = sc.result, box = el('div', 'scbox');
+  var head = made ? 'Skillchain! ' + made : 'Opener: ' + (sc.props || []).join(', ');
+  var timing = age < opens ? 'opens in ' + fmtSecs(opens - age) : fmtSecs(closes - age) + ' left';
+  box.appendChild(el('div', 'sct', head + ' — ' + timing));
+  if (!compact) box.appendChild(el('div', 'scw', (made ? 'Step ' + sc.step + ': ' : 'from ') + (sc.ws || '?') + ' (' + (sc.by || '?') + ')'));
+  if (made && BURST[made]) box.appendChild(el('div', 'scb', 'Burst: ' + BURST[made]));
+  var bar = el('div', 'bar'); bar.style.setProperty('--c', '#ffd65c');
+  var fill = el('div', 'fill'); fill.style.transition = 'none';
+  fill.style.width = (age < opens ? 0 : Math.max(0, (closes - age) / Math.max(closes - opens, 0.1)) * 100) + '%';
+  bar.appendChild(fill); bar.appendChild(el('span', null, age < opens ? 'opens in ' + fmtSecs(opens - age) : fmtSecs(closes - age)));
+  box.appendChild(bar);
+  var c = el('div', 'scc');
+  if (sc.closed) c.textContent = 'Chain complete: magic burst now.';
+  else if ((sc.closers || []).length) {
+    // One per line: the full box shows three, the compact banner your best two.
+    var shown = compact ? 2 : 3;
+    sc.closers.slice(0, shown).forEach(function (x, i) {
+      if (i) c.appendChild(el('br'));
+      c.appendChild(document.createTextNode(x.n + ' → ' + x.r + ' (Lv.' + x.l + ')'));
+    });
+    if (sc.closers.length > shown) {
+      c.appendChild(el('br'));
+      c.appendChild(document.createTextNode('(+' + (sc.closers.length - shown) + ' more)'));
+    }
+  } else c.textContent = 'None of your weapon skills close it.';
+  box.appendChild(c);
+  return box;
+}
+function renderTargetExtras() {
+  var p = S.payload || {}, info = p.target ? (p.targetInfo || {}) : {}, sc = p.target ? p.scWindow : null;
+  var elapsed = (performance.now() - (S.received || performance.now())) / 1000;
+  var doing = info.doing, d = $('#t-doing');
+  d.textContent = doing ? (doing.k === 'casting' ? 'Casting ' : 'Readying ') + (doing.n || '?') : '';
+  d.hidden = !doing;
+  var parts = (info.debuffs || []).map(function (x) {
+    if (typeof x.left === 'number') { var l = x.left - elapsed; return x.n + ' ' + (l > 0 ? fmtSecs(l) : '(due)'); }
+    return x.n;
+  });
+  var db = $('#t-debuffs'); db.textContent = parts.length ? 'Debuffs: ' + parts.join(', ') : ''; db.hidden = !parts.length;
+  var full = sc ? scBox(sc, elapsed, false) : null, small = sc ? scBox(sc, elapsed, true) : null;
+  $('#t-sc').textContent = ''; if (full) $('#t-sc').appendChild(full);
+  var strip = $('#s-sc'); strip.textContent = '';
+  if (small) strip.appendChild(small);
+  else if (doing) strip.appendChild(el('div', null, d.textContent)).style.cssText = 'color:#d9c2ff;font-weight:bold;font-size:13px';
+}
+setInterval(function () {
+  if (!S.payload) return;
+  renderTargetExtras();
+  if (document.body.dataset.tab === 'timers') renderTimers();
+}, 200);
+$('#more-btn').onclick = function () { openSheet('more'); };
+$$('[data-goto]').forEach(function (b) { b.onclick = function () { $('#more').hidden = true; setTab(b.dataset.goto); }; });
 
 // ------------------------------------------------------------------ counter
 var TOGGLES = [['drop', 'Drop', 'autoAddDrop'], ['personal', 'Personal', 'autoAddPersonal'], ['usable', 'Usable', 'autoAddUsable'], ['gil', 'Gil', 'autoAddGil'], ['quiet', 'Quiet', 'quietMode']];

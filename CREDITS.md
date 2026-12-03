@@ -21,6 +21,14 @@ No code was copied from these addons, but MogWatch follows approaches they worke
 - **InfoBar** by **Kenshi**: which entity types are mobs, NPCs/objects, players, party members, and trusts.
 - **DistancePlus** by **Sammeh of Quetzalcoatl**: confirming that z is height in Windower's coordinates.
 
+## Features inspired by other Windower addons
+These addons inspired MogWatch features. MogWatch's versions are its own code, built from Windower's game data and resource files; nothing was copied:
+- **battlemod** by **Byrth, SnickySnacks and Kenshi**: the battle log (battle text built from the game's message templates, colour coded by message type).
+- **scoreboard** by **Suji**: the damage meter.
+- **Debuffed** by **Xathe (Asura)**: showing the debuffs on your target with time left.
+- **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). If the skillchains addon is installed, MogWatch also **reads its skill table** (`addons/skillchains/skills.lua`) at run time for the skillchain properties and window delays of trust, monster and pet skills, which the game data Windower provides doesn't include. That file isn't copied into or shipped with MogWatch, and none of its code is run: it's read as data only.
+- **targetinfo** by **Arcon**: showing what your target is casting or readying.
+
 ## Platform and tools
 - **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors).
 - The viewer is written in **Python** with **Tkinter**, uses **Pillow** for map images, and is packaged into `MogWatch.exe` with **PyInstaller**.

@@ -59,7 +59,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.1.1'
+_addon.version = '1.2.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local function create_text_encoding_converter()
@@ -1472,8 +1472,9 @@ local default_settings = {
     chat_channel_modes = {
         [1] = true, [2] = true, [3] = true, [4] = true, [5] = true,
         [6] = true, [7] = true, [9] = true, [10] = true, [11] = true,
-        [12] = true, [13] = true, [14] = true, [135] = true, [211] = true,
-        [212] = true,
+        [12] = true, [13] = true, [14] = true, [15] = true, [135] = true,
+        [211] = true, [212] = true, [213] = true, [214] = true,
+        [219] = true, [220] = true, [221] = true, [222] = true,
     },
     -- Display labels for chat mode numbers -- used whenever a mode is
     -- shown (per chat_channel_modes above), and also kept for modes that
@@ -1496,11 +1497,18 @@ local default_settings = {
         [12] = 'Tell',
         [13] = 'Party',
         [14] = 'Linkshell',
+        [15] = 'Emote',
         [17] = 'Message',
         [135] = 'System',
         [142] = 'NPC',
         [211] = 'Unity',
         [212] = 'Unity',
+        [213] = 'Linkshell2',
+        [214] = 'Linkshell2',
+        [219] = 'Assist (J)',
+        [220] = 'Assist (J)',
+        [221] = 'Assist (E)',
+        [222] = 'Assist (E)',
     },
 }
 
@@ -3362,6 +3370,542 @@ local function build_party_markers(player_x, player_y)
     return list
 end
 
+-- ---------------------------------------------------------------------------
+-- Battle: the battle log, damage meter numbers, debuffs on enemies, what
+-- enemies are casting or readying, skillchain windows and recast timers.
+--
+-- Built from Windower's parsed 'action' event (packet 0x028), 'action
+-- message' event (0x029) and the experience/limit/capacity packet (0x02D),
+-- with battle text made from the message templates in Windower's resource
+-- files. Written for MogWatch: the idea of a battle log, damage meter,
+-- debuff list and skillchain helper was inspired by the battlemod,
+-- scoreboard, Debuffed and skillchains addons (credited in the README),
+-- but none of their code is used here.
+--
+-- Everything lives inside this one function so it doesn't add to the main
+-- chunk's limit on local variables; build_status reads it through the
+-- table it returns.
+-- ---------------------------------------------------------------------------
+battle_buffer_max = 400        -- battle lines kept between status frames
+battle_debuff_grace = 30       -- seconds a timed debuff may run past its base duration before it's dropped
+battle_doing_timeout = 15      -- seconds before "casting"/"readying" is forgotten without a finish
+sc_open_delay = 3              -- seconds after a weapon skill before the skillchain window opens
+sc_window_by_step = { 10, 9, 8, 7, 6 }  -- seconds until it closes, by chain step (opener = 1)
+sc_max_step = 5                -- a chain can't continue past this many steps
+
+local battle = (function()
+    local buffer = {}
+    local mob_debuffs = {}     -- enemy id -> buff id -> {n, start, dur}
+    local mob_doing = {}       -- enemy id -> {k = 'casting'|'readying', n, t}
+    local sc_state = {}        -- enemy id -> {props, step, t, by, ws, result}
+
+    local function clock() return os.clock() end
+
+    -- Who is who ------------------------------------------------------------
+    local group, group_at = {}, -10
+    local function group_of(id)
+        if not id then return nil end
+        local now = clock()
+        if now - group_at > 1 then
+            group = {}
+            local ok, party = pcall(windower.ffxi.get_party)
+            if ok and type(party) == 'table' then
+                for key, m in pairs(party) do
+                    if type(m) == 'table' and m.mob and m.mob.id then
+                        local g = (key == 'p0') and 'you' or (key:sub(1, 1) == 'p' and 'party' or 'alliance')
+                        group[m.mob.id] = g
+                        if m.mob.pet_index then
+                            local pet = windower.ffxi.get_mob_by_index(m.mob.pet_index)
+                            if pet and pet.id then group[pet.id] = g end
+                        end
+                    end
+                end
+            end
+            local ok2, me = pcall(windower.ffxi.get_player)
+            if ok2 and me and me.id then group[me.id] = 'you' end
+            group_at = now
+        end
+        return group[id]
+    end
+
+    local function name_of(id)
+        if not id then return '?' end
+        local m = windower.ffxi.get_mob_by_id(id)
+        return (m and m.name and m.name ~= '') and m.name or '?'
+    end
+
+    local function is_enemy(id)
+        local m = id and windower.ffxi.get_mob_by_id(id)
+        return m ~= nil and m.spawn_type == 16
+    end
+
+    -- Message templates -----------------------------------------------------
+    local function template(msg)
+        local m = res and res.action_messages and res.action_messages[msg]
+        return m and m.en or nil, m and m.color or nil
+    end
+
+    local function buff_name(id)
+        local b = res and res.buffs and res.buffs[id]
+        return b and b.en or ('effect #' .. tostring(id))
+    end
+
+    -- Turns a template like "${actor} hits ${target} for ${number} points of
+    -- damage." into text. Unknown fields become '?'.
+    local function fill(tpl, f)
+        local has1, has2 = tpl:find('${number}', 1, true), tpl:find('${number2}', 1, true)
+        if tpl:find('chain #', 1, true) and has1 and has2 then
+            -- "EXP chain #N" / "Capacity chain #N": the chain number is the
+            -- second value and the points the first, whichever token each
+            -- template happens to use for them.
+            tpl = tpl:gsub('chain #%${number2?}', 'chain #' .. tostring(f.number2))
+            tpl = tpl:gsub('%${number2?}', tostring(f.number))
+        elseif has2 and not has1 then
+            f.number2 = f.number    -- one number, under the second token
+        end
+        local text = tpl:gsub('%${([%w_]+)}', function(k)   -- names like weapon_skill have underscores
+            if k == 'lb' then return ' ' end
+            local v = f[k]
+            if v == nil then return '?' end
+            return tostring(v)
+        end)
+        return (text:gsub('%s+', ' '))
+    end
+
+    local function kind_of(tpl, color, category)
+        if tpl:find('^Skillchain') then return 'sc' end
+        if tpl:find('Magic Burst', 1, true) then return 'mb' end
+        if tpl:find('defeats') or tpl:find('falls to the ground') or tpl:find('experience point')
+            or tpl:find('limit point') or tpl:find('capacity point') or tpl:find('obtains')
+            or tpl:find('awarded') then return 'defeat' end
+        if color == 'M' or color == 'R' or tpl:find('misses') or tpl:find('dodges') or tpl:find('evades')
+            or tpl:find('parries') or tpl:find('shadow') or tpl:find('resists') or tpl:find('anticipates')
+            or tpl:find('no effect') then return 'miss' end
+        if color == 'H' or tpl:find('recovers') or tpl:find('regains') or tpl:find('restores') then return 'heal' end
+        if tpl:find('${status}', 1, true) or tpl:find('wears off') or tpl:find('is no longer') then return 'buff' end
+        if category == 3 or category == 11 or category == 7 then return 'ws' end
+        if category == 4 or category == 8 then return 'mag' end
+        if category == 1 or category == 2 or category == 12 then return 'phys' end
+        return 'other'
+    end
+
+    -- Which filter the line belongs under, from whose action it is and who it hit.
+    local function source_of(actor_id, target_id)
+        local ga = group_of(actor_id)
+        if ga then return ga, false end
+        local gt = group_of(target_id)
+        if gt then return (gt == 'you') and 'enemy' or gt, true end   -- something done TO one of us
+        return nil
+    end
+
+    local function color_key(kind, src, taken)
+        if kind == 'sc' or kind == 'mb' or kind == 'defeat' or kind == 'miss' or kind == 'heal' or kind == 'buff' then
+            return kind
+        end
+        if taken then return 'taken' end
+        return src
+    end
+
+    local function push(line)
+        line.t = os.time()
+        buffer[#buffer + 1] = line
+        if #buffer > battle_buffer_max then table.remove(buffer, 1) end
+    end
+
+    -- Names of the thing being done, by action category ----------------------
+    local function action_name(category, param, actor_id)
+        if not res or not param then return nil end
+        if category == 3 then
+            local ws = res.weapon_skills[param]
+            if ws then return ws.en end
+            local ja = res.job_abilities[param]
+            return ja and ja.en or nil
+        elseif category == 4 or category == 8 then
+            local s = res.spells[param]; return s and s.en or nil
+        elseif category == 5 or category == 9 then
+            local it = res.items[param]; return it and it.en or nil
+        elseif category == 6 or category == 13 or category == 14 or category == 15 then
+            local ja = res.job_abilities[param]; return ja and ja.en or nil
+        elseif category == 7 then
+            if group_of(actor_id) and res.weapon_skills[param] and not is_enemy(actor_id) then
+                return res.weapon_skills[param].en
+            end
+            local ma = res.monster_abilities[param]
+            if ma then return ma.en end
+            local ws = res.weapon_skills[param]; return ws and ws.en or nil
+        elseif category == 11 then
+            local ma = res.monster_abilities[param]; return ma and ma.en or nil
+        end
+        return nil
+    end
+
+    local function base_duration(category, param)
+        if not res then return nil end
+        if category == 4 then local s = res.spells[param]; return s and s.duration or nil end
+        if category == 6 then local ja = res.job_abilities[param]; return ja and ja.duration or nil end
+        return nil
+    end
+
+    -- Skillchains --------------------------------------------------------------
+    local SC_LEVEL = { Transfixion = 1, Compression = 1, Liquefaction = 1, Scission = 1, Reverberation = 1,
+        Detonation = 1, Induration = 1, Impaction = 1, Gravitation = 2, Fragmentation = 2, Distortion = 2,
+        Fusion = 2, Light = 3, Darkness = 3 }
+    -- first property -> second property -> resulting skillchain (the game's rules)
+    local SC_COMBO = {
+        Transfixion = { Compression = 'Compression', Scission = 'Distortion', Reverberation = 'Reverberation' },
+        Compression = { Transfixion = 'Transfixion', Detonation = 'Detonation' },
+        Liquefaction = { Scission = 'Scission', Impaction = 'Fusion' },
+        Scission = { Liquefaction = 'Liquefaction', Reverberation = 'Reverberation', Detonation = 'Detonation' },
+        Reverberation = { Induration = 'Induration', Impaction = 'Impaction' },
+        Detonation = { Compression = 'Gravitation', Scission = 'Scission' },
+        Induration = { Compression = 'Compression', Reverberation = 'Fragmentation', Impaction = 'Impaction' },
+        Impaction = { Liquefaction = 'Liquefaction', Detonation = 'Detonation' },
+        Gravitation = { Distortion = 'Darkness', Fragmentation = 'Fragmentation' },
+        Fragmentation = { Fusion = 'Light', Distortion = 'Distortion' },
+        Fusion = { Gravitation = 'Gravitation', Fragmentation = 'Light' },
+        Distortion = { Fusion = 'Fusion', Gravitation = 'Darkness' },
+        Light = { Light = 'Light' },
+        Darkness = { Darkness = 'Darkness' },
+    }
+    local function norm_prop(p)
+        if p == 'Radiance' then return 'Light' end
+        if p == 'Umbra' then return 'Darkness' end
+        return p
+    end
+    local function ws_props(ws_id)
+        local ws = res and res.weapon_skills and res.weapon_skills[ws_id]
+        if not ws then return {} end
+        local out = {}
+        for _, key in ipairs({ 'skillchain_a', 'skillchain_b', 'skillchain_c' }) do
+            local p = ws[key]
+            if p and p ~= '' then out[#out + 1] = norm_prop(p) end
+        end
+        return out
+    end
+    -- Best skillchain the closer's properties make with the open ones:
+    -- returns result, level (or nil).
+    local function combine(open_props, closer_props)
+        local best, best_lvl
+        for _, a in ipairs(open_props) do
+            for _, b in ipairs(closer_props) do
+                local r = SC_COMBO[a] and SC_COMBO[a][b]
+                if r then
+                    local lvl = SC_LEVEL[r] or 1
+                    if (r == 'Light' and a == 'Light') or (r == 'Darkness' and a == 'Darkness') then lvl = 4 end
+                    if not best_lvl or lvl > best_lvl then best, best_lvl = r, lvl end
+                end
+            end
+        end
+        return best, best_lvl
+    end
+    local function sc_close_after(step)
+        return sc_window_by_step[math.min(step, #sc_window_by_step)]
+    end
+
+    -- Trusts' and pets' skillchain properties aren't in the game data
+    -- Windower provides. If the skillchains addon (by Ivaar) is installed,
+    -- MogWatch reads the skill table that addon keeps in its skills.lua:
+    -- only its data, loaded in an empty sandbox so nothing in the file can
+    -- run any code or touch the game, and none of it copied into MogWatch.
+    -- Without that addon, these skills only show once they make a skillchain.
+    local skill_table = (function()
+        local base = windower.windower_path or ''
+        for _, path in ipairs({ base .. 'addons/skillchains/skills.lua', base .. 'addons/SkillChains/skills.lua' }) do
+            local chunk = loadfile(path)
+            if chunk then
+                setfenv(chunk, {})
+                local ok, t = pcall(chunk)
+                if ok and type(t) == 'table' then return t end
+            end
+        end
+        return nil
+    end)()
+
+    -- Skillchain properties and window delay for a skill, by the kind of
+    -- action it is ('weapon_skills', 'monster_abilities' for trusts and
+    -- monsters, 'job_abilities' for pet abilities) and its ID.
+    local function skill_info(kind, id)
+        local entry = skill_table and type(skill_table[kind]) == 'table' and skill_table[kind][id]
+        local delay = type(entry) == 'table' and tonumber(entry.delay) or nil
+        if kind == 'weapon_skills' then
+            return ws_props(id), delay
+        end
+        local props = {}
+        if type(entry) == 'table' and type(entry.skillchain) == 'table' then
+            for _, p in ipairs(entry.skillchain) do
+                if type(p) == 'string' and p ~= '' then props[#props + 1] = norm_prop(p) end
+            end
+        end
+        return props, delay
+    end
+
+    -- When a chain's window closes, measured from the skill that made it.
+    local function sc_closes_at(st)
+        return (st.delay or sc_open_delay) + sc_close_after(st.step) - sc_open_delay
+    end
+
+    local function note_ws(actor_id, target_id, ws_id, action, kind)
+        if not is_enemy(target_id) then return end
+        local now = clock()
+        local msg = action.add_effect_message
+        local add_tpl = action.has_add_effect and msg and msg > 0 and template(msg) or nil
+        local formed = add_tpl and add_tpl:match('^Skillchain: (%a+)')
+        local prev = sc_state[target_id]
+        if prev and now - prev.t > sc_closes_at(prev) then prev = nil end
+        local is_player_ws = kind == 'weapon_skills'
+        local ws_name = is_player_ws and action_name(3, ws_id)
+            or (kind == 'job_abilities' and action_name(13, ws_id)) or action_name(11, ws_id)
+        local props, delay = skill_info(kind, ws_id)
+        if formed then
+            local step = (prev and prev.step or 1) + 1
+            local level = SC_LEVEL[norm_prop(formed)] or 1
+            if formed == 'Radiance' or formed == 'Umbra' then level = 4 end
+            if prev and (formed == 'Light' or formed == 'Darkness') then
+                for _, p in ipairs(prev.props) do
+                    if p == formed then level = 4 end   -- Light + Light, Darkness + Darkness
+                end
+            end
+            sc_state[target_id] = { props = { norm_prop(formed) }, step = step, t = now, by = name_of(actor_id),
+                                    ws = ws_name, result = formed, level = level, delay = delay,
+                                    -- nothing can continue a level-4 chain or one at the last step
+                                    closed = level >= 4 or step > sc_max_step }
+        elseif #props == 0 then
+            return   -- no known skillchain properties: it can't open a chain we can show
+        else
+            sc_state[target_id] = { props = props, step = 1, t = now, by = name_of(actor_id),
+                                    ws = ws_name, delay = delay }
+        end
+    end
+
+    -- Debuffs on enemies and what they're doing ----------------------------------
+    local function note_status(target_id, buff_id, dur, removed)
+        if not target_id or not buff_id then return end
+        if removed then
+            if mob_debuffs[target_id] then mob_debuffs[target_id][buff_id] = nil end
+            return
+        end
+        if not is_enemy(target_id) then return end
+        mob_debuffs[target_id] = mob_debuffs[target_id] or {}
+        local n = buff_name(buff_id)
+        n = n:sub(1, 1):upper() .. n:sub(2)   -- "slow" (as in "is slow") -> "Slow"
+        mob_debuffs[target_id][buff_id] = { n = n, start = clock(), dur = dur }
+    end
+
+    local function forget_mob(id)
+        mob_debuffs[id], mob_doing[id], sc_state[id] = nil, nil, nil
+    end
+
+    -- Handlers -----------------------------------------------------------------
+    local function on_action(act)
+        if type(act) ~= 'table' or not act.targets then return end
+        local cat, actor_id = act.category, act.actor_id
+        -- Enemy starting or stopping a spell / TP move (for target info).
+        if (cat == 7 or cat == 8) and is_enemy(actor_id) then
+            local first = act.targets[1] and act.targets[1].actions and act.targets[1].actions[1]
+            if act.param == 28787 then
+                mob_doing[actor_id] = nil
+            elseif first then
+                local name = action_name(cat, first.param, actor_id)
+                if name then
+                    mob_doing[actor_id] = { k = (cat == 8) and 'casting' or 'readying', n = name, t = clock() }
+                end
+            end
+        elseif (cat == 3 or cat == 4 or cat == 11 or cat == 6) and mob_doing[actor_id] then
+            mob_doing[actor_id] = nil
+        end
+
+        local actor_name = name_of(actor_id)
+        local what = action_name(cat, (cat == 7 or cat == 8 or cat == 9 or cat == 12)
+            and (act.targets[1] and act.targets[1].actions and act.targets[1].actions[1]
+                 and act.targets[1].actions[1].param) or act.param, actor_id)
+        if (cat == 7 or cat == 8) and act.param == 28787 then return end   -- interrupted: nothing to log
+
+        for _, target in ipairs(act.targets) do
+            local src, taken = source_of(actor_id, target.id)
+            local target_name = name_of(target.id)
+            for _, a in ipairs(target.actions or {}) do
+                local tpl, color = template(a.message)
+                if tpl then
+                    local f = { actor = actor_name, target = target_name, number = a.param,
+                                spell = what, ability = what, weapon_skill = what, item = what }
+                    if tpl:find('${status}', 1, true) then f.status = buff_name(a.param) end
+                    -- Debuffs landing on (or wearing off) enemies.
+                    if f.status and not tpl:find('no longer') and not tpl:find('wears off') then
+                        note_status(target.id, a.param, base_duration(cat, act.param))
+                    elseif f.status then
+                        note_status(target.id, a.param, nil, true)
+                    end
+                    if src then
+                        local kind = kind_of(tpl, color, cat)
+                        local line = { text = fill(tpl, f), k = kind, s = src, col = color_key(kind, src, taken) }
+                        if cat == 7 or cat == 8 then line.col = 'cast' end   -- "readies" / "starts casting"
+                        -- Damage meter data, for damage dealt by one of us to an enemy.
+                        if not taken and is_enemy(target.id) then
+                            line.a = actor_name
+                            local dmg = (color == 'D' and tpl:find('points of damage')) and tonumber(a.param) or nil
+                            local hit_cat = (cat == 1) and 'melee' or (cat == 2) and 'ranged' or (cat == 3) and 'ws'
+                                or (cat == 4) and 'spell' or (cat == 6 or cat == 14 or cat == 15) and 'ja'
+                                or (cat == 13) and 'pet' or (cat == 11) and 'ws' or 'other'
+                            line.m = hit_cat
+                            if dmg then line.d = dmg end
+                            if hit_cat == 'melee' or hit_cat == 'ranged' or hit_cat == 'ws' then
+                                line.h = (kind == 'miss') and 0 or 1
+                            end
+                            if a.message == 67 or a.message == 353 then line.cr = 1 end
+                            if hit_cat == 'ws' then line.w = what end
+                        end
+                        push(line)
+                    end
+                    -- Weapon skills (3), trust/monster moves (11) and pet abilities (13) by one of us.
+                    if (cat == 3 or cat == 11 or cat == 13) and group_of(actor_id) and color ~= 'M' then
+                        note_ws(actor_id, target.id, act.param, a,
+                                (cat == 3) and 'weapon_skills' or (cat == 13) and 'job_abilities' or 'monster_abilities')
+                    end
+                end
+                -- Additional effects (skillchains, enspells, ...) and spikes.
+                for _, extra in ipairs({ { a.has_add_effect, a.add_effect_message, a.add_effect_param },
+                                         { a.has_spike_effect, a.spike_effect_message, a.spike_effect_param } }) do
+                    local has, msg, param = extra[1], extra[2], extra[3]
+                    local etpl, ecolor = template(msg)
+                    if has and msg and msg > 0 and etpl and src then
+                        local f = { actor = actor_name, target = target_name, number = param, status = buff_name(param) }
+                        local kind = kind_of(etpl, ecolor, cat)
+                        local line = { text = fill(etpl, f), k = kind, s = src, col = color_key(kind, src, taken) }
+                        if not taken and is_enemy(target.id) and ecolor == 'D' and etpl:find('points of damage') then
+                            line.a, line.d = actor_name, tonumber(param)
+                            line.m = (kind == 'sc') and 'sc' or 'add'
+                        end
+                        push(line)
+                    end
+                end
+            end
+        end
+    end
+
+    local function on_action_message(actor_id, target_id, _ai, _ti, message_id, p1, p2)
+        local tpl, color = template(message_id)
+        if not tpl then return end
+        if tpl:find('${status}', 1, true) and (tpl:find('no longer') or tpl:find('wears off')) then
+            note_status(target_id, p1, nil, true)
+        end
+        if tpl:find('defeats') or tpl:find('falls to the ground') then
+            forget_mob(target_id)
+        end
+        local src, taken = source_of(actor_id, target_id)
+        if not src then return end
+        local f = { actor = name_of(actor_id), target = name_of(target_id), number = p1, number2 = p2,
+                    status = buff_name(p1) }
+        local kind = kind_of(tpl, color, 0)
+        push({ text = fill(tpl, f), k = kind, s = src, col = color_key(kind, src, taken) })
+    end
+
+    local function on_reward_packet(packet)
+        local msg = packet['Message']
+        local tpl, color = template(msg)
+        if not tpl then return end
+        local src = group_of(packet['Player'])
+        if not src then return end
+        local f = { actor = name_of(packet['Player']), target = name_of(packet['Target']),
+                    number = packet['Param 1'], number2 = packet['Param 2'] }
+        local kind = kind_of(tpl, color, 0)
+        push({ text = fill(tpl, f), k = kind, s = src, col = color_key(kind, src, false) })
+    end
+
+    -- What build_status sends -------------------------------------------------------
+    local function take_lines()
+        if #buffer == 0 then return nil end
+        local out = buffer
+        buffer = {}
+        return out
+    end
+
+    local function target_info(target_id)
+        if not target_id then return nil end
+        local now = clock()
+        local list = {}
+        for buff_id, d in pairs(mob_debuffs[target_id] or {}) do
+            local left = d.dur and (d.dur - (now - d.start)) or nil
+            if left and left < -battle_debuff_grace then
+                mob_debuffs[target_id][buff_id] = nil
+            else
+                list[#list + 1] = { n = d.n, left = left and math.floor(left + 0.5) or nil,
+                                    ago = math.floor(now - d.start) }
+            end
+        end
+        table.sort(list, function(a, b) return a.n < b.n end)
+        local doing = mob_doing[target_id]
+        if doing and now - doing.t > battle_doing_timeout then
+            mob_doing[target_id], doing = nil, nil
+        end
+        if #list == 0 and not doing then return nil end
+        return { debuffs = list, doing = doing and { k = doing.k, n = doing.n, s = round1(now - doing.t) } or nil }
+    end
+
+    local function sc_window(target_id)
+        local st = target_id and sc_state[target_id]
+        if not st then return nil end
+        local age = clock() - st.t
+        local closes = sc_closes_at(st)
+        if age > closes then sc_state[target_id] = nil; return nil end
+        local closers = {}
+        local ok, abilities = pcall(windower.ffxi.get_abilities)
+        for _, ws_id in ipairs((not st.closed) and ok and abilities and abilities.weapon_skills or {}) do
+            local r, lvl = combine(st.props, ws_props(ws_id))
+            if r then closers[#closers + 1] = { n = action_name(3, ws_id) or ('#' .. ws_id), r = r, l = lvl } end
+        end
+        table.sort(closers, function(a, b) if a.l ~= b.l then return a.l > b.l end return a.n < b.n end)
+        return { props = st.props, step = st.step, age = round1(age), opens = st.delay or sc_open_delay, closes = closes,
+                 by = st.by, ws = st.ws, result = st.result, level = st.level, closed = st.closed or nil,
+                 closers = closers }
+    end
+
+    local function recasts()
+        local out = {}
+        local ok, ja = pcall(windower.ffxi.get_ability_recasts)
+        if ok and type(ja) == 'table' then
+            for id, secs in pairs(ja) do
+                if type(secs) == 'number' and secs > 0 then
+                    local r = res and res.ability_recasts and res.ability_recasts[id]
+                    out[#out + 1] = { n = r and r.en or ('Ability recast #' .. id), s = round1(secs), k = 'ja' }
+                end
+            end
+        end
+        local ok2, ma = pcall(windower.ffxi.get_spell_recasts)
+        if ok2 and type(ma) == 'table' then
+            for id, ticks in pairs(ma) do
+                if type(ticks) == 'number' and ticks > 0 then
+                    local s = res and res.spells and res.spells[id]
+                    if s then out[#out + 1] = { n = s.en, s = round1(ticks / 60), k = 'ma' } end
+                end
+            end
+        end
+        table.sort(out, function(a, b) return a.s < b.s end)
+        return out
+    end
+
+    windower.register_event('action', function(act)
+        local ok, err = pcall(on_action, act)
+        if not ok and battle_debug then print('MogWatch battle error: ' .. tostring(err)) end
+    end)
+    windower.register_event('action message', function(...)
+        local ok, err = pcall(on_action_message, ...)
+        if not ok and battle_debug then print('MogWatch battle error: ' .. tostring(err)) end
+    end)
+    windower.register_event('incoming chunk', function(id, original)
+        if id ~= 0x02D or not packets then return end
+        local ok, packet = pcall(packets.parse, 'incoming', original)
+        if ok and packet then pcall(on_reward_packet, packet) end
+    end)
+    windower.register_event('zone change', function()
+        mob_debuffs, mob_doing, sc_state = {}, {}, {}
+    end)
+
+    return { take_lines = take_lines, target_info = target_info, sc_window = sc_window, recasts = recasts,
+             -- for tests
+             _on_action = on_action, _on_action_message = on_action_message, _on_reward = on_reward_packet,
+             _combine = combine, _ws_props = ws_props }
+end)()
+
 -- Forward declaration: build_counter_status (Counter integration) is
 -- defined much further down, alongside the rest of Counter's ported
 -- state/functions, but build_status() below needs to call it on every
@@ -3443,6 +3987,10 @@ local function build_status()
         partyMarks = warmed_up and build_party_markers(playerX, playerY) or nil,
         -- Lets the viewer's updater find this addon's folder, wherever
         -- Windower is installed, and know which version is loaded.
+        -- Battle log lines since the last frame, recast timers, and for the
+        -- current target: debuffs, what it's casting/readying, skillchain window.
+        battle = battle.take_lines(),
+        recasts = warmed_up and battle.recasts() or nil,
         addonPath = windower.addon_path,
         addonVersion = _addon.version,
         counter = counter_data,
@@ -3452,6 +4000,14 @@ local function build_status()
         zoneId = playerData.zoneId,
     }
     chat_buffer = {}
+
+    if warmed_up then
+        local tmob = windower.ffxi.get_mob_by_target('t')
+        if tmob and tmob.id then
+            status.targetInfo = battle.target_info(tmob.id)
+            status.scWindow = battle.sc_window(tmob.id)
+        end
+    end
 
     if warmed_up then
         -- get_party() also reads live entity memory for each member -
@@ -6382,6 +6938,16 @@ local function sanitize_ffxi_text(text)
     return table.concat(out)
 end
 
+-- Which kind of chat each mode is (fixed by the game, unlike the display
+-- labels above, which you can rename). The viewer colours and filters by it.
+local chat_type_of_mode = {
+    [1] = 'say', [9] = 'say', [2] = 'shout', [10] = 'shout', [3] = 'yell', [11] = 'yell',
+    [4] = 'tell', [12] = 'tell', [5] = 'party', [13] = 'party', [6] = 'linkshell', [14] = 'linkshell',
+    [213] = 'linkshell2', [214] = 'linkshell2', [7] = 'emote', [15] = 'emote',
+    [211] = 'unity', [212] = 'unity', [219] = 'assist', [220] = 'assist', [221] = 'assist',
+    [222] = 'assist', [135] = 'system', [200] = 'system',
+}
+
 local function push_chat_line(mode, text, outgoing)
     if not text or text == '' then
         return
@@ -6421,7 +6987,10 @@ local function push_chat_line(mode, text, outgoing)
         print('MogWatch CHATDEBUG raw bytes (after conversion):  ' .. hex_after)
         print('MogWatch CHATDEBUG text: ' .. text)
     end
-    table.insert(chat_buffer, { mode = mode, text = text, outgoing = outgoing or false, label = label })
+    -- Every line carries the time it arrived (seconds since 1970, this PC's
+    -- clock), so the viewer can show or hide timestamps at any time.
+    table.insert(chat_buffer, { mode = mode, text = text, outgoing = outgoing or false, label = label,
+                                ty = chat_type_of_mode[mode] or 'other', t = os.time() })
     while #chat_buffer > chat_buffer_max do
         table.remove(chat_buffer, 1)
     end
