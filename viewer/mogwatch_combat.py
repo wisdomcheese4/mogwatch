@@ -1,13 +1,13 @@
 """
 MogWatch combat data
 --------------------
-Battle log categories and colours, and the damage meter. The addon sends
+Battle log categories and colors, and the damage meter. The addon sends
 each battle line with:
 
     text  the line, as the game words it
     k     what it is: phys, mag, ws, sc, mb, heal, buff, miss, defeat, other
     s     whose it is: you, party, alliance, enemy (an enemy acting on you)
-    col   which colour: you, party, alliance, taken, heal, buff, miss, sc,
+    col   which color: you, party, alliance, taken, heal, buff, miss, sc,
           mb, defeat, cast
     t     when (seconds since 1970)
 and, for damage one of you did to an enemy (what the meter counts):
@@ -21,6 +21,7 @@ and, for damage one of you did to an enemy (what the meter counts):
 No tkinter here, so it can be tested on its own.
 """
 
+import re
 import time
 
 # Filters: what kind of line, and whose.
@@ -34,7 +35,7 @@ BATTLE_SOURCES = [
 ]
 BATTLE_FILTER_KEYS = [k for k, _l in BATTLE_KINDS] + [k for k, _l in BATTLE_SOURCES]
 
-# Colours, by the game's own battle-text colour groups (approximate
+# Colors, by the game's own battle-text color groups (approximate
 # defaults, adjustable in the viewer).
 BATTLE_COLORS = [
     ('you', 'Your actions', '#ffffff'),
@@ -68,6 +69,82 @@ def burst_elements(skillchain):
     """Elements that magic burst a skillchain, e.g. 'Fragmentation' ->
     ('Wind', 'Lightning'); () if unknown."""
     return SC_BURST_ELEMENTS.get(str(skillchain or '').strip().title(), ())
+
+
+# ---------------------------------------------------------------- search
+# Search in the chat and the battle log: matches ignore upper/lower case,
+# and player names in a line can be clicked to search for them.
+
+def find_matches(text, query):
+    """Where `query` appears in `text` (ignoring case), as (start, end)
+    pairs, without overlaps. Nothing for an empty query."""
+    query = (query or '').strip()
+    if not query or not text:
+        return []
+    return [m.span() for m in re.finditer(re.escape(query), text, re.IGNORECASE)]
+
+
+# FFXI character names: one capital, then lowercase letters, 3 to 15 long.
+_PC_NAME = r'[A-Z][a-z]{2,14}'
+# Who said a chat line, from the way the game writes it:
+#   (Name) party   <Name> linkshell   [2]<Name> linkshell 2   {Name} unity
+#   Name>> tell to you   >>Name : your tell   Name : say/shout   Name[Area]: yell
+_SPEAKER = re.compile(
+    r'^(?:\[[^\]\s]{1,8}\]\s?)?(?:'
+    r'[(<{](' + _PC_NAME + r')[)>}]'
+    r'|>>\s?(' + _PC_NAME + r')\s?:'
+    r'|(' + _PC_NAME + r')(?:\s?>>|\[[^\]]*\]\s?:|\s?:)'
+    r')')
+# What can be a name worth clicking: party members, trusts ("Shantotto II"),
+# pets ("Carbuncle"), alliance members.
+_NAME_OK = re.compile(r"[A-Za-z][A-Za-z0-9' .\-]{1,23}$")
+
+
+def chat_speaker(text):
+    """The player who said a chat line, or None."""
+    m = _SPEAKER.match(text or '')
+    if not m:
+        return None
+    return next(g for g in m.groups() if g)
+
+
+class NameBook:
+    """Names of players seen in chat, the party and the battle log, so they
+    can be found (and clicked) in any line."""
+
+    def __init__(self):
+        self.names = set()
+        self._rx = None
+
+    def add(self, name):
+        if not isinstance(name, str):
+            return False
+        name = name.strip()
+        if not _NAME_OK.match(name) or name in self.names:
+            return False
+        self.names.add(name)
+        self._rx = None
+        return True
+
+    def learn_payload(self, payload):
+        """Your name and your party's, from a status frame."""
+        if not isinstance(payload, dict):
+            return
+        player = payload.get('player')
+        if isinstance(player, dict):
+            self.add(player.get('name'))
+        for m in payload.get('partyMembers') or []:
+            if isinstance(m, dict):
+                self.add(m.get('name'))
+
+    def spans(self, text):
+        """Where known names appear in `text`, as (start, end) pairs."""
+        if not self.names or not text:
+            return []
+        if self._rx is None:
+            alts = '|'.join(re.escape(n) for n in sorted(self.names, key=len, reverse=True))
+            self._rx = re.compile(r"(?<![A-Za-z0-9'])(?:" + alts + r")(?![A-Za-z0-9])")
+        return [m.span() for m in self._rx.finditer(text)]
 
 
 def battle_line_shown(line, shown):

@@ -196,6 +196,21 @@ body.show-ts #chat .ts { display: inline; }
 .chatbar button.on { opacity: 1; background: var(--btn); border-color: currentColor; }
 .chatbar button.tsbtn { color: var(--gold-l); }
 
+/* search (chat and battle log) */
+.searchbar { display: flex; gap: 5px; align-items: center; flex: none; flex-wrap: wrap; }
+.searchbar input { flex: 1 1 150px; min-width: 0; font-size: 16px; padding: 7px 10px; background: var(--inset);
+  border: 1px solid var(--inset-b); border-radius: 3px; -webkit-appearance: none; appearance: none; }
+.searchbar input::-webkit-search-cancel-button { display: none; }
+.searchbar button { min-width: 40px; min-height: 38px; padding: 6px 10px; }
+.searchbar button.only { font-size: 13px; color: var(--text); opacity: .55; }
+.searchbar button.only.on { opacity: 1; background: var(--btn); color: var(--gold-l); border-color: var(--gold); }
+.searchbar .cnt { font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 62px; }
+.searchbar .cnt.none { color: #ff8a80; }
+mark.hit { background: #6b5414; color: inherit; border-radius: 2px; }
+mark.hit.cur { background: #f0c040; color: #000; }
+.nm { text-decoration: underline; text-decoration-color: rgba(255,255,255,.35); text-underline-offset: 2px; cursor: pointer; }
+#chat.only .ln.nomatch, #battle.only .ln.nomatch { display: none; }
+
 /* sheets (options, watch list) */
 .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
 .sheet .card { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; width: 100%; max-width: 420px;
@@ -341,6 +356,7 @@ body.show-ts #chat .ts { display: inline; }
         <section class="pane" id="tab-battle">
           <div class="chipbar" id="b-kinds"><span class="lbl">Show</span></div>
           <div class="chipbar" id="b-who"><span class="lbl">Who</span></div>
+          <div class="searchbar" id="battle-search"></div>
           <div id="battle"><div class="muted empty">Nothing yet: battle lines appear as you fight.</div></div>
           <style id="battle-hide"></style>
         </section>
@@ -359,6 +375,7 @@ body.show-ts #chat .ts { display: inline; }
         <section class="pane" id="tab-chat">
           <div class="chatbar" id="chatbar"></div>
           <div class="muted" style="font-size:12px">Best-effort relay: a dropped packet means a dropped line.</div>
+          <div class="searchbar" id="chat-search"></div>
           <div id="chat"></div>
           <style id="chat-hide"></style>
         </section>
@@ -433,7 +450,8 @@ try { var saved = JSON.parse(localStorage.getItem(PREF_STORE) || '{}');
   if (typeof saved.autoMap === 'boolean') prefs.autoMap = saved.autoMap;
   if (saved.tab) prefs.tab = saved.tab;
   if (saved.chatShow && typeof saved.chatShow === 'object') prefs.chatShow = saved.chatShow;
-  if (typeof saved.chatTs === 'boolean') prefs.chatTs = saved.chatTs; } catch (e) {}
+  if (typeof saved.chatTs === 'boolean') prefs.chatTs = saved.chatTs;
+  if (typeof saved.twelveHour === 'boolean') prefs.twelveHour = saved.twelveHour; } catch (e) {}
 function savePrefs() { localStorage.setItem(PREF_STORE, JSON.stringify(prefs)); }
 
 var DOT = { npc: '#3ddc5a', mob: '#ff4040', pc: '#3d7bff', party: '#7fd8ff' };
@@ -577,6 +595,7 @@ function render() {
     $('#t-name').textContent = '(no target)'; $('#t-dist').textContent = '';
     setBar('t-hp', 0, 100, ''); $('#s-tgt').textContent = 'No target';
   }
+  learnNames(p);
   renderParty(p.partyMembers || []);
   renderCounter();
   updateMaps();
@@ -620,9 +639,166 @@ function renderParty(members) {
 }
 
 // ------------------------------------------------------------------ chat
-function clearChat() { $('#chat').textContent = ''; }
-// Chat types, in the same order and with the same default colours as the PC.
-// Colours follow whatever you picked on the PC; filters and the Timestamps
+// ------------------------------------------------------------------ search (chat and battle log)
+// Type words, a phrase or a name: matches are highlighted and counted, the
+// arrows step through them and "Only matches" hides the other lines. Tap a
+// player's name in a line to search for it. Kept until the page is reloaded.
+var SEARCH = { chat: { q: '', only: false, cur: null }, battle: { q: '', only: false, cur: null } };
+var NAMES = {}, namesRx = null;
+var PC_NAME = '[A-Z][a-z]{2,14}';
+// (Name) party, <Name> linkshell, [2]<Name>, {Name} unity, Name>> tell, >>Name : your tell, Name : say, Name[Area]: yell
+var SPEAKER_RX = new RegExp('^(?:\\[[^\\]\\s]{1,8}\\]\\s?)?(?:[(<{](' + PC_NAME + ')[)>}]|>>\\s?(' + PC_NAME +
+  ')\\s?:|(' + PC_NAME + ')(?:\\s?>>|\\[[^\\]]*\\]\\s?:|\\s?:))');
+function chatSpeaker(text) { var m = SPEAKER_RX.exec(text || ''); return m ? (m[1] || m[2] || m[3]) : null; }
+function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function addName(n) {
+  if (typeof n !== 'string') return;
+  n = n.trim();
+  if (!/^[A-Za-z][A-Za-z0-9' .\-]{1,23}$/.test(n) || NAMES[n]) return;
+  NAMES[n] = 1; namesRx = null;
+}
+function learnNames(p) {
+  if (!p) return;
+  if (p.player) addName(p.player.name);
+  (p.partyMembers || []).forEach(function (m) { if (m && typeof m === 'object') addName(m.name); });
+}
+function nameSpans(text) {
+  var keys = Object.keys(NAMES), out = [], m;
+  if (!keys.length || !text) return out;
+  if (!namesRx) namesRx = new RegExp("(^|[^A-Za-z0-9'])(" + keys.sort(function (a, b) { return b.length - a.length; })
+    .map(reEsc).join('|') + ')(?![A-Za-z0-9])', 'g');
+  namesRx.lastIndex = 0;
+  while ((m = namesRx.exec(text))) {
+    var s = m.index + m[1].length;
+    out.push([s, s + m[2].length]);
+    namesRx.lastIndex = s + m[2].length;
+  }
+  return out;
+}
+function findMatches(text, q) {
+  var out = [], m;
+  q = (q || '').trim();
+  if (!q || !text) return out;
+  var rx = new RegExp(reEsc(q), 'gi');
+  while ((m = rx.exec(text))) out.push([m.index, m.index + m[0].length]);
+  return out;
+}
+// Fill a line's text: names become tappable, matches get highlighted.
+function fillBody(row, q) {
+  var body = row._body, text = row._txt || '';
+  var names = nameSpans(text), hits = findMatches(text, q), cuts = [0, text.length];
+  names.concat(hits).forEach(function (r) { cuts.push(r[0], r[1]); });
+  cuts = cuts.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
+  body.textContent = '';
+  for (var i = 0; i < cuts.length - 1; i++) {
+    var a = cuts[i], b = cuts[i + 1], node = document.createTextNode(text.slice(a, b));
+    for (var h = 0; h < hits.length; h++) {
+      if (hits[h][0] <= a && b <= hits[h][1]) {
+        var mk = el('mark', 'hit'); mk.dataset.m = h; if (a === hits[h][0]) mk.dataset.first = '1';
+        mk.appendChild(node); node = mk; break;
+      }
+    }
+    for (var n = 0; n < names.length; n++) {
+      if (names[n][0] <= a && b <= names[n][1]) {
+        var sp = el('span', 'nm'); sp.dataset.n = text.slice(names[n][0], names[n][1]);
+        sp.appendChild(node); node = sp; break;
+      }
+    }
+    body.appendChild(node);
+  }
+  row._hits = hits.length;
+  row.classList.toggle('nomatch', !!q.trim() && !hits.length);
+}
+function logBox(kind) { return $(kind === 'chat' ? '#chat' : '#battle'); }
+// The first piece of each match in lines that are on screen (not hidden by a filter).
+function matchStarts(kind) {
+  var out = [];
+  Array.prototype.forEach.call(logBox(kind).children, function (row) {
+    if (!row._hits || getComputedStyle(row).display === 'none') return;
+    Array.prototype.forEach.call(row.querySelectorAll('mark[data-first]'), function (m) { out.push(m); });
+  });
+  return out;
+}
+function updateCount(kind) {
+  var st = SEARCH[kind], cnt = $('#' + kind + '-search .cnt');
+  if (!cnt) return;
+  if (!st.q.trim()) { cnt.textContent = ''; cnt.classList.remove('none'); return; }
+  var all = matchStarts(kind), i = st.cur ? all.indexOf(st.cur) : -1;
+  cnt.classList.toggle('none', !all.length);
+  cnt.textContent = !all.length ? 'No matches' : i >= 0 ? (i + 1) + ' of ' + all.length
+    : all.length + (all.length === 1 ? ' match' : ' matches');
+}
+function setCurrent(kind, mark) {
+  var st = SEARCH[kind];
+  $$('#' + (kind === 'chat' ? 'chat' : 'battle') + ' mark.cur').forEach(function (m) { m.classList.remove('cur'); });
+  st.cur = mark;
+  if (mark) {
+    var row = mark.closest('.ln');
+    Array.prototype.forEach.call(row.querySelectorAll('mark[data-m="' + mark.dataset.m + '"]'), function (m) { m.classList.add('cur'); });
+    var box = logBox(kind), r = mark.getBoundingClientRect(), br = box.getBoundingClientRect();
+    box.scrollTop += (r.top - br.top) - box.clientHeight / 2;
+  }
+  updateCount(kind);
+}
+// -1: older (up), +1: newer (down). Wraps around.
+function stepSearch(kind, dir) {
+  var all = matchStarts(kind);
+  if (!all.length) { updateCount(kind); return; }
+  var i = SEARCH[kind].cur ? all.indexOf(SEARCH[kind].cur) : -1;
+  if (i < 0) i = dir < 0 ? all.length - 1 : 0;
+  else i = (i + dir + all.length) % all.length;
+  setCurrent(kind, all[i]);
+}
+function runSearch(kind) {
+  var st = SEARCH[kind], box = logBox(kind);
+  st.cur = null;
+  box.classList.toggle('only', st.only);
+  Array.prototype.forEach.call(box.children, function (row) { if (row._body) fillBody(row, st.q); });
+  box.scrollTop = box.scrollHeight;
+  updateCount(kind);
+}
+function setSearch(kind, q) {
+  SEARCH[kind].q = q;
+  var inp = $('#' + kind + '-search input');
+  if (inp && inp.value !== q) inp.value = q;
+  runSearch(kind);
+}
+function buildSearch(kind) {
+  var bar = $('#' + kind + '-search'), st = SEARCH[kind], timer = null;
+  var inp = el('input'); inp.type = 'search'; inp.placeholder = kind === 'chat' ? 'Search chat or a name' : 'Search battle log or a name';
+  inp.setAttribute('enterkeyhint', 'search'); inp.setAttribute('autocapitalize', 'off');
+  inp.setAttribute('autocorrect', 'off'); inp.spellcheck = false; inp.setAttribute('aria-label', 'Search');
+  inp.oninput = function () { clearTimeout(timer); timer = setTimeout(function () { setSearch(kind, inp.value); }, 250); };
+  inp.onkeydown = function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); if (st.q !== inp.value) setSearch(kind, inp.value); inp.blur(); stepSearch(kind, -1); }
+  };
+  var clr = el('button', null, '✕'); clr.title = 'Clear search'; clr.setAttribute('aria-label', 'Clear search');
+  clr.onclick = function () { clearTimeout(timer); setSearch(kind, ''); };
+  var up = el('button', null, '▲'); up.title = 'Older match'; up.setAttribute('aria-label', 'Older match');
+  up.onclick = function () { stepSearch(kind, -1); };
+  var down = el('button', null, '▼'); down.title = 'Newer match'; down.setAttribute('aria-label', 'Newer match');
+  down.onclick = function () { stepSearch(kind, 1); };
+  var only = el('button', 'only', 'Only matches');
+  only.onclick = function () { st.only = !st.only; only.classList.toggle('on', st.only); runSearch(kind); };
+  bar.appendChild(inp); bar.appendChild(clr); bar.appendChild(up); bar.appendChild(down); bar.appendChild(only);
+  bar.appendChild(el('span', 'cnt', ''));
+  // Tap a name in the log to search for it.
+  logBox(kind).addEventListener('click', function (e) {
+    var nm = e.target.closest && e.target.closest('.nm');
+    if (nm) { clearTimeout(timer); setSearch(kind, nm.dataset.n); }
+  });
+}
+buildSearch('chat'); buildSearch('battle');
+// Give a new line its text (names, highlights) and hide it if it doesn't match.
+function searchableBody(kind, row, text) {
+  row._txt = text; row._body = el('span');
+  row.appendChild(row._body);
+  fillBody(row, SEARCH[kind].q);
+}
+
+function clearChat() { $('#chat').textContent = ''; SEARCH.chat.cur = null; updateCount('chat'); }
+// Chat types, in the same order and with the same default colors as the PC.
+// Colors follow whatever you picked on the PC; filters and the Timestamps
 // switch are kept per device.
 var CHAT_TYPES = [['say', 'Say', '#ffffff'], ['shout', 'Shout', '#ff9e58'], ['yell', 'Yell', '#ffcc66'],
   ['tell', 'Tell', '#ff8cff'], ['party', 'Party', '#7ee3ff'], ['linkshell', 'Linkshell', '#8dff8d'],
@@ -647,9 +823,11 @@ function applyChatFilters() {
   var hide = CHAT_TYPES.filter(function (c) { return prefs.chatShow[c[0]] === false; })
     .map(function (c) { return '#chat .ty-' + c[0]; });
   $('#chat-hide').textContent = hide.length ? hide.join(',') + '{display:none}' : '';
+  if (typeof SEARCH !== 'undefined' && SEARCH.chat.q) updateCount('chat');
   document.body.classList.toggle('show-ts', prefs.chatTs);
   $$('#chatbar button').forEach(function (b) {
-    b.classList.toggle('on', b.dataset.ty ? prefs.chatShow[b.dataset.ty] !== false : prefs.chatTs);
+    b.classList.toggle('on', b.dataset.ty ? prefs.chatShow[b.dataset.ty] !== false
+      : b.dataset.h12 ? !!prefs.twelveHour : prefs.chatTs);
   });
 }
 (function buildChatBar() {
@@ -662,29 +840,52 @@ function applyChatFilters() {
   var ts = el('button', 'tsbtn', 'Timestamps');
   ts.onclick = function () { prefs.chatTs = !prefs.chatTs; savePrefs(); applyChatFilters(); var c = $('#chat'); c.scrollTop = c.scrollHeight; };
   bar.appendChild(ts);
+  var h12 = el('button', 'tsbtn', '12-hour'); h12.dataset.h12 = '1';
+  h12.onclick = function () { setTwelveHour(!prefs.twelveHour); };
+  bar.appendChild(h12);
   CHAT_TYPES.forEach(function (c) { document.documentElement.style.setProperty('--chat-' + c[0], c[2]); });
   applyChatFilters();
 })();
+// '18:05:09', or '6:05:09 PM' with 12-hour times switched on.
+function clockText(when) {
+  var h = when.getHours(), m = ('0' + when.getMinutes()).slice(-2), s = ('0' + when.getSeconds()).slice(-2);
+  if (prefs.twelveHour) return ((h % 12) || 12) + ':' + m + ':' + s + ' ' + (h < 12 ? 'AM' : 'PM');
+  return ('0' + h).slice(-2) + ':' + m + ':' + s;
+}
+function stampSpan(when) {
+  var span = el('span', 'ts', '[' + clockText(when) + '] ');
+  span.dataset.t = when.getTime();
+  return span;
+}
+// Switch every time already on screen between 12- and 24-hour.
+function setTwelveHour(on) {
+  prefs.twelveHour = on; savePrefs();
+  $$('#chat .ts, #battle .ts').forEach(function (s) { s.textContent = '[' + clockText(new Date(+s.dataset.t)) + '] '; });
+  applyChatFilters(); applyBattleFilters();
+}
 function addChat(lines) {
   var box = $('#chat'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   lines.forEach(function (l) {
     var ty = chatType(l), row = el('div', 'ln ty-' + ty), pre = '';
     row.style.color = 'var(--chat-' + ty + ')';
     var when = (typeof l.t === 'number' && l.t > 0) ? new Date(l.t * 1000) : new Date();
-    row.appendChild(el('span', 'ts', '[' + when.toTimeString().slice(0, 8) + '] '));
+    row.appendChild(stampSpan(when));
     if (l.outgoing) pre = 'You: '; else if (l.label) pre = l.label + ': '; else if (l.mode != null) pre = 'Mode ' + l.mode + ': ';
     if (pre) row.appendChild(el('span', null, pre));
-    row.appendChild(el('span', l.outgoing ? 'out' : null, l.text || ''));
+    addName(chatSpeaker(l.text));
+    searchableBody('chat', row, l.text || '');
+    if (l.outgoing) row._body.className = 'out';
     box.appendChild(row);
   });
   while (box.childNodes.length > 1000) box.removeChild(box.firstChild);
   if (atBottom) box.scrollTop = box.scrollHeight;
+  if (SEARCH.chat.q) updateCount('chat');
 }
 
 
 // ------------------------------------------------------------------ battle log, meter, timers, target extras
-// Battle lines come from the PC with a kind (k), source (s) and colour group (col),
-// coloured with the PC's battle colours; filters and Timestamps are kept per device.
+// Battle lines come from the PC with a kind (k), source (s) and color group (col),
+// colored with the PC's battle colors; filters and Timestamps are kept per device.
 var B_KINDS = [['phys', 'Physical'], ['mag', 'Magical'], ['ws', 'Weapon skills'], ['sc', 'Skillchains'], ['mb', 'Magic bursts'],
   ['heal', 'Healing'], ['buff', 'Buffs & debuffs'], ['miss', 'Misses & evades'], ['defeat', 'Defeats & rewards'], ['other', 'Other']];
 var B_WHO = [['you', 'You'], ['party', 'Party'], ['alliance', 'Alliance'], ['enemy', 'Enemies hitting you']];
@@ -708,9 +909,11 @@ function applyBattleFilters() {
   var hide = B_KINDS.concat(B_WHO).filter(function (c) { return prefs.battleShow[c[0]] === false; })
     .map(function (c) { return '#battle .' + (B_WHO.some(function (w) { return w[0] === c[0]; }) ? 's-' : 'k-') + c[0]; });
   $('#battle-hide').textContent = hide.length ? hide.join(',') + '{display:none}' : '';
+  if (typeof SEARCH !== 'undefined' && SEARCH.battle.q) updateCount('battle');
   document.body.classList.toggle('show-bts', prefs.battleTs);
   $$('#b-kinds button, #b-who button').forEach(function (b) {
-    b.classList.toggle('on', b.dataset.k ? prefs.battleShow[b.dataset.k] !== false : prefs.battleTs);
+    b.classList.toggle('on', b.dataset.k ? prefs.battleShow[b.dataset.k] !== false
+      : b.dataset.h12 ? !!prefs.twelveHour : prefs.battleTs);
   });
 }
 (function buildBattleBars() {
@@ -725,12 +928,15 @@ function applyBattleFilters() {
   var ts = el('button', null, 'Timestamps'); ts.style.color = 'var(--gold-l)';
   ts.onclick = function () { prefs.battleTs = !prefs.battleTs; savePrefs(); applyBattleFilters(); };
   $('#b-who').appendChild(ts);
+  var h12 = el('button', null, '12-hour'); h12.style.color = 'var(--gold-l)'; h12.dataset.h12 = '1';
+  h12.onclick = function () { setTwelveHour(!prefs.twelveHour); };
+  $('#b-who').appendChild(h12);
   var clr = el('button', null, 'Clear'); clr.style.opacity = 1; clr.style.color = 'var(--gold-l)';
   clr.onclick = clearBattle;
   $('#b-who').appendChild(clr);
   applyBattleFilters();
 })();
-function clearBattle() { $('#battle').textContent = ''; }
+function clearBattle() { $('#battle').textContent = ''; SEARCH.battle.cur = null; updateCount('battle'); }
 function addBattle(lines) {
   var box = $('#battle'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   var empty = box.querySelector('.empty'); if (empty) box.removeChild(empty);
@@ -741,12 +947,14 @@ function addBattle(lines) {
     var row = el('div', 'ln k-' + kind + ' s-' + src);
     row.style.color = 'var(--b-' + col + ')';
     var when = (typeof l.t === 'number' && l.t > 0) ? new Date(l.t * 1000) : new Date();
-    row.appendChild(el('span', 'ts', '[' + when.toTimeString().slice(0, 8) + '] '));
-    row.appendChild(document.createTextNode(l.text || ''));
+    row.appendChild(stampSpan(when));
+    addName(l.a);
+    searchableBody('battle', row, l.text || '');
     box.appendChild(row);
   });
   while (box.childNodes.length > 1500) box.removeChild(box.firstChild);
   if (atBottom) box.scrollTop = box.scrollHeight;
+  if (SEARCH.battle.q) updateCount('battle');
 }
 
 function pct(v) { return (v === null || v === undefined) ? '–' : Math.round(v * 100) + '%'; }
@@ -1072,7 +1280,7 @@ function showImage(im, m, keep) {
     view.fit = false;
     view.s = Math.max(fitScale() * 0.5, Math.min(MAX_S, fitScale() * keep));
     var me = (S.payload || {}).player || {}, T = m.transform;
-    if (T && num(me.locationX) && num(me.locationY)) {   // centre on you
+    if (T && num(me.locationX) && num(me.locationY)) {   // center on you
       view.ox = W / 2 - (T[0] * me.locationX + T[1]) * view.s;
       view.oy = H / 2 - (T[2] * me.locationY + T[3]) * view.s;
     } else {

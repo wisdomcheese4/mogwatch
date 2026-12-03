@@ -59,7 +59,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.2.0'
+_addon.version = '1.2.1'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local function create_text_encoding_converter()
@@ -1259,7 +1259,7 @@ local function create_socket_transport()
         -- nil plus a reason plus how much did go out. Reporting the partial
         -- count matters on a non-blocking socket: a large status frame will
         -- fill the send buffer part way through, and a caller that assumed
-        -- nothing was written would resend those bytes and desynchronise the
+        -- nothing was written would resend those bytes and desynchronize the
         -- stream.
         wrapper.send = function(_, payload)
             if rawSocket == nil then
@@ -1867,7 +1867,7 @@ function bridge.is_authenticated()
 end
 
 -- Sealed frames have to reach the app whole and in order: a partial write
--- would desynchronise the stream and the app would drop the link. A
+-- would desynchronize the stream and the app would drop the link. A
 -- non-blocking socket can accept less than it is given, so anything unsent is
 -- held here and flushed on the next tick.
 bridge.out_buffer = ''
@@ -3445,6 +3445,16 @@ local battle = (function()
         return m and m.en or nil, m and m.color or nil
     end
 
+    local function roe_name(id)
+        local o = id and res and res.roe_objectives and res.roe_objectives[id]
+        return o and o.en or nil
+    end
+
+    local function item_name(id)
+        local it = id and res and res.items and res.items[id]
+        return it and it.en or ('item #' .. tostring(id))
+    end
+
     local function buff_name(id)
         local b = res and res.buffs and res.buffs[id]
         return b and b.en or ('effect #' .. tostring(id))
@@ -3460,7 +3470,7 @@ local battle = (function()
             -- template happens to use for them.
             tpl = tpl:gsub('chain #%${number2?}', 'chain #' .. tostring(f.number2))
             tpl = tpl:gsub('%${number2?}', tostring(f.number))
-        elseif has2 and not has1 then
+        elseif has2 and not has1 and (f.number2 == nil or f.number2 == 0) then
             f.number2 = f.number    -- one number, under the second token
         end
         local text = tpl:gsub('%${([%w_]+)}', function(k)   -- names like weapon_skill have underscores
@@ -3795,6 +3805,10 @@ local battle = (function()
         if not src then return end
         local f = { actor = name_of(actor_id), target = name_of(target_id), number = p1, number2 = p2,
                     status = buff_name(p1) }
+        if tpl:find('${regime}', 1, true) then
+            f.regime = roe_name(p1) or roe_name(p2) or ('objective #' .. tostring(p1))
+        end
+        if tpl:find('${item}', 1, true) then f.item = item_name(p1) end
         local kind = kind_of(tpl, color, 0)
         push({ text = fill(tpl, f), k = kind, s = src, col = color_key(kind, src, taken) })
     end
@@ -3805,8 +3819,20 @@ local battle = (function()
         if not tpl then return end
         local src = group_of(packet['Player'])
         if not src then return end
+        local p1, p2 = packet['Param 1'], packet['Param 2']
         local f = { actor = name_of(packet['Player']), target = name_of(packet['Target']),
-                    number = packet['Param 1'], number2 = packet['Param 2'] }
+                    number = p1, number2 = p2 }
+        -- Records of Eminence lines name the objective (${regime}): its ID
+        -- is the first value (the "Progress: x/y" line that follows uses
+        -- both values for the count). Looked up in Windower's own list of
+        -- objectives.
+        if tpl:find('${regime}', 1, true) then
+            f.regime = roe_name(p1) or roe_name(p2) or ('objective #' .. tostring(p1))
+        end
+        -- Reward lines name an item (${item}) by its ID, with the count second.
+        if tpl:find('${item}', 1, true) then
+            f.item = item_name(p1)
+        end
         local kind = kind_of(tpl, color, 0)
         push({ text = fill(tpl, f), k = kind, s = src, col = color_key(kind, src, false) })
     end
@@ -6939,7 +6965,7 @@ local function sanitize_ffxi_text(text)
 end
 
 -- Which kind of chat each mode is (fixed by the game, unlike the display
--- labels above, which you can rename). The viewer colours and filters by it.
+-- labels above, which you can rename). The viewer colors and filters by it.
 local chat_type_of_mode = {
     [1] = 'say', [9] = 'say', [2] = 'shout', [10] = 'shout', [3] = 'yell', [11] = 'yell',
     [4] = 'tell', [12] = 'tell', [5] = 'party', [13] = 'party', [6] = 'linkshell', [14] = 'linkshell',

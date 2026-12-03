@@ -23,7 +23,7 @@ No code was copied from these addons, but MogWatch follows approaches they worke
 
 ## Features inspired by other Windower addons
 These addons inspired MogWatch features. MogWatch's versions are its own code, built from Windower's game data and resource files; nothing was copied:
-- **battlemod** by **Byrth, SnickySnacks and Kenshi**: the battle log (battle text built from the game's message templates, colour coded by message type).
+- **battlemod** by **Byrth, SnickySnacks and Kenshi**: the battle log (battle text built from the game's message templates, color coded by message type).
 - **scoreboard** by **Suji**: the damage meter.
 - **Debuffed** by **Xathe (Asura)**: showing the debuffs on your target with time left.
 - **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). If the skillchains addon is installed, MogWatch also **reads its skill table** (`addons/skillchains/skills.lua`) at run time for the skillchain properties and window delays of trust, monster and pet skills, which the game data Windower provides doesn't include. That file isn't copied into or shipped with MogWatch, and none of its code is run: it's read as data only.

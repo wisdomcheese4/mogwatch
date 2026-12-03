@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.2.0'
+MOGWATCH_VERSION = '1.2.1'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -838,7 +838,7 @@ CREDITS_TEXT = (
 def apply_theme(root):
     """ttk styling for the whole app (buttons, dropdowns, scrollbars...).
     The stock Windows look ignores colors, so this uses the 'clam' theme,
-    which honours them."""
+    which honors them."""
     style = ttk.Style(root)
     try:
         style.theme_use('clam')
@@ -1605,7 +1605,7 @@ class MapView(tk.Frame):
         chosen = next((m for m in same_num if m['version'] == want_version), same_num[0])
         self.variant_var.set(chosen['label'])
         self._update_calib_status()
-        # Keep your zoom on the new floor (only Fit resets it), centred on you.
+        # Keep your zoom on the new floor (only Fit resets it), centered on you.
         self._recenter_on_player = True
 
     def _set_floor_label(self, text):
@@ -1841,7 +1841,7 @@ class MapView(tk.Frame):
             return
         if self._calibrating:
             transform, reason = solve_calibration(points)
-            text = ('CALIBRATING (%d point%s): stand on a spot you can recognise on the map, '
+            text = ('CALIBRATING (%d point%s): stand on a spot you can recognize on the map, '
                     'then click that exact spot. Use spots far apart diagonally. Click Done '
                     'or press Esc when finished.' % (len(points), '' if len(points) == 1 else 's'))
             if transform is None and points:
@@ -1879,7 +1879,7 @@ class MapView(tk.Frame):
                 self._player_height)
         self._stop_calibrate()
         self._update_calib_status()
-        # Keep your zoom (only Fit resets it), centred on you.
+        # Keep your zoom (only Fit resets it), centered on you.
         self._recenter_on_player = True
         self._draw()
 
@@ -2161,7 +2161,7 @@ class MapView(tk.Frame):
 
     def _draw_party_marks(self, filter_floors, current_idx, ax, bx, ay, by, sx, sy):
         """Last known spot of party/alliance members beyond live range, from
-        the game's own map markers: a diamond in the party colour."""
+        the game's own map markers: a diamond in the party color."""
         for m in self._party_marks:
             x, y = m.get('x'), m.get('y')
             if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
@@ -2324,15 +2324,15 @@ class MapView(tk.Frame):
             self._scaled_photo_cache[full_key] = result
         return result
 
-# -- Chat types, colours and filters -------------------------------------
+# -- Chat types, colors and filters -------------------------------------
 #
 # Each chat line arrives with its type ('ty', fixed by the game's chat mode)
-# and the time it arrived ('t'). Colours start at the game's default chat
-# colours; FFXI keeps your own colour settings inside the game client where
-# addons can't read them, so each type also has a colour picker.
+# and the time it arrived ('t'). Colors start at the game's default chat
+# colors; FFXI keeps your own color settings inside the game client where
+# addons can't read them, so each type also has a color picker.
 
 CHAT_TYPES = [
-    # key,         label,          default colour (FFXI's defaults, approximately)
+    # key,         label,          default color (FFXI's defaults, approximately)
     ('say',        'Say',          '#ffffff'),
     ('shout',      'Shout',        '#ff9e58'),
     ('yell',       'Yell',         '#ffcc66'),
@@ -2377,7 +2377,7 @@ def chat_line_time(line):
 
 
 class StyleSettings:
-    """Shown/hidden categories plus a colour per category, saved in the
+    """Shown/hidden categories plus a color per category, saved in the
     viewer settings under a prefix. Views listen for changes so docked and
     popped-out copies stay in step. Used for chat and the battle log."""
 
@@ -2415,13 +2415,27 @@ class StyleSettings:
                 self.unlisten(cb)
 
 
+def clock_text(epoch, twelve_hour=False):
+    """'18:05:09', or '6:05:09 PM' in 12-hour format."""
+    lt = time.localtime(epoch)
+    if twelve_hour:
+        return '%d:%02d:%02d %s' % ((lt.tm_hour % 12) or 12, lt.tm_min, lt.tm_sec,
+                                    'AM' if lt.tm_hour < 12 else 'PM')
+    return time.strftime('%H:%M:%S', lt)
+
+
+def TimeStyle():
+    """12- or 24-hour timestamps, shared by the chat and the battle log."""
+    return StyleSettings('time', [], {}, {'twelveHour': False})
+
+
 def ChatStyle():
-    """Chat filters, the Timestamps switch and chat colours."""
+    """Chat filters, the Timestamps switch and chat colors."""
     return StyleSettings('chat', CHAT_TYPE_KEYS, CHAT_DEFAULT_COLORS, {'timestamps': False})
 
 
 class ColorPickerWindow(tk.Toplevel):
-    """One colour per category, each with Change..., and a way back to the
+    """One color per category, each with Change..., and a way back to the
     defaults. Used for chat types and battle log categories."""
 
     def __init__(self, master, title, entries, colors, defaults, on_change):
@@ -2430,8 +2444,8 @@ class ColorPickerWindow(tk.Toplevel):
         self.configure(bg=BG)
         self.resizable(False, False)
         self.colors, self.defaults, self.on_change = colors, defaults, on_change
-        tk.Label(self, text='Click Change to pick a colour. The defaults follow the game\'s '
-                 'default colours.', bg=BG, fg=MUTED, font=(UI_FONT, 8), wraplength=360,
+        tk.Label(self, text='Click Change to pick a color. The defaults follow the game\'s '
+                 'default colors.', bg=BG, fg=MUTED, font=(UI_FONT, 8), wraplength=360,
                  justify='left').pack(anchor='w', padx=12, pady=(10, 6))
         grid = tk.Frame(self, bg=BG)
         grid.pack(fill='x', padx=12)
@@ -2449,7 +2463,7 @@ class ColorPickerWindow(tk.Toplevel):
     def _pick(self, key):
         from tkinter import colorchooser
         _rgb, hex_color = colorchooser.askcolor(color=self.colors[key], parent=self,
-                                                title='Colour for %s' % self.samples[key].cget('text'))
+                                                title='Color for %s' % self.samples[key].cget('text'))
         if hex_color:
             self.colors[key] = hex_color.lower()
             self.samples[key].config(fg=self.colors[key])
@@ -2462,7 +2476,153 @@ class ColorPickerWindow(tk.Toplevel):
         self.on_change()
 
 
-class ChatView(tk.Frame):
+class LogSearch:
+    """The search bar under the chat and battle log filters: type words, a
+    phrase or a player's name; matches are highlighted and counted,
+    Older/Newer step through them, and "Show only matches" hides every other
+    line. Clicking a player's name in the log searches for it.
+
+    Used by ChatView and BattleView, which provide self.text (the log),
+    self.style (its settings), self.names (a combat.NameBook) and
+    _render_all(). The search itself isn't saved: it's cleared when
+    MogWatch restarts, but stays when you pop a tab out or dock it."""
+
+    def _build_search(self, parent):
+        if not hasattr(self.style, 'search'):
+            self.style.search = {'q': '', 'only': False}
+        row = tk.Frame(parent, bg=BG)
+        tk.Label(row, text='Search:', bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(side='left')
+        self.search_var = tk.StringVar(value=self.style.search['q'])
+        self.search_entry = tk.Entry(row, textvariable=self.search_var, bg=INSET_BG, fg=TEXT,
+                                     insertbackground=TEXT, relief='flat', highlightthickness=1,
+                                     highlightbackground=INSET_BORDER, highlightcolor=GOLD,
+                                     font=(UI_FONT, 10), width=22)
+        self.search_entry.pack(side='left', padx=(4, 0), ipady=2)
+        self.search_entry.bind('<Return>', lambda e: self._search_step(-1))
+        self.search_entry.bind('<Shift-Return>', lambda e: self._search_step(1))
+        self.search_entry.bind('<Escape>', lambda e: self._search_clear())
+        self._search_after = None
+        self.search_var.trace_add('write', lambda *_a: self._search_typed())
+        ttk.Button(row, text='▲ Older', width=8, command=lambda: self._search_step(-1)).pack(side='left', padx=(4, 0))
+        ttk.Button(row, text='▼ Newer', width=8, command=lambda: self._search_step(1)).pack(side='left', padx=(2, 0))
+        ttk.Button(row, text='✕', width=3, command=self._search_clear).pack(side='left', padx=(2, 0))
+        self.only_var = tk.BooleanVar(value=self.style.search['only'])
+        tk.Checkbutton(row, text='Show only matches', variable=self.only_var, command=self._only_changed,
+                       bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG,
+                       activeforeground=GOLD_LIGHT, font=(UI_FONT, 8), bd=0,
+                       highlightthickness=0).pack(side='left', padx=(8, 0))
+        self.count_label = tk.Label(row, text='', bg=BG, fg=MUTED, font=(UI_FONT, 8))
+        self.count_label.pack(side='left', padx=(8, 0))
+        return row
+
+    def _setup_search_tags(self):
+        t = self.text
+        t.tag_configure('name', underline=True)
+        t.tag_bind('name', '<Enter>', lambda e: t.config(cursor='hand2'))
+        t.tag_bind('name', '<Leave>', lambda e: t.config(cursor=''))
+        t.tag_bind('name', '<Button-1>', self._name_clicked)
+        t.tag_configure('hit', background='#6b5414')
+        t.tag_configure('hitcur', background='#f0c040', foreground='#000000')
+        t.tag_raise('hit')
+        t.tag_raise('hitcur')
+
+    # -- state
+    def search_query(self):
+        return self.style.search['q'].strip()
+
+    def _line_hidden_by_search(self, text):
+        q = self.search_query()
+        return bool(q and self.style.search['only'] and not combat.find_matches(text, q))
+
+    def _insert_searchable(self, text, tags):
+        """Insert a line's text with its names marked and matches highlighted."""
+        start = self.text.index('end-1c')
+        self.text.insert('end', text, tags)
+        for a, b in self.names.spans(text):
+            self.text.tag_add('name', '%s+%dc' % (start, a), '%s+%dc' % (start, b))
+        for a, b in combat.find_matches(text, self.search_query()):
+            self.text.tag_add('hit', '%s+%dc' % (start, a), '%s+%dc' % (start, b))
+
+    # -- typing, buttons
+    def _search_typed(self):
+        if self._search_after is not None:
+            try:
+                self.after_cancel(self._search_after)
+            except tk.TclError:
+                pass
+        self._search_after = self.after(250, self._search_apply)
+
+    def _search_apply(self):
+        self._search_after = None
+        try:
+            q = self.search_var.get()
+        except tk.TclError:
+            return
+        if q == self.style.search['q']:
+            return
+        self.style.search['q'] = q
+        self._render_all()
+
+    def set_search(self, query):
+        """Fill the search bar and search now (also used by clicking a name)."""
+        self.search_var.set(query)
+        self._search_apply()
+
+    def _search_clear(self):
+        self.set_search('')
+        return 'break'
+
+    def _only_changed(self):
+        self.style.search['only'] = self.only_var.get()
+        self._render_all()
+
+    def _name_clicked(self, event):
+        t = self.text
+        idx = t.index('@%d,%d' % (event.x, event.y))
+        r = t.tag_prevrange('name', idx + '+1c')
+        if r and t.compare(r[0], '<=', idx) and t.compare(idx, '<', r[1]):
+            self.set_search(t.get(r[0], r[1]))
+        return 'break'
+
+    def _search_step(self, direction):
+        """Go to the next match up (older, -1) or down (newer, +1), wrapping."""
+        t = self.text
+        cur = t.tag_ranges('hitcur')
+        r = None
+        if direction < 0:
+            if cur:
+                r = t.tag_prevrange('hit', cur[0])
+            r = r or t.tag_prevrange('hit', 'end')
+        else:
+            if cur:
+                r = t.tag_nextrange('hit', cur[1])
+            r = r or t.tag_nextrange('hit', '1.0')
+        if r:
+            t.tag_remove('hitcur', '1.0', 'end')
+            t.tag_add('hitcur', r[0], r[1])
+            t.see(r[0])
+        self._update_count()
+        return 'break'
+
+    def _update_count(self):
+        if not self.search_query():
+            self.count_label.config(text='', fg=MUTED)
+            return
+        hits = self.text.tag_ranges('hit')
+        total = len(hits) // 2
+        if not total:
+            self.count_label.config(text='No matches', fg='#ff8a80')
+            return
+        cur = self.text.tag_ranges('hitcur')
+        if cur:
+            for i in range(0, len(hits), 2):
+                if self.text.compare(hits[i], '<=', cur[0]) and self.text.compare(cur[0], '<', hits[i + 1]):
+                    self.count_label.config(text='%d of %d' % (i // 2 + 1, total), fg=GOLD_LIGHT)
+                    return
+        self.count_label.config(text='%d match%s' % (total, '' if total == 1 else 'es'), fg=GOLD_LIGHT)
+
+
+class ChatView(LogSearch, tk.Frame):
     """Relayed chat log. Best-effort: this rides the same UDP status
     frames as everything else, so a dropped packet means a dropped line --
     fine for a glance-at-it companion display, not a substitute for the
@@ -2470,12 +2630,14 @@ class ChatView(tk.Frame):
 
     history: the app's chat history list (shared, so popping the chat out
     or docking it back, and changing filters, re-shows everything).
-    style: the shared chat StyleSettings (filters, timestamps, colours)."""
+    style: the shared chat StyleSettings (filters, timestamps, colors)."""
 
-    def __init__(self, master, history=None, style=None):
+    def __init__(self, master, history=None, style=None, time_style=None, names=None):
         super().__init__(master, bg=BG)
         self.history = history if history is not None else []
         self.style = style or ChatStyle()
+        self.time_style = time_style or TimeStyle()
+        self.names = names if names is not None else combat.NameBook()
 
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill='x', padx=10, pady=(8, 2))
@@ -2496,10 +2658,16 @@ class ChatView(tk.Frame):
                        bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG,
                        activeforeground=GOLD_LIGHT, font=(UI_FONT, 8), bd=0,
                        highlightthickness=0).grid(row=2, column=1, sticky='w', padx=(4, 0))
-        ttk.Button(bar, text='Colours...', command=self._open_colors).grid(
-            row=2, column=2, columnspan=2, sticky='w', padx=(4, 0), pady=(2, 0))
+        self.twelve_var = tk.BooleanVar(value=self.time_style.flags['twelveHour'])
+        tk.Checkbutton(bar, text='12-hour', variable=self.twelve_var, command=self._time_changed,
+                       bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG,
+                       activeforeground=GOLD_LIGHT, font=(UI_FONT, 8), bd=0,
+                       highlightthickness=0).grid(row=2, column=2, sticky='w', padx=(4, 0))
+        ttk.Button(bar, text='Colors...', command=self._open_colors).grid(
+            row=2, column=3, columnspan=2, sticky='w', padx=(4, 0), pady=(2, 0))
         tk.Label(self, text='Best-effort relay: a dropped packet means a dropped line.',
-                 bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(anchor='w', padx=10, pady=(0, 4))
+                 bg=BG, fg=MUTED, font=(UI_FONT, 8)).pack(anchor='w', padx=10, pady=(0, 2))
+        self._build_search(self).pack(fill='x', padx=10, pady=(0, 6))
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -2515,8 +2683,11 @@ class ChatView(tk.Frame):
         self.text.tag_configure('time', foreground=MUTED)
         self.text.tag_configure('mode', foreground=MUTED)
         self._apply_colors()
+        self._setup_search_tags()
         self.style.listen(self._style_changed)
-        self.bind('<Destroy>', lambda e: self.style.unlisten(self._style_changed) if e.widget is self else None)
+        self.time_style.listen(self._style_changed)
+        self.bind('<Destroy>', lambda e: (self.style.unlisten(self._style_changed),
+                                          self.time_style.unlisten(self._style_changed)) if e.widget is self else None)
         self._render_all()
 
     # -- style ---------------------------------------------------------------
@@ -2539,8 +2710,14 @@ class ChatView(tk.Frame):
                 var.set(self.style.shown[key])
         if self.ts_var.get() != self.style.flags['timestamps']:
             self.ts_var.set(self.style.flags['timestamps'])
+        if self.twelve_var.get() != self.time_style.flags['twelveHour']:
+            self.twelve_var.set(self.time_style.flags['twelveHour'])
         self._apply_colors()
         self._render_all()
+
+    def _time_changed(self):
+        self.time_style.flags['twelveHour'] = self.twelve_var.get()
+        self.time_style.changed()
 
     def _open_colors(self):
         win = getattr(self, '_color_window', None)
@@ -2548,19 +2725,20 @@ class ChatView(tk.Frame):
             win.lift()
             return
         self._color_window = ColorPickerWindow(
-            self, 'MogWatch - Chat colours', [(k, l) for k, l, _c in CHAT_TYPES],
+            self, 'MogWatch - Chat colors', [(k, l) for k, l, _c in CHAT_TYPES],
             self.style.colors, CHAT_DEFAULT_COLORS, self.style.changed)
 
     # -- lines -----------------------------------------------------------------
 
     def _insert(self, line):
         ty = chat_type_of(line)
-        if not self.style.shown.get(ty, True):
+        text = line.get('text', '')
+        self.names.add(combat.chat_speaker(text))
+        if not self.style.shown.get(ty, True) or self._line_hidden_by_search(text):
             return
         if self.style.flags['timestamps']:
-            stamp = time.strftime('%H:%M:%S', time.localtime(chat_line_time(line)))
+            stamp = clock_text(chat_line_time(line), self.time_style.flags['twelveHour'])
             self.text.insert('end', '[%s] ' % stamp, ('time',))
-        text = line.get('text', '')
         mode, label = line.get('mode'), line.get('label')
         if line.get('outgoing', False):
             prefix = 'You: '
@@ -2571,7 +2749,8 @@ class ChatView(tk.Frame):
         else:
             prefix = ''
         self.text.insert('end', prefix, ('mode', 'ty_' + ty))
-        self.text.insert('end', text + '\n', ('ty_' + ty,))
+        self._insert_searchable(text, ('ty_' + ty,))
+        self.text.insert('end', '\n', ('ty_' + ty,))
 
     def _render_all(self):
         self.text.config(state='normal')
@@ -2581,8 +2760,10 @@ class ChatView(tk.Frame):
                 self._insert(line)
         self.text.see('end')
         self.text.config(state='disabled')
+        self._update_count()
 
     def update_payload(self, payload):
+        self.names.learn_payload(payload)
         lines = payload.get('chat') or []
         if not lines:
             return
@@ -2594,6 +2775,7 @@ class ChatView(tk.Frame):
         if was_at_bottom:
             self.text.see('end')
         self.text.config(state='disabled')
+        self._update_count()
 
 
 class PartyView(tk.Frame):
@@ -3241,17 +3423,19 @@ def fmt_secs(secs):
 
 
 def BattleStyle():
-    """Battle log filters (kind and source), Timestamps switch and colours."""
+    """Battle log filters (kind and source), Timestamps switch and colors."""
     return StyleSettings('battle', combat.BATTLE_FILTER_KEYS, combat.BATTLE_DEFAULT_COLORS, {'timestamps': False})
 
 
-class BattleView(tk.Frame):
+class BattleView(LogSearch, tk.Frame):
     """The battle log: everything you, your party and alliance do, and what
-    enemies do to you, coloured like the game's battle text, with filters."""
+    enemies do to you, colored like the game's battle text, with filters."""
 
-    def __init__(self, master, history, style):
+    def __init__(self, master, history, style, time_style=None, names=None):
         super().__init__(master, bg=BG)
         self.history, self.style = history, style
+        self.time_style = time_style or TimeStyle()
+        self.names = names if names is not None else combat.NameBook()
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill='x', padx=10, pady=(8, 2))
         self.vars = {}
@@ -3267,10 +3451,15 @@ class BattleView(tk.Frame):
         tk.Checkbutton(tools, text='Timestamps', variable=self.ts_var, command=self._changed, bg=BG,
                        fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG, activeforeground=GOLD_LIGHT,
                        font=(UI_FONT, 8), bd=0, highlightthickness=0).pack(side='left')
-        ttk.Button(tools, text='Colours...', command=self._open_colors).pack(side='left', padx=(8, 0))
+        self.twelve_var = tk.BooleanVar(value=self.time_style.flags['twelveHour'])
+        tk.Checkbutton(tools, text='12-hour', variable=self.twelve_var, command=self._time_changed, bg=BG,
+                       fg=GOLD_LIGHT, selectcolor=PANEL_BG, activebackground=BG, activeforeground=GOLD_LIGHT,
+                       font=(UI_FONT, 8), bd=0, highlightthickness=0).pack(side='left', padx=(6, 0))
+        ttk.Button(tools, text='Colors...', command=self._open_colors).pack(side='left', padx=(8, 0))
         ttk.Button(tools, text='Clear', command=self._clear).pack(side='left', padx=(6, 0))
         self.empty = tk.Label(tools, text='', bg=BG, fg=MUTED, font=(UI_FONT, 8))
         self.empty.pack(side='right')
+        self._build_search(self).pack(fill='x', padx=10, pady=(0, 6))
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -3283,8 +3472,11 @@ class BattleView(tk.Frame):
         self.text.pack(side='left', fill='both', expand=True)
         self.text.tag_configure('time', foreground=MUTED)
         self._apply_colors()
+        self._setup_search_tags()
         self.style.listen(self._style_changed)
-        self.bind('<Destroy>', lambda e: self.style.unlisten(self._style_changed) if e.widget is self else None)
+        self.time_style.listen(self._style_changed)
+        self.bind('<Destroy>', lambda e: (self.style.unlisten(self._style_changed),
+                                          self.time_style.unlisten(self._style_changed)) if e.widget is self else None)
         self._render_all()
 
     def _check(self, parent, key, label):
@@ -3310,8 +3502,14 @@ class BattleView(tk.Frame):
                 var.set(self.style.shown.get(key, True))
         if self.ts_var.get() != self.style.flags['timestamps']:
             self.ts_var.set(self.style.flags['timestamps'])
+        if self.twelve_var.get() != self.time_style.flags['twelveHour']:
+            self.twelve_var.set(self.time_style.flags['twelveHour'])
         self._apply_colors()
         self._render_all()
+
+    def _time_changed(self):
+        self.time_style.flags['twelveHour'] = self.twelve_var.get()
+        self.time_style.changed()
 
     def _open_colors(self):
         win = getattr(self, '_color_window', None)
@@ -3319,7 +3517,7 @@ class BattleView(tk.Frame):
             win.lift()
             return
         self._color_window = ColorPickerWindow(
-            self, 'MogWatch - Battle log colours', [(k, l) for k, l, _c in combat.BATTLE_COLORS],
+            self, 'MogWatch - Battle log colors', [(k, l) for k, l, _c in combat.BATTLE_COLORS],
             self.style.colors, combat.BATTLE_DEFAULT_COLORS, self.style.changed)
 
     def _clear(self):
@@ -3327,12 +3525,16 @@ class BattleView(tk.Frame):
         self._render_all()
 
     def _insert(self, line):
-        if not combat.battle_line_shown(line, self.style.shown):
+        self.names.add(line.get('a'))
+        text = line.get('text') or ''
+        if not combat.battle_line_shown(line, self.style.shown) or self._line_hidden_by_search(text):
             return
         if self.style.flags['timestamps']:
             when = line.get('t') if isinstance(line.get('t'), (int, float)) else line.get('rt', time.time())
-            self.text.insert('end', '[%s] ' % time.strftime('%H:%M:%S', time.localtime(when)), ('time',))
-        self.text.insert('end', (line.get('text') or '') + '\n', ('c_' + combat.battle_color_key(line),))
+            self.text.insert('end', '[%s] ' % clock_text(when, self.time_style.flags['twelveHour']), ('time',))
+        color = ('c_' + combat.battle_color_key(line),)
+        self._insert_searchable(text, color)
+        self.text.insert('end', '\n', color)
 
     def _render_all(self):
         self.text.config(state='normal')
@@ -3342,8 +3544,10 @@ class BattleView(tk.Frame):
         self.text.see('end')
         self.text.config(state='disabled')
         self.empty.config(text='' if self.history else 'Nothing yet: battle lines appear as you fight.')
+        self._update_count()
 
     def update_payload(self, payload):
+        self.names.learn_payload(payload)
         lines = [l for l in (payload.get('battle') or []) if isinstance(l, dict)]
         if not lines:
             return
@@ -3358,6 +3562,7 @@ class BattleView(tk.Frame):
         if at_bottom:
             self.text.see('end')
         self.text.config(state='disabled')
+        self._update_count()
 
 
 class MeterView(tk.Frame):
@@ -3626,7 +3831,7 @@ class UpdateDialog(tk.Toplevel):
         self.app = app
         self.release = release
         self.title('MogWatch - Update')
-        self.geometry('480x420')
+        self.geometry('500x500')
         self.minsize(420, 320)
         self.configure(bg=BG)
         self.transient(master)
@@ -3646,7 +3851,9 @@ class UpdateDialog(tk.Toplevel):
         notes = tk.Text(self, bg=INSET_BG, fg=TEXT, wrap='word', height=8, relief='flat',
                         font=(UI_FONT, 9), padx=8, pady=6, highlightthickness=1,
                         highlightbackground=INSET_BORDER)
-        notes.insert('end', self._plain_notes(release.get('notes') or ''))
+        notes.tag_configure('cat', font=(UI_FONT, 10, 'bold'), foreground=GOLD_LIGHT, spacing1=10, spacing3=2)
+        notes.tag_configure('item', lmargin1=6, lmargin2=20, spacing1=2)
+        self._fill_notes(notes, release.get('notes') or '')
         notes.config(state='disabled')
         notes.pack(fill='both', expand=True, padx=14)
 
@@ -3680,6 +3887,45 @@ class UpdateDialog(tk.Toplevel):
             line = re.sub(r'^#+\s*', '', line)
             out.append(line)
         return re.sub(r'\n{3,}', '\n\n', '\n'.join(out)).strip()
+
+    @staticmethod
+    def _note_sections(md):
+        """The release notes as categories: [(title, [lines])], with the
+        bug fixes moved to just before the last category (usually
+        "Updating"). Lines before the first heading get the title None."""
+        sections = [(None, [])]
+        for line in md.replace('\r', '').split('\n'):
+            if line.strip().startswith(('![', '<sub>', '|---', '> ')):
+                continue
+            line = re.sub(r'\*\*|__|`', '', line)
+            line = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', line)
+            head = re.match(r'^#+\s*(.+?)\s*$', line)
+            if head:
+                sections.append((head.group(1), []))
+            elif line.strip():
+                sections[-1][1].append(line.rstrip())
+        lead = [s for s in sections if s[0] is None and s[1]]
+        cats = [s for s in sections if s[0] is not None]
+        fixes = [s for s in cats if re.search(r'\bfix', s[0], re.IGNORECASE)]
+        rest = [s for s in cats if s not in fixes]
+        if fixes and len(rest) >= 2:
+            cats = rest[:-1] + fixes + rest[-1:]
+        else:
+            cats = rest + fixes
+        return lead + cats
+
+    def _fill_notes(self, widget, md):
+        """Release notes by category: each category's name as a heading,
+        its changes as bullets under it."""
+        for title, lines in self._note_sections(md):
+            if title is not None:
+                widget.insert('end', title + '\n', 'cat')
+            for line in lines:
+                bullet = re.match(r'^\s*[-*+]\s+(.*)$', line)
+                text = ('•  ' + bullet.group(1)) if bullet else line.strip()
+                widget.insert('end', text + '\n', 'item')
+        if widget.get('end-2c') == '\n':
+            widget.delete('end-2c')
 
     def _close(self):
         if not self._busy:
@@ -3762,10 +4008,12 @@ class ViewerApp:
         self.views = {}          # key -> view docked in the dashboard (None while popped out)
         self.popouts = {}        # key -> PopoutWindow currently holding that view
         self.chat_history = []   # kept here so chat survives pop-out / dock-back
-        self.chat_style = ChatStyle()   # chat filters, timestamps and colours (shared by every chat view)
+        self.chat_style = ChatStyle()   # chat filters, timestamps and colors (shared by every chat view)
         self.chat_style.listen(self._chat_style_changed)
         self.battle_history = []          # battle log lines (kept here like chat)
         self.battle_style = BattleStyle()
+        self.time_style = TimeStyle()     # 12- or 24-hour timestamps (chat and battle log)
+        self.player_names = combat.NameBook()   # clickable names in chat and the battle log
         self.battle_style.listen(self._battle_style_changed)
         self.meter = combat.DamageMeter()
         self._last_payload = None
@@ -4259,12 +4507,13 @@ class ViewerApp:
         if key == 'counter':
             return CounterView(parent, self.command_server)
         if key == 'chat':
-            return ChatView(parent, history=self.chat_history, style=self.chat_style)
+            return ChatView(parent, history=self.chat_history, style=self.chat_style, time_style=self.time_style,
+                            names=self.player_names)
         if key == 'party':
             return PartyView(parent, compact=docked, auto_size=not docked,
                              title=None if docked else 'PARTY')
         if key == 'battle':
-            return BattleView(parent, self.battle_history, self.battle_style)
+            return BattleView(parent, self.battle_history, self.battle_style, self.time_style, self.player_names)
         if key == 'meter':
             return MeterView(parent, self.meter, self._reset_meter)
         if key == 'timers':

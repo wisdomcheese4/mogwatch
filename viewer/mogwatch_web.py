@@ -159,9 +159,9 @@ class WebServer:
         self._fail_times = []
         self._lock = threading.Lock()
         self._maps_cache = None     # (zone_key, zone_id, result)
-        self.chat_colors = {}       # the PC's chat colours, passed on to devices
-        self.battle_colors = {}     # the PC's battle log colours
-        self.meter = None           # the PC's DamageMeter, summarised for devices
+        self.chat_colors = {}       # the PC's chat colors, passed on to devices
+        self.battle_colors = {}     # the PC's battle log colors
+        self.meter = None           # the PC's DamageMeter, summarized for devices
         self.on_meter_reset = None  # called (from a server thread) when a device resets the meter
         self._map_paths = {}        # map id -> image path (only files from the Maps folder)
         self._ensure_secrets()

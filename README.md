@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-121">New in 1.2.1</a> ·
   <a href="#new-in-120">New in 1.2.0</a> ·
   <a href="#new-view-it-on-your-phone-or-tablet">Phone &amp; tablet</a> ·
   <a href="#installation">Installation</a> ·
@@ -20,13 +21,32 @@
 
 ---
 
+## New in 1.2.1
+
+- **[Search the chat and battle log](#searching-chat-and-the-battle-log):** a search bar in the **Chat** and **Battle** tabs. Type words, a phrase or a player's name: matches are highlighted and counted, and **▲ Older** / **▼ Newer** step through them.
+- **Show only matches:** one tick hides every line that doesn't match.
+- **Click a name to search it:** player names in chat and the battle log are underlined; click one (or tap it on your phone) to search for everything that person said or did.
+- **12-hour or 24-hour timestamps**, on the PC and the phone/tablet page.
+- **Fixes:** Records of Eminence objectives and reward items now show their names in the battle log.
+
+![Searching the battle log](docs/images/search-battle.png)
+
+<p align="center">
+  <img src="docs/images/phone-search-chat.png" width="31%" alt="Phone: chat search after tapping a name, showing only matches">
+  &nbsp;
+  <img src="docs/images/phone-search-battle.png" width="31%" alt="Phone: battle log search with matches highlighted">
+</p>
+<p align="center"><sub>On a phone: tapping Torvan's name in chat with Only matches on · searching the battle log</sub></p>
+
+---
+
 ## New in 1.2.0
 
-- **[Battle log](#battle-log):** battle text for you, your party, alliance and enemies hitting you, coloured like the game, with filters.
+- **[Battle log](#battle-log):** battle text for you, your party, alliance and enemies hitting you, colored like the game, with filters.
 - **[Damage meter](#damage-meter):** damage, share, accuracy, crit rate and weapon skill averages for everyone in your party and alliance.
 - **[Recast timers](#recast-timers):** your job abilities and spells counting down.
 - **[Target info and skillchain helper](#target-info-and-skillchain-helper):** what your target is casting or readying, its debuffs with time left, and a skillchain timer that shows which of your weapon skills continue the chain (and the tier it makes) plus which elements magic burst it.
-- **[Chat](#chat-log):** every chat type in its game colour (with a colour picker), filters, and timestamps you can show or hide. Linkshell 2, emotes and assist channels now come through too.
+- **[Chat](#chat-log):** every chat type in its game color (with a color picker), filters, and timestamps you can show or hide. Linkshell 2, emotes and assist channels now come through too.
 - **Drag the tabs** into any order you like; MogWatch remembers it.
 - **All of it on your [phone and tablet](#new-view-it-on-your-phone-or-tablet)** too.
 
@@ -49,6 +69,7 @@ MogWatch can show everything on your **phone or tablet** too: player, target, pa
 
 - **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Battle**, **Chat** and **More** (Damage meter, Recast timers, Counter) along the bottom.
 - **Tablets** get the same layout as the PC window.
+- **Search** in Chat and Battle works on the phone and tablet too: type in the search box, tap **▲** / **▼** to step through matches, **Only matches** to hide the rest, and **tap any underlined name** to search for it.
 - **Battle log, damage meter, recast timers and target info** are on the phone and tablet too, along with the **skillchain helper** (on phones it sits under your HP/MP/TP on every tab). On phones, the meter, timers and Counter are under **More**.
 - **Map:** **pinch to zoom**, drag to move, double-tap to zoom in, tap a dot to see its name. **Follow** keeps you centered as you move. Your zoom stays the same when you zone or change floors.
 - **Counter buttons and the watch list work from the phone too**, and changes show up on the PC immediately (and the other way round).
@@ -60,9 +81,9 @@ MogWatch can show everything on your **phone or tablet** too: player, target, pa
   &nbsp;
   <img src="docs/images/phone-skillchain.png" width="23%" alt="Phone: skillchain helper on the map tab">
   &nbsp;
-  <img src="docs/images/phone-chat.png" width="23%" alt="Phone: chat in game colours with timestamps">
+  <img src="docs/images/phone-chat.png" width="23%" alt="Phone: chat in game colors with timestamps">
 </p>
-<p align="center"><sub>New in 1.2.0 on phones: Battle log · Damage meter (under More) · the skillchain helper under your HP/MP/TP on every tab · chat colours and timestamps</sub></p>
+<p align="center"><sub>New in 1.2.0 on phones: Battle log · Damage meter (under More) · the skillchain helper under your HP/MP/TP on every tab · chat colors and timestamps</sub></p>
 
 ![MogWatch on a tablet](docs/images/tablet.png)
 
@@ -136,7 +157,7 @@ MogWatch also includes **Counter**, an item drop, gil and usable-item tracker, a
 - **Your position and facing** shown as an arrow on the map for the zone you're in.
 - **Automatic calibration for over 600 maps.** MogWatch uses the community `map.ini`, so most maps need no setup at all.
 - **Automatic floor switching.** In multi-floor zones, the map changes as you move between floors.
-- **Mouse-wheel zoom** toward the cursor, and **click-and-drag** to move around. Your zoom stays when the map changes (zoning, floors), and the view re-centres on you. **Fit** shows the whole map again.
+- **Mouse-wheel zoom** toward the cursor, and **click-and-drag** to move around. Your zoom stays when the map changes (zoning, floors), and the view re-centers on you. **Fit** shows the whole map again.
 - **Hover any dot** to see its name, plus HP% for mobs.
 
 ### Dots for everything nearby
@@ -197,20 +218,34 @@ The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs an
 
 A relay of your chat channels (party, linkshell, linkshell 2, tells, emotes, unity, assist and more) so you can follow conversations from the viewer.
 
-- **Coloured like the game:** each chat type uses the game's default colour. The game keeps your own colour settings where addons can't read them, so **Colours...** has a colour picker for every type, plus **Reset all to defaults**.
+- **Colored like the game:** each chat type uses the game's default color. The game keeps your own color settings where addons can't read them, so **Colors...** has a color picker for every type, plus **Reset all to defaults**.
 - **Filters:** tick or untick each chat type to show or hide it.
-- **Timestamps:** every line's time is always recorded; tick **Timestamps** to show the times, untick to hide them again.
-- On your phone or tablet, chat uses the colours you picked on the PC, with its own filters and Timestamps switch.
+- **Timestamps:** every line's time is always recorded; tick **Timestamps** to show the times, untick to hide them again. Tick **12-hour** for times like *6:05:09 PM* instead of *18:05:09* (the battle log uses the same setting).
+- **Search:** see [Searching chat and the battle log](#searching-chat-and-the-battle-log).
+- On your phone or tablet, chat uses the colors you picked on the PC, with its own filters and Timestamps switch.
 
 ### Battle log
 
 ![Battle tab](docs/images/battle.png)
 
-A **Battle** tab with the battle text for you, your party and alliance, and enemies hitting you, coloured like the game's battle text (your colours can be changed with **Colours...**).
+A **Battle** tab with the battle text for you, your party and alliance, and enemies hitting you, colored like the game's battle text (your colors can be changed with **Colors...**).
 
 - **Show:** physical, magical, weapon skills, skillchains, magic bursts, healing, buffs & debuffs, misses & evades, defeats & rewards.
 - **Who:** you, party, alliance, enemies hitting you. A line shows when both its type and its source are ticked.
-- Optional timestamps, and **Clear** to empty the log.
+- Optional timestamps (12- or 24-hour), and **Clear** to empty the log.
+
+### Searching chat and the battle log
+
+![Chat search with only matches shown](docs/images/search-chat.png)
+
+The **Chat** and **Battle** tabs each have a search bar that's always there, under the filters.
+
+- **Type words, a phrase or a name.** Capitals don't matter: `savage blade` finds *Savage Blade*. Every match is highlighted and the count shows next to the box (e.g. *12 matches*, or *3 of 12* once you're stepping through them).
+- **▲ Older / ▼ Newer** jump between matches; the current one is bright yellow. Pressing **Enter** in the box jumps to the newest match (**Shift+Enter** goes the other way), and **Esc** or **✕** clears the search.
+- **Show only matches** hides every line that doesn't match, including new lines as they come in. Untick it (or clear the search) to see everything again.
+- **Click a name to search it:** player names are underlined (your party and alliance, trusts and pets, and anyone who talks in chat). Click one and the search box fills in with that name.
+- Searches look at the text of each line, not the timestamps. Chat and the battle log each keep their own search; it's cleared when you restart MogWatch.
+- On your phone or tablet it works the same way with touch: tap a name to search it, **▲** / **▼** to step, **Only matches** to filter, **✕** to clear.
 
 ### Damage meter
 
@@ -292,10 +327,12 @@ From the [latest release](../../releases/latest), download:
 That's it. With the game running and the addon loaded, the viewer fills in within a second or two. The addon and viewer both use port **8099** by default, so no setup is needed when they're on the same PC.
 
 ### Updating
-From version 1.1.1, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
+From version 1.1.1 or later, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
 1. downloads the new `MogWatch.exe` and addon, and checks both against the checksums GitHub publishes, so a damaged or tampered download is never installed;
 2. replaces `Windower\addons\mogwatch\mogwatch.lua` (keeping a backup next to it, e.g. `mogwatch.lua.bak-v1.1.1`), plus `lootpopup.lua` if you have LootPopup;
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
+
+The **Install now** window lists what changed by category (new features first, then bug fixes, then how to update).
 
 Nothing is installed unless you click **Install now**, and your maps, settings, watch lists and phone pairing stay as they are. If something gets in the way (it can't find your Windower addon folder, which is easiest with the game running and the addon loaded, or MogWatch can't write to its folder), nothing is changed and you can update by hand from the [releases page](../../releases/latest).
 
