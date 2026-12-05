@@ -42,12 +42,24 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.2.1'
+MOGWATCH_VERSION = '1.3.0'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
 # placeholder, so this is safe to ship before the repo is actually live.
 GITHUB_REPO = 'wisdomcheese4/mogwatch'
+
+
+def feedback_url(kind, where='PC window'):
+    """GitHub page for a bug report ('bug'), a suggestion ('idea') or a
+    question ('ask'). Bug reports come with the version filled in."""
+    from urllib.parse import urlencode
+    base = 'https://github.com/%s' % GITHUB_REPO
+    if kind == 'ask':
+        return base + '/discussions'
+    if kind == 'idea':
+        return base + '/issues/new?' + urlencode({'template': 'suggestion.yml'})
+    return base + '/issues/new?' + urlencode({'template': 'bug_report.yml', 'version': MOGWATCH_VERSION, 'where': where})
 
 try:
     from PIL import Image, ImageTk
@@ -72,6 +84,9 @@ try:
 except ImportError:
     mogwatch_update = None
 import mogwatch_combat as combat
+import mogwatch_multi as multi
+import mogwatch_healer as healer
+from mogwatch_stats import GEAR_STAT_ROWS, STAT_NAMES, stats_rows  # noqa: F401
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
 # that need Pillow. Both are matched by scan_maps_folder() so a map still
@@ -144,6 +159,7 @@ def load_base_image(path):
         'the viewer.' % ext.upper())
 
 PROTOCOL_MAGIC = b'MOG'
+MY_CHAR_COLOR = '#ffb347'     # your other characters on the map (multi-box)
 TYPE_STATUS = 1
 TYPE_COMMAND = 2
 TYPE_HELLO = 3
@@ -358,6 +374,10 @@ class CommandServer:
     connect_client() in mogwatch.lua) -- we're the server here, accepting
     that connection and writing newline-terminated command lines to it.
 
+    Several game windows can be connected at once (multi-boxing). Each
+    addon's hello frame says which character it plays, so a command meant
+    for one character goes to that character's window only.
+
     This only implements the loopback/unencrypted case, matching how the
     addon's own receive_commands() falls back to treating each line as a
     plain command when no pairing is required -- the same default setup
@@ -370,7 +390,7 @@ class CommandServer:
         self.port = port
         self.status_queue = status_queue
         self._server_sock = None
-        self._client_sock = None
+        self._clients = {}           # socket -> {'key': character key or None, 'since': time}
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -381,19 +401,21 @@ class CommandServer:
     def stop(self):
         self._stop_event.set()
         with self._lock:
-            for sock in (self._client_sock, self._server_sock):
-                if sock:
-                    try:
-                        sock.close()
-                    except OSError:
-                        pass
+            socks = list(self._clients) + [self._server_sock]
+            self._clients.clear()
+        for sock in socks:
+            if sock:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
 
     def _run(self):
         try:
             srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             srv.bind(('0.0.0.0', self.port))
-            srv.listen(1)
+            srv.listen(8)
             srv.settimeout(0.5)
         except OSError as exc:
             self.status_queue.put(
@@ -408,30 +430,108 @@ class CommandServer:
             except OSError:
                 break
             with self._lock:
-                if self._client_sock:
-                    try:
-                        self._client_sock.close()
-                    except OSError:
-                        pass
-                self._client_sock = conn
+                self._clients[conn] = {'key': None, 'since': time.monotonic()}
+            threading.Thread(target=self._read_client, args=(conn,), daemon=True).start()
         try:
             srv.close()
         except OSError:
             pass
 
-    def send_command(self, command_text):
+    def _read_client(self, conn):
+        """Reads the addon's hello frames (which character it plays) and
+        notices when the window goes away."""
+        buf = b''
+        try:
+            conn.settimeout(None)
+            while not self._stop_event.is_set():
+                data = conn.recv(4096)
+                if not data:
+                    break
+                buf += data
+                while len(buf) >= 10:
+                    if buf[0:3] != PROTOCOL_MAGIC:
+                        buf = b''       # not a frame (an older addon, or noise): ignore
+                        break
+                    total = 10 + struct.unpack('>I', buf[6:10])[0]
+                    if total > 65536:
+                        buf = b''
+                        break
+                    if len(buf) < total:
+                        break
+                    frame, buf = buf[:total], buf[total:]
+                    try:
+                        message_type, payload = decode_frame(frame)
+                    except Exception:
+                        continue
+                    if message_type == TYPE_HELLO and isinstance(payload, dict):
+                        key = multi.char_key(payload.get('charId'), payload.get('charName'))
+                        if key != 'solo':
+                            with self._lock:
+                                if conn in self._clients:
+                                    self._clients[conn]['key'] = key
+        except OSError:
+            pass
         with self._lock:
-            sock = self._client_sock
-        if not sock:
-            return False
+            self._clients.pop(conn, None)
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+    def characters(self):
+        """Keys of the characters whose game windows are connected."""
+        with self._lock:
+            return [i['key'] for i in self._clients.values() if i['key']]
+
+    def _pick(self, char):
+        with self._lock:
+            clients = sorted(self._clients.items(), key=lambda kv: kv[1]['since'])
+        if not clients:
+            return None
+        if char:
+            for sock, info in clients:
+                if info['key'] == char:
+                    return sock
+            # Not known by name (an older addon): only safe with one window.
+            return clients[0][0] if len(clients) == 1 else None
+        return clients[-1][0]
+
+    def _send_to(self, sock, command_text):
         try:
             sock.sendall((command_text.strip() + '\n').encode('utf-8'))
             return True
         except OSError:
             with self._lock:
-                if self._client_sock is sock:
-                    self._client_sock = None
+                self._clients.pop(sock, None)
             return False
+
+    def send_command(self, command_text, char=None):
+        """Sends a command to `char`'s game window (a character key), or,
+        with no character given, to the most recently connected one."""
+        sock = self._pick(char)
+        if sock is None:
+            return False
+        return self._send_to(sock, command_text)
+
+    def send_all(self, command_text):
+        """Sends a command to every connected game window."""
+        with self._lock:
+            socks = list(self._clients)
+        sent = False
+        for sock in socks:
+            sent = self._send_to(sock, command_text) or sent
+        return sent
+
+
+class CommandTarget:
+    """What views use to send commands: goes to the character on screen."""
+
+    def __init__(self, server, current_key):
+        self.server = server
+        self.current_key = current_key     # function returning the character key
+
+    def send_command(self, command_text):
+        return self.server.send_command(command_text, char=self.current_key())
 
 
 # --- Small drawn widgets (nicer than plain ttk labels/progressbars) ----
@@ -688,6 +788,38 @@ def normalize_zone_name(name):
     return ' '.join(name.strip().casefold().split())
 
 
+# Zones like "Outer Ra'Kaznar [U3]" (Sortie) share a layout with the other
+# [U#] versions of the zone (map.ini calibrates them all the same), but the
+# map pack has images for only some of them. Missing maps are borrowed from
+# another [U#] version first (those are the Sortie maps), and only then from
+# the base zone (whose own layout is different, so it's the last resort).
+SAME_LAYOUT_SUFFIX_RE = re.compile(r'\s*\(u(\d+)\)$')
+
+
+def maps_for_zone(found, key):
+    """The map images for a zone (normalized name) from scan_maps_folder(),
+    with any map numbers it lacks filled in when it's a [U1]/[U2]/[U3]
+    version of a zone: from the other [U#] versions, then the base zone."""
+    own = list(found.get(key, []))
+    m = SAME_LAYOUT_SUFFIX_RE.search(key or '')
+    if not m:
+        return own
+    base = key[:m.start()]
+    siblings = []
+    for other in found:
+        om = SAME_LAYOUT_SUFFIX_RE.search(other)
+        if other != key and om and other[:om.start()] == base:
+            siblings.append((int(om.group(1)), other))
+    donors = [k for _, k in sorted(siblings)] + [base]
+    have = {e['num'] for e in own}
+    result = own
+    for donor in donors:
+        add = [e for e in found.get(donor, []) if e['num'] not in have]
+        result = result + add
+        have |= {e['num'] for e in add}
+    return sorted(result, key=lambda e: (e['num'], e['version']))
+
+
 def scan_maps_folder():
     """Returns {normalized_area_name: [{'label', 'path', 'num', 'version'}, ...]},
     each inner list sorted by (map number, version), built by matching every
@@ -822,7 +954,7 @@ def create_desktop_shortcut():
 
 
 CREDITS_TEXT = (
-    "MogWatch, Counter, and LootPopup by wisdomcheese4.\n\n"
+    "MogWatch and Counter by wisdomcheese4.\n\n"
     "Maps: Brehanin's community map pack, drawn by many Japanese, North "
     "American, and European players, with many maps from FFXIAtlas.com "
     "(Vana'diel Atlas).\n\n"
@@ -1336,7 +1468,9 @@ class MapView(tk.Frame):
         super().__init__(master, bg=BG)
         self.zoom_factor = 1.0
         self.auto_fit = True
+        self._tile = None                  # see _update_tile
         self._recenter_on_player = False   # after a map change while zoomed in
+        self.follow = bool(load_viewer_settings().get('mapFollow'))   # keep me centered
         self._map_photo_cache = {}
         self._scaled_photo_cache = {}
         self._current_display_photo = None
@@ -1435,8 +1569,15 @@ class MapView(tk.Frame):
         body.pack(fill='both', expand=True, padx=8, pady=8)
         hbar = ttk.Scrollbar(body, orient='horizontal')
         vbar = ttk.Scrollbar(body, orient='vertical')
+        def on_x(*a):
+            hbar.set(*a)
+            self._update_tile()
+
+        def on_y(*a):
+            vbar.set(*a)
+            self._update_tile()
         self.canvas = tk.Canvas(body, bg=PANEL_BG, highlightthickness=0,
-                                 xscrollcommand=hbar.set, yscrollcommand=vbar.set)
+                                 xscrollcommand=on_x, yscrollcommand=on_y)
         hbar.config(command=self.canvas.xview)
         vbar.config(command=self.canvas.yview)
         hbar.pack(side='bottom', fill='x')
@@ -1464,6 +1605,11 @@ class MapView(tk.Frame):
         tk.Frame(zoom_box, bg=INSET_BORDER, width=1).pack(side='left', fill='y', pady=3)
         self.zoom_reset_btn = tk.Button(zoom_box, text='Fit', command=self._zoom_fit, **small)
         self.zoom_reset_btn.pack(side='left')
+        tk.Frame(zoom_box, bg=INSET_BORDER, width=1).pack(side='left', fill='y', pady=3)
+        self.follow_btn = tk.Button(zoom_box, text='\u25ce Follow', command=lambda: self._set_follow(not self.follow),
+                                    **small)
+        self.follow_btn.pack(side='left')
+        self._paint_follow()
 
         key_box = overlay(relx=1.0, rely=1.0, x=-8, y=-8, anchor='se')
         for text, color in (('● claimed by others', DOT_CLAIMED_OTHER),
@@ -1471,7 +1617,8 @@ class MapView(tk.Frame):
                             ('○ widescan result', MUTED),
                             ('◎ widescan tracked', WS_TRACK_COLOR),
                             ('◆ party map marker', DOT_STYLES['party']['fill']),
-                            ('◎ watched', WATCH_COLOR)):
+                            ('◎ watched', WATCH_COLOR),
+                            ('● your other characters', MY_CHAR_COLOR)):
             tk.Label(key_box, text=text, bg=PANEL_BG, fg=color, anchor='w',
                      font=(UI_FONT, 8)).pack(fill='x', padx=8, pady=0)
         tk.Frame(key_box, bg=PANEL_BG, height=4).pack()
@@ -1564,6 +1711,8 @@ class MapView(tk.Frame):
         self._ws_track = track if isinstance(track, dict) else None
         marks = payload.get('partyMarks')
         self._party_marks = [m for m in marks if isinstance(m, dict)] if isinstance(marks, list) else []
+        mine = payload.get('myChars')
+        self._my_chars = [c for c in mine if isinstance(c, dict)] if isinstance(mine, list) else []
         self._pulse = (self._pulse + 1) % 6
         if self.auto_map_var.get() and not self._calibrating:
             self._auto_select_map()
@@ -1856,7 +2005,7 @@ class MapView(tk.Frame):
                      'instead, if it has this map.' % len(points), fg=MUTED)
 
     def _refresh_variant_list(self):
-        self._available_maps = self._maps_by_zone.get(self._current_zone_key, [])
+        self._available_maps = maps_for_zone(self._maps_by_zone, self._current_zone_key)
         labels = [m['label'] for m in self._available_maps]
         self.variant_combo.config(values=labels)
         if labels:
@@ -1890,11 +2039,35 @@ class MapView(tk.Frame):
                 return m
         return None
 
+    # -- Follow: keep yourself in the middle as you move ------------------
+
+    def _paint_follow(self):
+        on = self.follow
+        self.follow_btn.config(bg=GOLD if on else PANEL_BG, fg=BG if on else GOLD_LIGHT,
+                               activebackground=GOLD_LIGHT if on else BUTTON_HOVER)
+
+    def _set_follow(self, on, redraw=True):
+        on = bool(on)
+        if on and self.auto_fit:
+            # Following the whole map makes no sense: zoom in on you first.
+            self.zoom_factor = min(MAP_ZOOM_MAX, max(self.zoom_factor * 3, 1.5))
+        if on:
+            self.auto_fit = False
+            self._recenter_on_player = True
+        self.follow = on
+        self._paint_follow()
+        settings = load_viewer_settings()
+        if bool(settings.get('mapFollow')) != on:
+            settings['mapFollow'] = on
+            save_viewer_settings(settings)
+        if redraw:
+            self._draw()
+
     # -- Zoom (manual, and auto-fit-to-window as the default) ------------
 
     def _zoom_in(self):
         self.auto_fit = False
-        self.zoom_factor = min(4.0, self.zoom_factor * 1.25)
+        self.zoom_factor = min(MAP_ZOOM_MAX, self.zoom_factor * 1.25)
         self._draw()
 
     def _zoom_out(self):
@@ -1904,6 +2077,8 @@ class MapView(tk.Frame):
 
     def _zoom_fit(self):
         self.auto_fit = True
+        if self.follow:
+            self._set_follow(False, redraw=False)
         self._draw()
 
     def _on_mousewheel_zoom(self, event):
@@ -1912,9 +2087,14 @@ class MapView(tk.Frame):
         window's app-wide wheel binding doesn't also scroll it."""
         if self._current_map_entry() is None or not hasattr(self, '_display_scale'):
             return 'break'
-        base_x, base_y = self._canvas_to_base(event)
         step = 1.15 if event.delta > 0 else 1 / 1.15
-        new_zoom = max(0.1, min(4.0, self.zoom_factor * step))
+        if self.follow:
+            self.auto_fit = False
+            self.zoom_factor = max(0.1, min(MAP_ZOOM_MAX, self.zoom_factor * step))
+            self._draw()
+            return 'break'
+        base_x, base_y = self._canvas_to_base(event)
+        new_zoom = max(0.1, min(MAP_ZOOM_MAX, self.zoom_factor * step))
         if new_zoom == self.zoom_factor:
             return 'break'
         self.auto_fit = False
@@ -1938,6 +2118,8 @@ class MapView(tk.Frame):
     def _on_drag(self, event):
         if self._calibrating or self._finetuning or getattr(self, '_drag_from', None) is None:
             return
+        if self.follow and abs(event.x - self._drag_from[0]) + abs(event.y - self._drag_from[1]) > 6:
+            self._set_follow(False, redraw=False)
         self.canvas.scan_dragto(event.x, event.y, gain=1)
         self._mouse = None
         self.canvas.delete('tooltip')
@@ -2014,11 +2196,32 @@ class MapView(tk.Frame):
         else:
             self.zoom_label.config(text='%d%%' % round(self.zoom_factor * 100))
 
-        display_photo = self._get_display_photo(entry['path'], base_photo)
-        self._current_display_photo = display_photo
-
-        dw, dh = self._image_size(display_photo)
-        self.canvas.create_image(0, 0, anchor='nw', image=display_photo)
+        big_w, big_h = max(1, round(bw * self.zoom_factor)), max(1, round(bh * self.zoom_factor))
+        if PIL_AVAILABLE and isinstance(base_photo, Image.Image) and big_w * big_h > MAP_TILE_PIXELS:
+            # Zoomed in a long way: scaling the whole map would make a huge
+            # image, so only the part around the view is drawn, and redrawn
+            # as you scroll (_update_tile).
+            dw, dh = big_w, big_h
+            self._current_display_photo = None
+            # Same map at the same zoom as last time (you moved, a dot
+            # changed): keep the part already drawn instead of scaling the
+            # image again on every update -- that made big maps (Sortie's
+            # are 2048x2048) slow down the whole PC.
+            old = getattr(self, '_tile', None)
+            keep = (old is not None and old.get('path') == entry['path'] and old['dw'] == dw
+                    and old['dh'] == dh and old.get('photo') is not None and old.get('rect'))
+            self._tile = {'img': base_photo, 'dw': dw, 'dh': dh, 'bw': bw, 'bh': bh, 'path': entry['path'],
+                          'rect': old['rect'] if keep else None, 'photo': old['photo'] if keep else None,
+                          'item': self.canvas.create_image(0, 0, anchor='nw', tags='maptile')}
+            if keep:
+                self.canvas.itemconfig(self._tile['item'], image=self._tile['photo'])
+                self.canvas.coords(self._tile['item'], self._tile['rect'][0], self._tile['rect'][1])
+        else:
+            self._tile = None
+            display_photo = self._get_display_photo(entry['path'], base_photo)
+            self._current_display_photo = display_photo
+            dw, dh = self._image_size(display_photo)
+            self.canvas.create_image(0, 0, anchor='nw', image=display_photo)
         # Center the map when it's smaller than the view: widen the scroll
         # region equally on both sides instead of moving the image, so all
         # image/canvas coordinate math stays the same.
@@ -2032,9 +2235,37 @@ class MapView(tk.Frame):
         # becomes 4/5), and pixel rounding does the rest -- using the
         # requested zoom made the dot drift every time the window resized.
         self._display_scale = (dw / float(bw), dh / float(bh))
-        if self._recenter_on_player:
+        if self._recenter_on_player or (self.follow and not self.auto_fit):
             self._center_on_player(entry, x0, y0, max(dw, cw), max(dh, ch), cw, ch)
+        self._update_tile()
         self._draw_overlay(entry)
+
+    def _update_tile(self):
+        """When zoomed in a long way, draws the part of the map around the
+        view (half a view extra on each side, so dragging stays smooth) and
+        only redraws once the view gets near the edge of what's drawn."""
+        t = getattr(self, '_tile', None)
+        if not t or not self.canvas.find_withtag('maptile'):
+            return
+        cw = max(self.canvas.winfo_width(), 1)
+        ch = max(self.canvas.winfo_height(), 1)
+        vx0, vy0 = self.canvas.canvasx(0), self.canvas.canvasy(0)
+        r = t['rect']
+        if r and vx0 >= r[0] and vy0 >= r[1] and vx0 + cw <= r[2] and vy0 + ch <= r[3]:
+            return
+        dw, dh = t['dw'], t['dh']
+        x0 = max(0, int(vx0 - cw / 2)); y0 = max(0, int(vy0 - ch / 2))
+        x1 = min(dw, int(vx0 + cw * 1.5) + 1); y1 = min(dh, int(vy0 + ch * 1.5) + 1)
+        if x1 <= x0 or y1 <= y0:
+            return
+        sx, sy = dw / float(t['bw']), dh / float(t['bh'])
+        part = t['img'].resize((x1 - x0, y1 - y0), Image.BICUBIC,
+                               box=(x0 / sx, y0 / sy, x1 / sx, y1 / sy))
+        t['photo'] = ImageTk.PhotoImage(part)
+        self.canvas.itemconfig(t['item'], image=t['photo'])
+        self.canvas.coords(t['item'], x0, y0)
+        self.canvas.tag_lower(t['item'])
+        t['rect'] = (x0, y0, x1, y1)
 
     def _center_on_player(self, entry, x0, y0, region_w, region_h, cw, ch):
         """Scrolls so you're in the middle of the view (used after the map
@@ -2158,6 +2389,36 @@ class MapView(tk.Frame):
         if self.dot_vars['party'].get():
             self._draw_party_marks(filter_floors, current_idx, ax, bx, ay, by, sx, sy)
         self._draw_ws_track(ax, bx, ay, by, sx, sy)
+        self._draw_my_chars(filter_floors, current_idx, ax, bx, ay, by, sx, sy)
+
+    def _draw_my_chars(self, filter_floors, current_idx, ax, bx, ay, by, sx, sy):
+        """Your other characters in this zone (multi-box): drawn like you,
+        in their own color, with their name and the way they face."""
+        for c in getattr(self, '_my_chars', []):
+            x, y = c.get('x'), c.get('y')
+            if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+                continue
+            if filter_floors:
+                idx = map_index_for_position(self._map_ini, self._zone_id, x, y, c.get('z'))
+                if idx is not None and idx != current_idx:
+                    continue
+            px = (ax * x + bx) * sx
+            py = (ay * y + by) * sy
+            h = c.get('h')
+            if isinstance(h, (int, float)):
+                dx, dy = ax * math.cos(h), ay * -math.sin(h)
+                length = math.hypot(dx, dy)
+                if length > 0:
+                    dx, dy = dx / length, dy / length
+                    self.canvas.create_line(px, py, px + dx * 15, py + dy * 15, fill='white', width=2,
+                                            arrow='last', arrowshape=(6, 8, 3))
+            r = 5
+            self.canvas.create_oval(px - r, py - r, px + r, py + r, fill=MY_CHAR_COLOR, outline='white', width=2)
+            name = c.get('n') or '?'
+            self.canvas.create_text(px + 9, py - 9, text=name, anchor='w', fill=MY_CHAR_COLOR,
+                                    font=(UI_FONT, 9, 'bold'))
+            text = name + '  (your character' + (', %s' % c['job'] if c.get('job') else '') + ')'
+            self._drawn_dots.append((px, py, text))
 
     def _draw_party_marks(self, filter_floors, current_idx, ax, bx, ay, by, sx, sy):
         """Last known spot of party/alliance members beyond live range, from
@@ -2324,6 +2585,11 @@ class MapView(tk.Frame):
             self._scaled_photo_cache[full_key] = result
         return result
 
+# How far the PC map zooms in, and the size (in pixels) above which only
+# the part of the map around the view is drawn instead of the whole map.
+MAP_ZOOM_MAX = 12.0
+MAP_TILE_PIXELS = 2500000
+
 # -- Chat types, colors and filters -------------------------------------
 #
 # Each chat line arrives with its type ('ty', fixed by the game's chat mode)
@@ -2344,6 +2610,7 @@ CHAT_TYPES = [
     ('unity',      'Unity',        '#ffc07a'),
     ('assist',     'Assist',       '#a8d4ff'),
     ('system',     'System',       '#ffff8c'),
+    ('npc',        'NPC',          '#b8f0b8'),
     ('other',      'Other',        '#c8c8c8'),
 ]
 CHAT_TYPE_KEYS = [k for k, _l, _c in CHAT_TYPES]
@@ -2351,7 +2618,7 @@ CHAT_DEFAULT_COLORS = {k: c for k, _l, c in CHAT_TYPES}
 CHAT_LABELS = {k: l for k, l, _c in CHAT_TYPES}
 _LABEL_TO_CHAT_TYPE = {'say': 'say', 'shout': 'shout', 'yell': 'yell', 'tell': 'tell', 'party': 'party',
                        'linkshell': 'linkshell', 'linkshell2': 'linkshell2', 'linkshell 2': 'linkshell2',
-                       'emote': 'emote', 'unity': 'unity', 'system': 'system',
+                       'emote': 'emote', 'unity': 'unity', 'system': 'system', 'npc': 'npc',
                        'assist (j)': 'assist', 'assist (e)': 'assist'}
 
 
@@ -3071,13 +3338,12 @@ class CounterView(tk.Frame):
         self.add_entry.bind('<Return>', lambda e: self._add_item())
         ttk.Button(add_row, text='Add', command=self._add_item).pack(side='left', padx=(4, 0))
 
-        # Toggle row: auto-add categories + quiet mode
+        # Toggle row: auto-add categories
         toggle_row = tk.Frame(self, bg=BG)
         toggle_row.pack(fill='x', padx=10, pady=(0, 6))
         self.toggle_buttons = {}
         self.toggle_labels = {}
-        for key, label in (('drop', 'Drop'), ('personal', 'Personal'),
-                            ('usable', 'Usable'), ('gil', 'Gil'), ('quiet', 'Quiet')):
+        for key, label in (('drop', 'Drop'), ('personal', 'Personal'), ('gil', 'Gil')):
             # Starts in the themed "off" look; the first counter update
             # repaints it gold if that category is on.
             btn = tk.Button(toggle_row, text=label, relief='flat',
@@ -3121,7 +3387,7 @@ class CounterView(tk.Frame):
         self.section_frames = {}
         self.section_headers = {}
         for key, title in (('dropItems', 'Item Drops'), ('personalItems', 'Personal Drops'),
-                            ('usableItems', 'Usable Items'), ('ammoItems', 'Equipped Ammo'),
+                            ('ammoItems', 'Equipped Ammo'),
                             ('keyItems', 'Key Items')):
             header_label = tk.Label(self.body, text=title, bg=PANEL_BG, fg=MUTED,
                                      font=(UI_FONT, 9, 'bold'))
@@ -3175,13 +3441,8 @@ class CounterView(tk.Frame):
         current = {
             'drop': self._last_payload.get('autoAddDrop'),
             'personal': self._last_payload.get('autoAddPersonal'),
-            'usable': self._last_payload.get('autoAddUsable'),
             'gil': self._last_payload.get('autoAddGil'),
-            'quiet': self._last_payload.get('quietMode'),
         }.get(key)
-        if key == 'quiet':
-            self._send('counter quiet')
-            return
         new_value = 'off' if current else 'on'
         self._send('counter auto %s %s' % (key, new_value))
 
@@ -3208,7 +3469,7 @@ class CounterView(tk.Frame):
     def _clear_all(self):
         if messagebox.askyesno(
                 'Clear All Tracking',
-                'This clears Item Drops, Personal Drops, Usable Items, and '
+                'This clears Item Drops, Personal Drops and '
                 'Key Items entirely (only Equipped Ammo is unaffected, '
                 'since it auto-tracks from what you have equipped). '
                 'This cannot be undone. Continue?'):
@@ -3234,9 +3495,7 @@ class CounterView(tk.Frame):
 
         for key, is_on in (('drop', counter_data.get('autoAddDrop')),
                             ('personal', counter_data.get('autoAddPersonal')),
-                            ('usable', counter_data.get('autoAddUsable')),
-                            ('gil', counter_data.get('autoAddGil')),
-                            ('quiet', counter_data.get('quietMode'))):
+                            ('gil', counter_data.get('autoAddGil'))):
             btn = self.toggle_buttons.get(key)
             if btn is not None:
                 base_label = self.toggle_labels.get(key, key)
@@ -3265,7 +3524,7 @@ class CounterView(tk.Frame):
 
         item_snapshot = (
             counter_data.get('dropItems'), counter_data.get('personalItems'),
-            counter_data.get('usableItems'), counter_data.get('ammoItems'),
+            counter_data.get('ammoItems'),
             counter_data.get('keyItems'),
         )
         if item_snapshot != self._last_item_snapshot:
@@ -3276,9 +3535,9 @@ class CounterView(tk.Frame):
         counter_data = self._last_payload
         # Unpack everything first, so _render_section's repacking below
         # always establishes the correct category order (Item Drops,
-        # Personal, Usable, Ammo, Key), regardless of which categories
+        # Personal, Ammo, Key), regardless of which categories
         # happened to receive their first item first.
-        for key in ('dropItems', 'personalItems', 'usableItems', 'ammoItems', 'keyItems'):
+        for key in ('dropItems', 'personalItems', 'ammoItems', 'keyItems'):
             self.section_headers[key].pack_forget()
             self.section_frames[key].pack_forget()
 
@@ -3286,8 +3545,6 @@ class CounterView(tk.Frame):
                               show_count=True, removable=True, resettable=True)
         self._render_section('personalItems', counter_data.get('personalItems') or [],
                               show_count=True, removable=True, resettable=True)
-        self._render_section('usableItems', counter_data.get('usableItems') or [],
-                              show_inventory=True, removable=True)
         self._render_section('ammoItems', counter_data.get('ammoItems') or [],
                               show_inventory=True, removable=False)
         self._render_section('keyItems', counter_data.get('keyItems') or [],
@@ -3410,6 +3667,453 @@ class CounterView(tk.Frame):
                               command=lambda: self._send('counter remove %s' % item_name))
         menu.tk_popup(event.x_root, event.y_root)
 
+
+
+class SmoothCountdown:
+    """Steady countdowns from readings that arrive a little late and rounded
+    (ability recasts come in whole seconds). Each reading says the end time
+    is somewhere in a small range; the ranges are intersected, so the
+    estimate gets more exact with every reading. What's shown eases toward
+    the estimate (never faster than 15% of real time) instead of jumping,
+    and leans to the late side so a timer never reads ready too soon.
+    A reading that doesn't fit at all starts that timer over (used again,
+    reset, a new skillchain)."""
+
+    SLACK = 0.3      # how far off a reading can be and still be the same timer
+    EASE = 0.15      # how fast the shown time may catch up, per second
+    SNAP = 1.5       # bigger corrections than this happen at once
+
+    def __init__(self):
+        self.ends = {}      # key -> [earliest, latest, shown end, when shown]
+
+    def feed(self, key, left, now, lo=-0.06, hi=0.06):
+        a, b = now + left + lo, now + left + hi
+        cur = self.ends.get(key)
+        if cur is None or a > cur[1] + self.SLACK or b < cur[0] - self.SLACK:
+            self.ends[key] = [a, b, None, now]
+            return
+        a, b = max(cur[0], a), min(cur[1], b)
+        if a > b:           # a little late or early: meet in the middle
+            a = b = (a + b) / 2.0
+        cur[0], cur[1] = a, b
+
+    def left(self, key, now):
+        cur = self.ends.get(key)
+        if cur is None:
+            return None
+        a, b, shown, when = cur
+        goal = b - min((b - a) / 2.0, 0.08)
+        if shown is None or abs(goal - shown) > self.SNAP:
+            shown = goal
+        else:
+            step = self.EASE * max(0.0, now - when)
+            shown += max(-step, min(step, goal - shown))
+        cur[2], cur[3] = shown, now
+        return shown - now
+
+    def keep(self, keys):
+        for k in [k for k in self.ends if k not in keys]:
+            del self.ends[k]
+
+
+def recast_range(r):
+    """How exact a recast reading is: abilities come in whole seconds (the
+    real time left is that many seconds or a bit more), spells to 0.1 s."""
+    secs = r.get('s')
+    if r.get('k') == 'ja' and float(secs).is_integer():
+        return 0.0, 1.0
+    return -0.06, 0.06
+
+
+class ToggleSwitch(tk.Frame):
+    """A small on/off switch with a label, e.g.  Stats (=O)."""
+
+    def __init__(self, master, text, value, command, bg=PANEL_BG):
+        super().__init__(master, bg=bg, cursor='hand2')
+        self.value = bool(value)
+        self.command = command
+        self.label = tk.Label(self, text=text, bg=bg, fg=MUTED, font=(UI_FONT, 8), cursor='hand2')
+        self.label.pack(side='left', padx=(0, 4))
+        self.canvas = tk.Canvas(self, width=28, height=14, bg=bg, highlightthickness=0, cursor='hand2')
+        self.canvas.pack(side='left')
+        for w in (self, self.label, self.canvas):
+            w.bind('<Button-1>', self._click)
+        self._paint()
+
+    def _paint(self):
+        c = self.canvas
+        c.delete('all')
+        track = GOLD if self.value else PANEL_BORDER
+        c.create_oval(0, 0, 14, 14, fill=track, outline=track)
+        c.create_oval(14, 0, 28, 14, fill=track, outline=track)
+        c.create_rectangle(7, 0, 21, 14, fill=track, outline=track)
+        x = 16 if self.value else 2
+        c.create_oval(x, 2, x + 10, 12, fill=TEXT if self.value else MUTED, outline='')
+        self.label.config(fg=GOLD_LIGHT if self.value else MUTED)
+
+    def set(self, value):
+        self.value = bool(value)
+        self._paint()
+
+    def _click(self, _event=None):
+        self.set(not self.value)
+        if self.command:
+            self.command(self.value)
+
+
+class PlayerView(tk.Frame):
+    """You: name, job, HP/MP/TP, zone, buffs and debuffs. Docked at the top
+    of the sidebar, or in its own window."""
+
+    def __init__(self, master, on_popout=None):
+        super().__init__(master, bg=BG)
+        card = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER, highlightthickness=1)
+        card.pack(fill='both', expand=True)
+        header = panel_header(card, 'PLAYER', on_popout)
+        self.show_stats = bool(load_viewer_settings().get('playerStats', False))
+        self.stats_switch = ToggleSwitch(header, 'Stats', self.show_stats, self._set_show_stats)
+        self.stats_switch.pack(side='right', padx=(0, 10))
+        self._card = card
+        self._stats_key = None
+        self._last_stats = None
+
+        name_row = tk.Frame(card, bg=PANEL_BG)
+        name_row.pack(fill='x', padx=10, pady=(4, 6))
+        self.name_var = tk.StringVar(value='--')
+        self.job_var = tk.StringVar(value='--')
+        ttk.Label(name_row, textvariable=self.name_var, style='Panel.TLabel',
+                  font=(UI_FONT, 15)).pack(side='left')
+        ttk.Label(name_row, textvariable=self.job_var, style='Muted.TLabel',
+                  font=(UI_FONT, 10)).pack(side='left', padx=(8, 0))
+
+        bars = tk.Frame(card, bg=PANEL_BG)
+        bars.pack(fill='x', padx=10, pady=(0, 8))
+        self.hp_bar = StatBar(bars, HP_COLOR, dynamic_hp=True)
+        self.hp_bar.pack(fill='x', pady=2)
+        self.mp_bar = StatBar(bars, MP_COLOR)
+        self.mp_bar.pack(fill='x', pady=2)
+        self.tp_bar = StatBar(bars, TP_COLOR)
+        self.tp_bar.pack(fill='x', pady=2)
+
+        info_row = tk.Frame(card, bg=PANEL_BG)
+        info_row.pack(fill='x', padx=10, pady=(0, 6))
+        self.zone_var = tk.StringVar(value='--')
+        ttk.Label(info_row, text='Zone:', style='Muted.TLabel').pack(side='left')
+        ttk.Label(info_row, textvariable=self.zone_var, style='Panel.TLabel').pack(
+            side='left', padx=(4, 0))
+
+        ttk.Label(card, text='Buffs', style='Muted.TLabel').pack(
+            anchor='w', padx=10, pady=(2, 0))
+        self.buffs_var = tk.StringVar(value='(none)')
+        self.buffs_label = tk.Label(card, textvariable=self.buffs_var, bg=PANEL_BG, fg=HP_COLOR,
+                                    font=(UI_FONT, 9), wraplength=290, justify='left')
+        self.buffs_label.pack(anchor='w', padx=10, pady=(0, 4))
+
+        ttk.Label(card, text='Debuffs', style='Muted.TLabel').pack(
+            anchor='w', padx=10, pady=(0, 0))
+        self.debuffs_var = tk.StringVar(value='(none)')
+        self.debuffs_label = tk.Label(card, textvariable=self.debuffs_var, bg=PANEL_BG, fg=HP_LOW_COLOR,
+                                      font=(UI_FONT, 9), wraplength=290, justify='left')
+        self.debuffs_label.pack(anchor='w', padx=10, pady=(0, 10))
+        self.stats_box = tk.Frame(card, bg=PANEL_BG)
+        if self.show_stats:
+            self.stats_box.pack(fill='x', padx=10, pady=(0, 10))
+        self._draw_stats(None)
+        # In a wider pop-out the buff lists use the room.
+        card.bind('<Configure>', lambda e: [l.config(wraplength=max(200, e.width - 30))
+                                            for l in (self.buffs_label, self.debuffs_label)])
+
+    def update_payload(self, payload):
+        player = payload.get('player') or {}
+        self.name_var.set(player.get('name', '--') or '--')
+        job = player.get('job', '') or ''
+        subjob = player.get('subjob', '') or ''
+        level = player.get('level', '')
+        job_text = job
+        if subjob:
+            job_text += '/' + subjob
+        if level:
+            job_text += '  Lv.%s' % level
+        self.job_var.set(job_text or '--')
+
+        self.hp_bar.set(player.get('currentHp', 0), player.get('maxHp', 0) or 1)
+        self.mp_bar.set(player.get('currentMp', 0), player.get('maxMp', 0) or 1)
+        tp = player.get('tp', 0) or 0
+        # TP caps out at 3000 in FFXI (100% -> Skillchain/WS ready range).
+        self.tp_bar.set(tp, 3000, label='TP %s' % tp)
+        self.zone_var.set(player.get('location', '--') or '--')
+
+        buffs = player.get('activeBuffs') or []
+
+        def format_buff(b):
+            label = b.get('name') or ('#%s' % b.get('id'))
+            remaining = b.get('secondsRemaining')
+            if isinstance(remaining, (int, float)):
+                minutes, secs = divmod(int(remaining), 60)
+                label = '%s (%d:%02d)' % (label, minutes, secs)
+            return label
+        buff_names = [format_buff(b) for b in buffs if isinstance(b, dict) and not b.get('harmful')]
+        debuff_names = [format_buff(b) for b in buffs if isinstance(b, dict) and b.get('harmful')]
+        self.buffs_var.set(', '.join(buff_names) if buff_names else '(none)')
+        self.debuffs_var.set(', '.join(debuff_names) if debuff_names else '(none)')
+        self._last_stats = payload.get('stats') or player.get('stats')
+        if self.show_stats:
+            self._draw_stats(self._last_stats)
+
+    # -- Stats section -------------------------------------------------
+
+    def _set_show_stats(self, on):
+        self.show_stats = bool(on)
+        settings = load_viewer_settings()
+        settings['playerStats'] = self.show_stats
+        save_viewer_settings(settings)
+        if self.show_stats:
+            self.stats_box.pack(fill='x', padx=10, pady=(0, 10))
+            self._stats_key = None
+            self._draw_stats(self._last_stats)
+        else:
+            self.stats_box.pack_forget()
+
+    def _section(self, parent, title, note=None):
+        tk.Label(parent, text=title, bg=PANEL_BG, fg=GOLD, font=(UI_FONT, 8, 'bold'),
+                 anchor='w').pack(fill='x', pady=(6, 0))
+        tk.Frame(parent, bg=PANEL_BORDER, height=1).pack(fill='x', pady=(1, 3))
+        if note:
+            tk.Label(parent, text=note, bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 8), anchor='w',
+                     justify='left', wraplength=290).pack(fill='x', pady=(0, 3))
+        grid = tk.Frame(parent, bg=PANEL_BG)
+        grid.pack(fill='x')
+        for col in (0, 4):
+            grid.grid_columnconfigure(col, weight=1)
+        grid.grid_columnconfigure(3, minsize=14)
+        return grid
+
+    def _cell(self, grid, row, col, item, merge=False):
+        if not item:
+            return
+        label, value, extra, color = item
+        if merge and extra:
+            # Value and cap note in one label, so two columns fit the sidebar.
+            value, extra = '%s %s' % (value, extra), ''
+            color = color if color == 'cap' else None
+        fg = {'cap': HP_COLOR, 'muted': MUTED}.get(color, TEXT)
+        tk.Label(grid, text=label, bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 9), anchor='w').grid(
+            row=row, column=col, sticky='w')
+        tk.Label(grid, text=value, bg=PANEL_BG, fg=TEXT if color == 'muted' and extra else fg,
+                 font=(UI_FONT, 9), anchor='e').grid(row=row, column=col + 1, sticky='e')
+        tk.Label(grid, text=extra, bg=PANEL_BG, fg=fg if extra else MUTED, font=(UI_FONT, 8),
+                 anchor='w').grid(row=row, column=col + 2, sticky='w', padx=(3, 0))
+
+    def _draw_stats(self, stats):
+        game, gear = stats_rows(stats)
+        key = repr((game, gear))
+        if key == self._stats_key:
+            return
+        self._stats_key = key
+        for w in self.stats_box.winfo_children():
+            w.destroy()
+        grid = self._section(self.stats_box, 'TOTALS FROM THE GAME')
+        for r, (left, right) in enumerate(game):
+            self._cell(grid, r, 0, left)
+            self._cell(grid, r, 4, right)
+        grid = self._section(self.stats_box, 'FROM YOUR GEAR',
+                             'The game has no total for these. Job traits, merits and buffs '
+                             'aren\u2019t counted. PDT and MDT include DT.')
+        if not gear:
+            tk.Label(grid, text='(nothing on your gear)', bg=PANEL_BG, fg=MUTED,
+                     font=(UI_FONT, 9)).grid(row=0, column=0, columnspan=7, sticky='w')
+        half = (len(gear) + 1) // 2
+        for r in range(half):
+            self._cell(grid, r, 0, gear[r], merge=True)
+            if r + half < len(gear):
+                self._cell(grid, r, 4, gear[r + half], merge=True)
+
+
+class TargetView(tk.Frame):
+    """Your target: name, HP, distance, what it's casting or readying, its
+    debuffs, and the skillchain helper. Docked in the sidebar, or in its
+    own window."""
+
+    def __init__(self, master, on_popout=None):
+        super().__init__(master, bg=BG)
+        card = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER, highlightthickness=1)
+        card.pack(fill='both', expand=True)
+        self.target_card = card
+        panel_header(card, 'TARGET', on_popout)
+
+        row = tk.Frame(card, bg=PANEL_BG)
+        row.pack(fill='x', padx=10, pady=(4, 4))
+        self.target_name_var = tk.StringVar(value='(no target)')
+        ttk.Label(row, textvariable=self.target_name_var, style='Panel.TLabel',
+                  font=(UI_FONT, 12)).pack(side='left')
+        self.target_distance_var = tk.StringVar(value='')
+        ttk.Label(row, textvariable=self.target_distance_var, style='Muted.TLabel').pack(
+            side='right')
+
+        self.target_hp_bar = StatBar(card, TARGET_COLOR)
+        self.target_hp_bar.pack(fill='x', padx=10, pady=(0, 10))
+        # What it's casting/readying, its debuffs, and the skillchain helper.
+        # Shown only while there's something to show.
+        self.target_doing = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['cast'],
+                                     font=(UI_FONT, 10, 'bold'), anchor='w', justify='left', wraplength=300)
+        self.target_debuffs = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['buff'],
+                                       font=(UI_FONT, 9), anchor='w', justify='left', wraplength=300)
+        self.sc_box = tk.Frame(card, bg=INSET_BG, highlightthickness=1, highlightbackground=GOLD)
+        self.sc_title = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=GOLD_LIGHT, font=(UI_FONT, 9, 'bold'),
+                                 anchor='w', justify='left', wraplength=290)
+        self.sc_title.pack(fill='x', padx=6, pady=(4, 2))
+        # Elements that magic burst the skillchain that just formed.
+        self.sc_burst = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=combat.BATTLE_DEFAULT_COLORS['mb'],
+                                 font=(UI_FONT, 9, 'bold'), anchor='w', justify='left', wraplength=290)
+        self.sc_bar = StatBar(self.sc_box, combat.BATTLE_DEFAULT_COLORS['sc'], height=14)
+        self.sc_bar.pack(fill='x', padx=6)
+        self.sc_closers = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=TEXT, font=(UI_FONT, 9),
+                                   anchor='w', justify='left', wraplength=290)
+        self.sc_closers.pack(fill='x', padx=6, pady=(2, 5))
+        card.bind('<Configure>', lambda e: [l.config(wraplength=max(200, e.width - 30))
+                                            for l in (self.target_doing, self.target_debuffs, self.sc_title,
+                                                      self.sc_burst, self.sc_closers)])
+        self._target_info = None
+        self._sc_window = None
+        self._target_received = time.monotonic()
+        self._sc_clock = SmoothCountdown()   # when the skillchain started, smoothed
+        self._tick()
+
+    @staticmethod
+    def sc_key(sc):
+        return (sc.get('ws'), sc.get('by'), sc.get('step'))
+
+    def update_payload(self, payload):
+        target = payload.get('target')
+        if target:
+            self.target_name_var.set(target.get('name', '?'))
+            hpp = target.get('hpp', 0) or 0
+            self.target_hp_bar.set_fraction(hpp / 100.0, label='%s%%' % hpp)
+            distance = target.get('distance')
+            self.target_distance_var.set(
+                '%.1f\u2019' % distance if isinstance(distance, (int, float)) else '')
+        else:
+            self.target_name_var.set('(no target)')
+            self.target_hp_bar.set_fraction(0, label='')
+            self.target_distance_var.set('')
+        info, sc = payload.get('targetInfo'), payload.get('scWindow')
+        self._target_info = info if isinstance(info, dict) and target else None
+        self._sc_window = sc if isinstance(sc, dict) and target else None
+        now = time.monotonic()
+        self._target_received = now
+        if self._sc_window is not None and isinstance(self._sc_window.get('age'), (int, float)):
+            key = self.sc_key(self._sc_window)
+            # "ends" here is when the skillchain window started (age ago).
+            self._sc_clock.feed(key, -self._sc_window['age'], now)
+            self._sc_clock.keep({key})
+        else:
+            self._sc_clock.keep(set())
+
+    def _sc_age(self, sc, now):
+        start = self._sc_clock.left(self.sc_key(sc), now)
+        if start is not None:
+            return -start
+        return (sc.get('age') or 0) + (now - self._target_received)
+
+    def _tick(self):
+        try:
+            if not self.winfo_exists():
+                return
+            self._draw_target_extras()
+            # Fast while a skillchain countdown is showing, so it moves smoothly.
+            self.after(40 if self._sc_window else 200, self._tick)
+        except tk.TclError:
+            return  # the app is closing
+
+    def _draw_target_extras(self):
+        now = time.monotonic()
+        elapsed = now - self._target_received
+        info, sc = self._target_info or {}, self._sc_window
+        doing = info.get('doing') if isinstance(info.get('doing'), dict) else None
+        text = ''
+        if doing:
+            verb = 'Casting' if doing.get('k') == 'casting' else 'Readying'
+            text = '%s %s' % (verb, doing.get('n') or '?')
+        self._show(self.target_doing, text, before=self.target_debuffs)
+        parts = []
+        for d in info.get('debuffs') or []:
+            left = d.get('left')
+            if isinstance(left, (int, float)):
+                left -= elapsed
+                parts.append('%s %s' % (d.get('n'), fmt_secs(max(0, left)) if left > 0 else '(due)'))
+            else:
+                parts.append(str(d.get('n')))
+        self._show(self.target_debuffs, ('Debuffs: ' + ', '.join(parts)) if parts else '', before=self.sc_box)
+        if not sc:
+            if self.sc_box.winfo_ismapped():
+                self.sc_box.pack_forget()
+            return
+        age = self._sc_age(sc, now)
+        opens, closes = sc.get('opens') or 3, sc.get('closes') or 10
+        if age > closes:
+            self._sc_window = None
+            self.sc_box.pack_forget()
+            return
+        made = sc.get('result')
+        props = ', '.join(sc.get('props') or []) or '?'
+        if made:
+            head = 'Skillchain! %s' % made
+        else:
+            head = 'Opener: %s' % props
+        who = '%s (%s)' % (sc.get('ws') or '?', sc.get('by') or '?')
+        who = ('Step %s: %s' % (sc.get('step'), who)) if made else ('from %s' % who)
+        elements = combat.burst_elements(made) if made else ()
+        burst_text = ('Burst: ' + ', '.join(elements)) if elements else ''
+        if self.sc_burst.cget('text') != burst_text:
+            self.sc_burst.config(text=burst_text)
+        if burst_text and not self.sc_burst.winfo_ismapped():
+            self.sc_burst.pack(fill='x', padx=6, pady=(0, 2), before=self.sc_bar)
+        elif not burst_text and self.sc_burst.winfo_ismapped():
+            self.sc_burst.pack_forget()
+        if age < opens:
+            title = '%s \u2014 opens in %s\n%s' % (head, fmt_secs(opens - age), who)
+            self.sc_bar.set_fraction(0, label='opens in %s' % fmt_secs(opens - age))
+        else:
+            left = closes - age
+            title = '%s \u2014 %s left\n%s' % (head, fmt_secs(left), who)
+            self.sc_bar.set_fraction(left / max(closes - opens, 0.1), label=fmt_secs(left))
+        if self.sc_title.cget('text') != title:
+            self.sc_title.config(text=title)
+        closers = sc.get('closers') or []
+        if sc.get('closed'):
+            # Level 4 or the fifth step: nothing can continue it.
+            text = 'Chain complete: magic burst now.'
+        elif closers:
+            lines = ['%s \u2192 %s (Lv.%s)' % (c.get('n'), c.get('r'), c.get('l')) for c in closers[:3]]
+            more = '\n(+%d more)' % (len(closers) - 3) if len(closers) > 3 else ''
+            text = '\n'.join(lines) + more
+        else:
+            text = 'None of your weapon skills close it.'
+        if self.sc_closers.cget('text') != text:
+            self.sc_closers.config(text=text)
+        if not self.sc_box.winfo_ismapped():
+            self.sc_box.pack(fill='x', padx=10, pady=(0, 10))
+
+    def _show(self, label, text, before=None):
+        if label.cget('text') != text:
+            label.config(text=text)
+        if text and not label.winfo_ismapped():
+            where = {'before': before} if before is not None and before.winfo_ismapped() else {}
+            label.pack(fill='x', padx=10, pady=(0, 6), **where)
+        elif not text and label.winfo_ismapped():
+            label.pack_forget()
+
+
+def panel_header(card, title, on_popout):
+    """A sidebar panel's title, with a small Pop out button when docked."""
+    row = tk.Frame(card, bg=PANEL_BG)
+    row.pack(fill='x', padx=10, pady=(6, 0))
+    ttk.Label(row, text=title, style='Muted.TLabel', font=(UI_FONT, 9, 'bold')).pack(side='left')
+    if on_popout is not None:
+        tk.Button(row, text='\u21f1 Pop out', command=on_popout, relief='flat', bd=0, cursor='hand2',
+                  bg=PANEL_BG, fg=MUTED, activebackground=PANEL_BG, activeforeground=GOLD_LIGHT,
+                  font=(UI_FONT, 8)).pack(side='right')
+    return row
 
 
 def fmt_secs(secs):
@@ -3649,6 +4353,425 @@ class MeterView(tk.Frame):
             self.refresh()
 
 
+class HealerView(tk.Frame):
+    """Your party with their HP and the status ailments on each of them,
+    beside the spell that removes it."""
+
+    ROW_H = 46
+    KIND_COLOR = {'na': '#9fd6ff', 'erase': '#c7b3ff', 'hint': MUTED, None: MUTED}
+
+    def __init__(self, master):
+        super().__init__(master, bg=BG)
+        head = tk.Frame(self, bg=BG)
+        head.pack(fill='x', padx=10, pady=(10, 4))
+        tk.Label(head, text='HEALER', bg=BG, fg=MUTED, font=(UI_FONT, 9, 'bold')).pack(side='left')
+        self.summary = tk.Label(head, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
+        self.summary.pack(side='right')
+        self.hint = tk.Label(self, text='', bg=BG, fg=GOLD_LIGHT, font=(UI_FONT, 10), anchor='w', justify='left')
+        self.hint.pack(fill='x', padx=10)
+        wrap = tk.Frame(self, bg=INSET_BG, highlightthickness=1, highlightbackground=INSET_BORDER)
+        wrap.pack(fill='both', expand=True, padx=10, pady=(2, 10))
+        self.canvas = tk.Canvas(wrap, bg=INSET_BG, highlightthickness=0)
+        bar = ttk.Scrollbar(wrap, orient='vertical', command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side='right', fill='y')
+        self.canvas.pack(side='left', fill='both', expand=True)
+        self.canvas.bind('<Configure>', lambda e: self._draw(force=True))
+        self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(int(-e.delta / 120), 'units'))
+        self.rows = None
+        self._sig = None
+
+    def update_payload(self, payload):
+        if not isinstance(payload.get('partyMembers'), list) and not payload.get('player'):
+            return
+        self.rows = healer.healer_rows(payload)
+        self._draw()
+
+    @staticmethod
+    def hp_color(hpp):
+        return HP_COLOR if hpp >= 75 else HP_MID_COLOR if hpp >= 50 else HP_ORANGE_COLOR if hpp >= 25 else HP_LOW_COLOR
+
+    def _draw(self, force=False):
+        c = self.canvas
+        width = max(320, c.winfo_width())
+        sig = repr((self.rows, width))
+        if sig == self._sig and not force:
+            return
+        self._sig = sig
+        c.delete('all')
+        rows = self.rows
+        if rows is None:
+            c.create_text(12, 14, anchor='nw', text='Waiting for the game...', fill=MUTED, font=(UI_FONT, 10))
+            self.summary.config(text='')
+            self.hint.config(text='')
+            return
+        hurt = sum(1 for r in rows if r['hpp'] < 75 and not r['away'])
+        ailing = sum(1 for r in rows if r['ails'])
+        bits = []
+        if hurt:
+            bits.append('%d hurt' % hurt)
+        if ailing:
+            bits.append('%d with ailments' % ailing)
+        self.summary.config(text='  ·  '.join(bits) or 'everyone OK')
+        es = healer.esuna_hint(rows)
+        self.hint.config(text=('%s on %s: Esuna clears it from all of them (needs Afflatus Misery, '
+                               'or you having it too)' % (es['ail'].title(), ', '.join(es['who']))) if es else '')
+        y = 6
+        name_w, bar_x = 150, 160
+        bar_w = max(120, min(260, width - bar_x - 220))
+        for r in rows:
+            dim = r['away'] or r['far']
+            name_fg = MUTED if dim else (GOLD_LIGHT if r['hpp'] < 50 else TEXT)
+            c.create_text(10, y + 2, anchor='nw', text=r['name'], fill=name_fg, font=(UI_FONT, 11, 'bold'))
+            sub = r['job'] + (' (trust)' if r['trust'] else '')
+            if r['away']:
+                sub = (sub + '  ' if sub else '') + 'other zone'
+            elif r['dist'] is not None and r['dist'] > 0:
+                sub = (sub + '  ' if sub else '') + "%.1f'" % r['dist'] + ('  out of range' if r['far'] else '')
+            c.create_text(10, y + 22, anchor='nw', text=sub, fill=HP_LOW_COLOR if r['far'] else MUTED,
+                          font=(UI_FONT, 8))
+            # HP bar
+            c.create_rectangle(bar_x, y + 4, bar_x + bar_w, y + 20, fill=BG, outline=INSET_BORDER)
+            if r['hpp'] > 0:
+                c.create_rectangle(bar_x + 1, y + 5, bar_x + 1 + (bar_w - 2) * r['hpp'] / 100.0, y + 19,
+                                   fill=self.hp_color(r['hpp']) if not r['away'] else '#56607e', outline='')
+            hp_text = '%s%%' % r['hpp']
+            if isinstance(r['hp'], (int, float)) and r['hp']:
+                hp_text = '%s  (%s%%)' % (r['hp'], r['hpp'])
+            c.create_text(bar_x + bar_w / 2, y + 12, text=hp_text, fill='#0b1530' if r['hpp'] > 45 else TEXT,
+                          font=(UI_FONT, 9, 'bold'))
+            if r['mpp'] is not None:
+                c.create_rectangle(bar_x, y + 24, bar_x + bar_w, y + 29, fill=BG, outline='')
+                c.create_rectangle(bar_x, y + 24, bar_x + bar_w * r['mpp'] / 100.0, y + 29, fill=MP_COLOR, outline='')
+            # ailments
+            ax = bar_x + bar_w + 14
+            if r['ails']:
+                line_y = y + 2
+                for a in r['ails']:
+                    text = a['name'].title() + ('  →  ' + a['spell'] if a['spell'] else '')
+                    fg = self.KIND_COLOR.get(a['kind'], MUTED)
+                    item = c.create_text(ax, line_y, anchor='nw', text=text, fill=fg,
+                                         font=(UI_FONT, 10, 'bold' if a['kind'] == 'na' else 'normal'))
+                    bx = c.bbox(item)
+                    if bx and bx[2] > width - 10 and ax > bar_x + bar_w + 14:
+                        c.delete(item)
+                        line_y += 16
+                        ax = bar_x + bar_w + 14
+                        item = c.create_text(ax, line_y, anchor='nw', text=text, fill=fg,
+                                             font=(UI_FONT, 10, 'bold' if a['kind'] == 'na' else 'normal'))
+                        bx = c.bbox(item)
+                    ax = (bx[2] if bx else ax) + 14
+            y += self.ROW_H
+            c.create_line(8, y - 4, width - 8, y - 4, fill='#18254a')
+        c.configure(scrollregion=(0, 0, width, y + 4))
+
+
+class TreasureView(tk.Frame):
+    """The treasure pool: each item with a countdown until it drops, the
+    highest lot, and who has lotted or passed (and who hasn't yet)."""
+
+    def __init__(self, master):
+        super().__init__(master, bg=BG)
+        head = tk.Frame(self, bg=BG)
+        head.pack(fill='x', padx=10, pady=(10, 4))
+        tk.Label(head, text='TREASURE POOL', bg=BG, fg=MUTED, font=(UI_FONT, 9, 'bold')).pack(side='left')
+        self.count_label = tk.Label(head, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
+        self.count_label.pack(side='right')
+        # Drawn on a canvas, not a text box: the countdowns change every
+        # second, and a text box re-snaps its scroll position on every
+        # change, which made the list jump while you were scrolling it.
+        self.canvas = tk.Canvas(self, bg=INSET_BG, highlightthickness=1, highlightbackground=INSET_BORDER)
+        scroll = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right', fill='y', padx=(0, 10), pady=(0, 10))
+        self.canvas.pack(fill='both', expand=True, padx=(10, 0), pady=(0, 10))
+        c = self.canvas
+        def wheel(e):
+            if c.yview() != (0.0, 1.0):
+                c.yview_scroll(int(-e.delta / 40), 'units')
+        c.configure(yscrollincrement=8)
+        c.bind('<Enter>', lambda e: c.bind_all('<MouseWheel>', wheel))
+        c.bind('<Leave>', lambda e: c.unbind_all('<MouseWheel>'))
+        c.bind('<Configure>', lambda e: self._width_changed(e.width))
+        self._width = None
+        self._clocks = []         # (canvas item, row number) for each countdown
+        self.pool = None          # None = no data yet (or an older addon)
+        self.recent = []
+        self.party = []           # names who can lot (not trusts)
+        self.received = time.monotonic()
+        self._sig = None
+        self._tick()
+
+    def update_payload(self, payload):
+        tr = payload.get('treasure')
+        if isinstance(tr, dict):
+            self.pool = sorted((e for e in (tr.get('pool') or []) if isinstance(e, dict)),
+                               key=lambda e: (e.get('left') if isinstance(e.get('left'), (int, float)) else 1e9,
+                                              e.get('slot') if isinstance(e.get('slot'), int) else 99))
+            self.recent = [e for e in (tr.get('recent') or []) if isinstance(e, dict)]
+            self.received = time.monotonic()
+        members = payload.get('partyMembers')
+        if isinstance(members, list):
+            self.party = [m.get('name') for m in members if isinstance(m, dict) and m.get('name')
+                          and not m.get('trust')]
+
+    def _tick(self):
+        try:
+            if not self.winfo_exists():
+                return
+            self._draw()
+            self.after(500, self._tick)
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def lot_lines(entry, party):
+        """One line per person for a pool item: lots (highest first), then
+        who hasn't lotted yet, then who passed, each alphabetical.
+        Returns [(text, tag)]: 'best' for the highest lot."""
+        lots, passed = {}, set()
+        for l in entry.get('lots') or []:
+            if not isinstance(l, dict) or not l.get('n'):
+                continue
+            if l.get('pass'):
+                passed.add(l['n'])
+            elif isinstance(l.get('lot'), (int, float)):
+                lots[l['n']] = l['lot']
+        # the game's own "highest lot" (it may be someone we didn't see lot)
+        if entry.get('hi') and isinstance(entry.get('hilot'), (int, float)) and entry['hi'] not in passed:
+            lots[entry['hi']] = max(lots.get(entry['hi'], 0), entry['hilot'])
+        out = []
+        for i, (n, lot) in enumerate(sorted(lots.items(), key=lambda kv: (-kv[1], kv[0] != entry.get('hi'), kv[0].lower()))):
+            out.append(('%s  %d' % (n, lot), 'best' if i == 0 else 'lots'))
+        for n in sorted((n for n in party if n not in lots and n not in passed), key=str.lower):
+            out.append(('%s  not lotted yet' % n, 'wait'))
+        for n in sorted(passed, key=str.lower):
+            out.append(('%s  passed' % n, 'pass'))
+        return out
+
+    @staticmethod
+    def countdown(left):
+        left = max(0, int(left))
+        return '%d:%02d' % divmod(left, 60)
+
+    # Look of each kind of line: (font, colour, indent, space above)
+    STYLES = {
+        'item': ((UI_FONT, 12), GOLD_LIGHT, 0, 8), 'best': ((UI_FONT, 10, 'bold'), HP_COLOR, 18, 0),
+        'lots': ((UI_FONT, 10), TEXT, 18, 0), 'pass': ((UI_FONT, 10), MUTED, 18, 0),
+        'wait': ((UI_FONT, 10, 'italic'), MUTED, 18, 0), 'head': ((UI_FONT, 9, 'bold'), MUTED, 0, 14),
+        'done': ((UI_FONT, 10), MUTED, 6, 0), 'empty': ((UI_FONT, 10), MUTED, 0, 0),
+    }
+    CLOCK_COLORS = {'time': TEXT, 'soon': '#e8995a', 'urgent': HP_LOW_COLOR}
+
+    def _width_changed(self, width):
+        if width != self._width:
+            self._width = width
+            self._sig = None      # wrap to the new width
+            self._draw()
+
+    @staticmethod
+    def countdown_tag(left):
+        return 'urgent' if left < 60 else 'soon' if left < 120 else 'time'
+
+    def _rows(self):
+        elapsed = time.monotonic() - self.received
+        return [(e, (e.get('left') or 0) - elapsed if isinstance(e.get('left'), (int, float)) else None)
+                for e in (self.pool or [])]
+
+    def _draw(self):
+        rows = self._rows()
+        pool = self.pool or []
+        # Everything except the countdowns: the list is only rebuilt when this
+        # changes. The countdowns are changed in place each second.
+        sig = repr(([(e.get('slot'), e.get('name'), e.get('count'), e.get('hi'), e.get('hilot'), e.get('lots'),
+                      left is not None) for e, left in rows],
+                    [(r.get('name'), r.get('winner')) for r in self.recent], self.party, self.pool is None))
+        c = self.canvas
+        if sig == self._sig:
+            for item, i in self._clocks:
+                left = rows[i][1]
+                text, color = self.countdown(left), self.CLOCK_COLORS[self.countdown_tag(left)]
+                if c.itemcget(item, 'text') != text:
+                    c.itemconfigure(item, text=text)
+                if c.itemcget(item, 'fill') != color:
+                    c.itemconfigure(item, fill=color)
+            return
+        self._sig = sig
+        top = c.canvasy(0)          # where you've scrolled to, in pixels
+        c.delete('all')
+        self._clocks = []
+        width = max(self._width or c.winfo_width(), 120)
+        y = [8]
+
+        def line(text, style, x_extra=0):
+            font, color, indent, above = self.STYLES[style]
+            y[0] += above
+            x = 10 + indent + x_extra
+            item = c.create_text(x, y[0], anchor='nw', text=text, font=font, fill=color, width=max(40, width - x - 10))
+            return item
+
+        def below(item):
+            y[0] = c.bbox(item)[3] + 2
+
+        self.count_label.config(text=('%d item%s' % (len(pool), '' if len(pool) == 1 else 's')) if pool else '')
+        if self.pool is None:
+            below(line('Waiting for the game... (the treasure pool needs the 1.3.0 addon)', 'empty'))
+        elif not pool:
+            below(line('The treasure pool is empty.', 'empty'))
+        for i, (e, left) in enumerate(rows):
+            name = line(e.get('name') or '?', 'item')
+            if left is not None:
+                x = c.bbox(name)[2] + 14
+                clock = c.create_text(x, y[0], anchor='nw', text=self.countdown(left),
+                                      font=(UI_FONT, 12, 'bold'), fill=self.CLOCK_COLORS[self.countdown_tag(left)])
+                self._clocks.append((clock, i))
+                # leave room for the widest time so "until it drops" never moves
+                x2 = x + c.tk.call('font', 'measure', (UI_FONT, 12, 'bold'), '00:00') + 6
+                c.create_text(x2, y[0] + 3, anchor='nw', text='until it drops', font=(UI_FONT, 10), fill=MUTED)
+            below(name)
+            for text, tag in self.lot_lines(e, self.party):
+                below(line(text, tag))
+        if self.recent:
+            below(line('JUST LEFT THE POOL', 'head'))
+            y[0] += 2
+            for r in self.recent:
+                nm = r.get('name') or '?'
+                if r.get('winner'):
+                    text = '%s  →  %s%s' % (nm, r['winner'], ' (%s)' % r['lot'] if r.get('lot') else '')
+                else:
+                    text = '%s  →  nobody lotted, it was lost' % nm
+                below(line(text, 'done'))
+        total = y[0] + 8
+        c.configure(scrollregion=(0, 0, width, total))
+        if total > 0:
+            c.yview_moveto(max(0.0, top) / total)
+
+
+class InventoryView(tk.Frame):
+    """Every bag (inventory, Mog Safe, Storage, Locker, Satchel, Sack,
+    Case, Wardrobes) with its free slots, and a search across all of them."""
+
+    def __init__(self, master, get_store):
+        super().__init__(master, bg=BG)
+        self.get_store = get_store      # returns the inventory of the character on screen
+        self._rev = None
+        head = tk.Frame(self, bg=BG)
+        head.pack(fill='x', padx=10, pady=(10, 4))
+        tk.Label(head, text='INVENTORY', bg=BG, fg=MUTED, font=(UI_FONT, 9, 'bold')).pack(side='left')
+        self.gil_label = tk.Label(head, text='', bg=BG, fg=GOLD_LIGHT, font=(UI_FONT, 10))
+        self.gil_label.pack(side='right')
+        bar = tk.Frame(self, bg=BG)
+        bar.pack(fill='x', padx=10, pady=(0, 6))
+        tk.Label(bar, text='Search all bags:', bg=BG, fg=TEXT, font=(UI_FONT, 9)).pack(side='left')
+        self.query = tk.StringVar()
+        entry = ttk.Entry(bar, textvariable=self.query, width=30)
+        entry.pack(side='left', padx=(6, 4))
+        entry.bind('<Escape>', lambda e: self.query.set(''))
+        ttk.Button(bar, text='✕', width=3, command=lambda: self.query.set('')).pack(side='left')
+        self.result_label = tk.Label(bar, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
+        self.result_label.pack(side='left', padx=(10, 0))
+        self.query.trace_add('write', lambda *a: self._fill_items())
+
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
+        self.bags = ttk.Treeview(body, columns=('used', 'free'), show='tree headings', height=17,
+                                 selectmode='browse')
+        self.bags.heading('#0', text='Bag')
+        self.bags.heading('used', text='Used')
+        self.bags.heading('free', text='Free')
+        self.bags.column('#0', width=150)
+        self.bags.column('used', width=64, anchor='e')
+        self.bags.column('free', width=48, anchor='e')
+        self.bags.pack(side='left', fill='y')
+        self.bags.tag_configure('full', foreground=HP_LOW_COLOR)
+        self.bags.tag_configure('nearly', foreground='#e8995a')
+        self.bags.tag_configure('waiting', foreground=MUTED)
+        self.bags.bind('<<TreeviewSelect>>', lambda e: self._fill_items())
+        right = tk.Frame(body, bg=BG)
+        right.pack(side='left', fill='both', expand=True, padx=(10, 0))
+        self.items = ttk.Treeview(right, columns=('count', 'bag'), show='headings', selectmode='browse')
+        self.items.heading('count', text='Count')
+        self.items.heading('bag', text='Bag')
+        self.items['columns'] = ('name', 'count', 'bag')
+        self.items['displaycolumns'] = ('name', 'count', 'bag')
+        self.items.heading('name', text='Item')
+        self.items.heading('count', text='Count')
+        self.items.heading('bag', text='Bag')
+        self.items.column('name', width=240)
+        self.items.column('count', width=60, anchor='e')
+        self.items.column('bag', width=140)
+        scroll = ttk.Scrollbar(right, orient='vertical', command=self.items.yview)
+        self.items.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right', fill='y')
+        self.items.pack(side='left', fill='both', expand=True)
+        self.empty = tk.Label(self, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
+        self.empty.pack(anchor='w', padx=10, pady=(0, 6))
+        self._tick()
+
+    def update_payload(self, payload):
+        pass        # the roster collects the bags; _tick redraws when they change
+
+    def _tick(self):
+        try:
+            if not self.winfo_exists():
+                return
+            store = self.get_store()
+            if store['rev'] != self._rev:
+                self._rev = store['rev']
+                self._fill_bags(store)
+                self._fill_items()
+            self.after(500, self._tick)
+        except tk.TclError:
+            pass
+
+    def _fill_bags(self, store):
+        sel = self.bags.selection()
+        sel = sel[0] if sel else '__all__'
+        self.bags.delete(*self.bags.get_children())
+        bags = multi.inventory_bags(store)
+        total_used = sum(b['used'] or 0 for b in bags)
+        total_max = sum(b['max'] or 0 for b in bags)
+        self.bags.insert('', 'end', iid='__all__', text='All bags',
+                         values=('%d/%d' % (total_used, total_max) if total_max else '', max(0, total_max - total_used)
+                                 if total_max else ''))
+        for b in bags:
+            if b['it'] is None:
+                self.bags.insert('', 'end', iid=b['b'], text=b['n'], values=('...', ''), tags=('waiting',))
+                continue
+            tag = 'full' if b['free'] == 0 else 'nearly' if b['free'] <= 5 else ''
+            self.bags.insert('', 'end', iid=b['b'], text=b['n'], values=('%d/%d' % (b['used'], b['max']), b['free']),
+                             tags=(tag,) if tag else ())
+        self.bags.selection_set(sel if self.bags.exists(sel) else '__all__')
+        gil = store.get('gil')
+        self.gil_label.config(text='{:,} gil'.format(int(gil)) if isinstance(gil, (int, float)) else '')
+        if not bags:
+            self.empty.config(text='Waiting for the game... (the inventory needs the 1.3.0 addon; bags arrive one '
+                                   'a second, so the first full list takes a few seconds)')
+        else:
+            missing = sum(1 for b in bags if b['it'] is None)
+            self.empty.config(text=('Still receiving %d bag%s...' % (missing, '' if missing == 1 else 's'))
+                              if missing else '')
+
+    def _fill_items(self):
+        store = self.get_store()
+        sel = self.bags.selection()
+        bag_key = sel[0] if sel and sel[0] != '__all__' else None
+        query = self.query.get()
+        rows = multi.inventory_search(store, query, None if query.strip() else bag_key)
+        self.items.delete(*self.items.get_children())
+        for i, (name, count, bag) in enumerate(rows):
+            self.items.insert('', 'end', iid=str(i), values=(name, count, bag))
+        if query.strip():
+            total = sum(c for _n, c, _b in rows)
+            self.result_label.config(text='No matches' if not rows else
+                                     '%d found in %d bag%s (%s in all)' % (
+                                         len(rows), len({b for _n, _c, b in rows}),
+                                         '' if len({b for _n, _c, b in rows}) == 1 else 's', total),
+                                     fg=HP_LOW_COLOR if not rows else MUTED)
+        else:
+            self.result_label.config(text='', fg=MUTED)
+
+
 class TimersView(tk.Frame):
     """Your job ability and spell recast timers, counting down."""
 
@@ -3661,23 +4784,29 @@ class TimersView(tk.Frame):
         self.recasts = None          # None = addon too old / no data yet
         self.received = time.monotonic()
         self.longest = {}            # name -> longest time seen, for the bar length
+        self.clock = SmoothCountdown()
         self._tick()
 
     def update_payload(self, payload):
         if 'recasts' in payload or 'battle' in payload:
             self.recasts = [r for r in (payload.get('recasts') or []) if isinstance(r, dict)]
-            self.received = time.monotonic()
+            now = self.received = time.monotonic()
+            names = set()
             for r in self.recasts:
                 n = r.get('n')
                 if isinstance(r.get('s'), (int, float)):
                     self.longest[n] = max(self.longest.get(n, 0), r['s'])
+                    self.clock.feed(n, r['s'], now, *recast_range(r))
+                    names.add(n)
+            self.clock.keep(names)
 
     def _tick(self):
         try:
             if not self.winfo_exists():
                 return
             self._draw()
-            self.after(200, self._tick)
+            # 25 frames a second while something is counting down.
+            self.after(40 if self.clock.ends else 250, self._tick)
         except tk.TclError:
             return  # the app is closing
 
@@ -3689,8 +4818,17 @@ class TimersView(tk.Frame):
             c.create_text(14, 18, anchor='w', fill=MUTED, font=(UI_FONT, 9),
                           text='Recast timers need the updated MogWatch addon (//lua r mogwatch).')
             return
-        elapsed = time.monotonic() - self.received
-        live = [(r, r['s'] - elapsed) for r in self.recasts if isinstance(r.get('s'), (int, float)) and r['s'] - elapsed > 0]
+        now = time.monotonic()
+        live = []
+        for r in self.recasts:
+            if isinstance(r.get('s'), (int, float)):
+                left = self.clock.left(r.get('n'), now)
+                if left is None:
+                    left = r['s'] - (now - self.received)
+                if isinstance(r.get('m'), int):
+                    live.append((r, max(0.0, left)))    # Stratagems: stays until the game says all are back
+                elif left > 0:
+                    live.append((r, left))
         if not live:
             c.create_text(14, 18, anchor='w', fill=MUTED, font=(UI_FONT, 9),
                           text='Everything is ready. Abilities and spells on cooldown show up here.')
@@ -3699,10 +4837,18 @@ class TimersView(tk.Frame):
         for r, left in sorted(live, key=lambda x: x[1]):
             kind = 'Ability' if r.get('k') == 'ja' else 'Magic'
             color = TP_COLOR if r.get('k') == 'ja' else MP_COLOR
-            c.create_text(12, y + 9, anchor='w', fill=TEXT, font=(UI_FONT, 10), text=r.get('n') or '?')
+            name = r.get('n') or '?'
+            charges = isinstance(r.get('m'), int)
+            if charges:
+                # Stratagems: charges ready, and the bar is the time to the next one.
+                name = '%s  %d/%d' % (name, r.get('c') or 0, r['m'])
+            c.create_text(12, y + 9, anchor='w', fill=TEXT, font=(UI_FONT, 10), text=name)
             c.create_text(220, y + 9, anchor='w', fill=MUTED, font=(UI_FONT, 8), text=kind)
             x0, x1 = 280, w - 70
-            frac = left / max(self.longest.get(r.get('n'), left), 0.1)
+            if charges and isinstance(r.get('p'), (int, float)) and r['p'] > 0:
+                frac = left / r['p']
+            else:
+                frac = left / max(self.longest.get(r.get('n'), left), 0.1)
             c.create_rectangle(x0, y + 4, x1, y + 15, fill=BG, outline=INSET_BORDER)
             if x1 > x0:
                 c.create_rectangle(x0 + 1, y + 5, x0 + 1 + (x1 - x0 - 2) * max(0.0, min(1.0, frac)), y + 14,
@@ -3977,7 +5123,7 @@ class UpdateDialog(tk.Toplevel):
 
     def _finish(self, updated, addon_dir):
         # Reload the new addon in game, if the game is connected.
-        reloaded = self.app.command_server.send_command('//lua r mogwatch')
+        reloaded = self.app.command_server.send_all('//lua r mogwatch')
         text = 'Updated to %s. Restarting MogWatch...' % self.release['tag']
         if not reloaded:
             text += ('\nThe game isn\'t connected right now, so the addon will use the new '
@@ -4003,15 +5149,16 @@ class ViewerApp:
         self.stop_event = threading.Event()
         self.views = {}          # key -> view docked in the dashboard (None while popped out)
         self.popouts = {}        # key -> PopoutWindow currently holding that view
-        self.chat_history = []   # kept here so chat survives pop-out / dock-back
+        # Every character MogWatch hears from (several when multi-boxing),
+        # each with its own chat, battle log and damage meter -- kept here
+        # so they survive pop-out / dock-back and switching characters.
+        self.roster = multi.Roster()
         self.chat_style = ChatStyle()   # chat filters, timestamps and colors (shared by every chat view)
         self.chat_style.listen(self._chat_style_changed)
-        self.battle_history = []          # battle log lines (kept here like chat)
         self.battle_style = BattleStyle()
         self.time_style = TimeStyle()     # 12- or 24-hour timestamps (chat and battle log)
         self.player_names = combat.NameBook()   # clickable names in chat and the battle log
         self.battle_style.listen(self._battle_style_changed)
-        self.meter = combat.DamageMeter()
         self._last_payload = None
 
         root.title('MogWatch')
@@ -4023,6 +5170,8 @@ class ViewerApp:
 
         # Created before the views: the Counter panel sends commands with it.
         self.command_server = CommandServer(self.port, self.queue)
+        self.command_target = CommandTarget(
+            self.command_server, lambda: self.roster.current.key if self.roster.chars else None)
 
         # -- Header: title, connection status, stay-on-top ----------------
         header = tk.Frame(root, bg=BG)
@@ -4044,21 +5193,35 @@ class ViewerApp:
         self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
         self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
         self.app_menu.add_separator()
+        self.app_menu.add_command(label='Report a bug...', command=lambda: self._open_feedback('bug'))
+        self.app_menu.add_command(label='Suggest a change...', command=lambda: self._open_feedback('idea'))
+        self.app_menu.add_command(label='Ask a question...', command=lambda: self._open_feedback('ask'))
+        self.app_menu.add_separator()
         self.app_menu.add_command(label='About and credits', command=self._show_credits)
         self.menu_btn = ttk.Button(header, text='Menu ▾', command=self._show_app_menu)
         self.menu_btn.pack(side='right', padx=(0, 10))
         tk.Frame(root, bg=INSET_BORDER, height=1).pack(fill='x', padx=12)
 
+        # One tab per character when you play more than one (multi-box);
+        # hidden with a single character.
+        self.char_bar = tk.Frame(root, bg=BG)
+        self.char_var = tk.StringVar(value='')
+        self._char_bar_sig = None
+
         body = tk.Frame(root, bg=BG)
         body.pack(fill='both', expand=True, padx=12, pady=(8, 12))
+        self._body = body
 
         # -- Left sidebar: you, your target, your party -------------------
         sidebar = tk.Frame(body, bg=BG, width=330)
         sidebar.pack(side='left', fill='y')
         sidebar.pack_propagate(False)
         self.content_area = sidebar   # _panel() and the update notice build into this
-        self._build_player_panel()
-        self._build_target_panel()
+        # You and your target: each can pop out into its own window.
+        self.player_slot = tk.Frame(sidebar, bg=BG)
+        self.player_slot.pack(fill='x', pady=(8, 0))
+        self.target_slot = tk.Frame(sidebar, bg=BG)
+        self.target_slot.pack(fill='x', pady=(8, 0))
 
         party_head = tk.Frame(sidebar, bg=BG)
         party_head.pack(fill='x', pady=(8, 2))
@@ -4075,12 +5238,32 @@ class ViewerApp:
         main.pack(side='left', fill='both', expand=True, padx=(12, 0))
         self.notebook = ttk.Notebook(main)
         self.notebook.pack(fill='both', expand=True)
-        self.slots = {'party': self.party_slot}
-        for key, label in (('map', 'Map'), ('battle', 'Battle'), ('meter', 'Meter'), ('timers', 'Timers'),
-                           ('counter', 'Counter'), ('chat', 'Chat')):
-            frame = tk.Frame(self.notebook, bg=BG)
-            self.notebook.add(frame, text='  %s  ' % label)
-            self.slots[key] = frame
+        # Five groups along the top; a group with more than one page has a
+        # row of page buttons under its tab. self.slots holds one frame per
+        # page (and the sidebar's party list), as before.
+        self.slots = {'party': self.party_slot, 'player': self.player_slot, 'target': self.target_slot}
+        self.group_frames, self.sub_buttons = {}, {}
+        saved_pages = load_viewer_settings().get('groupPages')
+        self._group_page = {}
+        for group, label, pages in self.GROUPS:
+            gframe = tk.Frame(self.notebook, bg=BG)
+            self.notebook.add(gframe, text='  %s  ' % label)
+            self.group_frames[group] = gframe
+            if len(pages) > 1:
+                bar = tk.Frame(gframe, bg=BG)
+                bar.pack(fill='x', pady=(6, 2))
+                for key in pages:
+                    b = tk.Label(bar, text=self.PAGE_LABELS[key], bg=BUTTON_BG, fg=MUTED, font=(UI_FONT, 10),
+                                 padx=12, pady=4, cursor='hand2')
+                    b.pack(side='left', padx=(0, 4))
+                    b.bind('<Button-1>', lambda e, k=key: self.show_page(k))
+                    self.sub_buttons[key] = b
+            body = tk.Frame(gframe, bg=BG)
+            body.pack(fill='both', expand=True)
+            for key in pages:
+                self.slots[key] = tk.Frame(body, bg=BG)
+            remembered = saved_pages.get(group) if isinstance(saved_pages, dict) else None
+            self._show_in_group(group, remembered if remembered in pages else pages[0])
         self.popout_btn = ttk.Button(main, text='⇱ Pop out',
                                      command=lambda: self._toggle_popout(self._current_tab()))
         self.popout_btn.place(in_=self.notebook, relx=1.0, y=0, anchor='ne')
@@ -4092,7 +5275,7 @@ class ViewerApp:
         self.notebook.bind('<B1-Motion>', self._tab_drag, add='+')
         self.notebook.bind('<ButtonRelease-1>', self._tab_release, add='+')
 
-        for key in ('map', 'battle', 'meter', 'timers', 'counter', 'chat', 'party'):
+        for key in ('player', 'target') + self.TAB_KEYS + ('party',):
             self._dock(key)
 
         self.thread = threading.Thread(
@@ -4109,7 +5292,6 @@ class ViewerApp:
 
         root.protocol('WM_DELETE_WINDOW', self.on_close)
         self.root.after(50, self.poll_queue)
-        self.root.after(200, self._target_extras_tick)
         # A couple seconds after startup, not blocking initial UI setup --
         # this is a background convenience check, not something that
         # should hold up the app appearing.
@@ -4117,6 +5299,9 @@ class ViewerApp:
         self.root.after(1200, self._offer_shortcut_once)
 
     # -- App menu: desktop shortcut, credits ------------------------------
+
+    def _open_feedback(self, kind):
+        webbrowser.open(feedback_url(kind))
 
     def _show_app_menu(self):
         btn = self.menu_btn
@@ -4156,19 +5341,40 @@ class ViewerApp:
             self.web = mogwatch_web.WebServer(
                 types.SimpleNamespace(**globals()), port,
                 {k: settings[k] for k in ('webCode', 'webKey') if k in settings},
-                self._web_save_settings, self.command_server.send_command,
+                self._web_save_settings, self._web_send_command,
                 lambda names: self.queue.put(('watch_names', names)))
         self.web.chat_colors = dict(self.chat_style.colors)
         self.web.battle_colors = dict(self.battle_style.colors)
-        self.web.meter = self.meter
-        self.web.on_meter_reset = lambda: self.queue.put(('meter_reset', None))
+        self.web.on_meter_reset = lambda char: self.queue.put(('meter_reset', char))
+        self.web.get_inventory = self._web_inventory
         if not self.web.start():
             return False, self.web.error
-        if self._last_payload is not None:
-            # Seed devices with what's already on screen, chat history included.
-            self.web.publish(dict(self._last_payload, chat=self.chat_history[-300:],
-                                  battle=self.battle_history[-500:]))
+        # Seed devices with what's already on screen, chat history included.
+        for char in self.roster.ordered():
+            if char.payload is not None:
+                self._web_publish(char, chat=char.chat_history[-300:], battle=char.battle_history[-500:])
         return True, None
+
+    def _web_send_command(self, command_text, char=None):
+        return self.command_server.send_command(
+            command_text, char=char or (self.roster.current.key if self.roster.chars else None))
+
+    def _web_publish(self, char, chat=(), battle=()):
+        """Hands devices `char`'s latest frame as its map shows it, plus
+        any new chat and battle lines."""
+        if self.web is None or char.payload is None:
+            return
+        payload = dict(self.roster.map_payload(char), chat=list(chat), battle=list(battle))
+        self.web.publish(payload, char=char.key, meter=char.meter, chars=self.roster.summary(),
+                         default_char=self.roster.current.key, inv_rev=char.inventory['rev'])
+
+    def _web_inventory(self, char_key):
+        """A character's bags for a device (called from a server thread)."""
+        char = self.roster.chars.get(char_key)
+        if char is None:
+            return None
+        store = char.inventory
+        return {'rev': store['rev'], 'gil': store['gil'], 'bags': multi.inventory_bags(store)}
 
     def _stop_web(self):
         if self.web is not None:
@@ -4308,172 +5514,11 @@ class ViewerApp:
                   font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=10, pady=(8, 0))
         return card
 
-    def _build_player_panel(self):
-        card = self._panel('PLAYER')
-
-        name_row = tk.Frame(card, bg=PANEL_BG)
-        name_row.pack(fill='x', padx=10, pady=(4, 6))
-        self.name_var = tk.StringVar(value='--')
-        self.job_var = tk.StringVar(value='--')
-        ttk.Label(name_row, textvariable=self.name_var, style='Panel.TLabel',
-                  font=(UI_FONT, 15)).pack(side='left')
-        ttk.Label(name_row, textvariable=self.job_var, style='Muted.TLabel',
-                  font=(UI_FONT, 10)).pack(side='left', padx=(8, 0))
-
-        bars = tk.Frame(card, bg=PANEL_BG)
-        bars.pack(fill='x', padx=10, pady=(0, 8))
-        self.hp_bar = StatBar(bars, HP_COLOR, dynamic_hp=True)
-        self.hp_bar.pack(fill='x', pady=2)
-        self.mp_bar = StatBar(bars, MP_COLOR)
-        self.mp_bar.pack(fill='x', pady=2)
-        self.tp_bar = StatBar(bars, TP_COLOR)
-        self.tp_bar.pack(fill='x', pady=2)
-
-        info_row = tk.Frame(card, bg=PANEL_BG)
-        info_row.pack(fill='x', padx=10, pady=(0, 6))
-        self.zone_var = tk.StringVar(value='--')
-        ttk.Label(info_row, text='Zone:', style='Muted.TLabel').pack(side='left')
-        ttk.Label(info_row, textvariable=self.zone_var, style='Panel.TLabel').pack(
-            side='left', padx=(4, 0))
-
-        ttk.Label(card, text='Buffs', style='Muted.TLabel').pack(
-            anchor='w', padx=10, pady=(2, 0))
-        self.buffs_var = tk.StringVar(value='(none)')
-        tk.Label(card, textvariable=self.buffs_var, bg=PANEL_BG, fg=HP_COLOR,
-                 font=(UI_FONT, 9), wraplength=290, justify='left').pack(
-            anchor='w', padx=10, pady=(0, 4))
-
-        ttk.Label(card, text='Debuffs', style='Muted.TLabel').pack(
-            anchor='w', padx=10, pady=(0, 0))
-        self.debuffs_var = tk.StringVar(value='(none)')
-        tk.Label(card, textvariable=self.debuffs_var, bg=PANEL_BG, fg=HP_LOW_COLOR,
-                 font=(UI_FONT, 9), wraplength=290, justify='left').pack(
-            anchor='w', padx=10, pady=(0, 10))
-
-    def _build_target_panel(self):
-        card = self._panel('TARGET')
-        self.target_card = card
-
-        row = tk.Frame(card, bg=PANEL_BG)
-        row.pack(fill='x', padx=10, pady=(4, 4))
-        self.target_name_var = tk.StringVar(value='(no target)')
-        ttk.Label(row, textvariable=self.target_name_var, style='Panel.TLabel',
-                  font=(UI_FONT, 12)).pack(side='left')
-        self.target_distance_var = tk.StringVar(value='')
-        ttk.Label(row, textvariable=self.target_distance_var, style='Muted.TLabel').pack(
-            side='right')
-
-        self.target_hp_bar = StatBar(card, TARGET_COLOR)
-        self.target_hp_bar.pack(fill='x', padx=10, pady=(0, 10))
-        # What it's casting/readying, its debuffs, and the skillchain helper.
-        # Shown only while there's something to show.
-        self.target_doing = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['cast'],
-                                     font=(UI_FONT, 10, 'bold'), anchor='w', justify='left', wraplength=300)
-        self.target_debuffs = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['buff'],
-                                       font=(UI_FONT, 9), anchor='w', justify='left', wraplength=300)
-        self.sc_box = tk.Frame(card, bg=INSET_BG, highlightthickness=1, highlightbackground=GOLD)
-        self.sc_title = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=GOLD_LIGHT, font=(UI_FONT, 9, 'bold'),
-                                 anchor='w', justify='left', wraplength=290)
-        self.sc_title.pack(fill='x', padx=6, pady=(4, 2))
-        # Elements that magic burst the skillchain that just formed.
-        self.sc_burst = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=combat.BATTLE_DEFAULT_COLORS['mb'],
-                                 font=(UI_FONT, 9, 'bold'), anchor='w', justify='left', wraplength=290)
-        self.sc_bar = StatBar(self.sc_box, combat.BATTLE_DEFAULT_COLORS['sc'], height=14)
-        self.sc_bar.pack(fill='x', padx=6)
-        self.sc_closers = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=TEXT, font=(UI_FONT, 9),
-                                   anchor='w', justify='left', wraplength=290)
-        self.sc_closers.pack(fill='x', padx=6, pady=(2, 5))
-        self._target_info = None
-        self._sc_window = None
-        self._target_received = time.monotonic()
-
-
-    # -- Target extras: casting/readying, debuffs, skillchain helper ------------
-
-    def _target_extras_tick(self):
-        try:
-            self._draw_target_extras()
-        except tk.TclError:
-            return
-        self.root.after(200, self._target_extras_tick)
-
-    def _draw_target_extras(self):
-        elapsed = time.monotonic() - self._target_received
-        info, sc = self._target_info or {}, self._sc_window
-        doing = info.get('doing') if isinstance(info.get('doing'), dict) else None
-        text = ''
-        if doing:
-            verb = 'Casting' if doing.get('k') == 'casting' else 'Readying'
-            text = '%s %s' % (verb, doing.get('n') or '?')
-        self._show(self.target_doing, text, before=self.target_debuffs)
-        parts = []
-        for d in info.get('debuffs') or []:
-            left = d.get('left')
-            if isinstance(left, (int, float)):
-                left -= elapsed
-                parts.append('%s %s' % (d.get('n'), fmt_secs(max(0, left)) if left > 0 else '(due)'))
-            else:
-                parts.append(str(d.get('n')))
-        self._show(self.target_debuffs, ('Debuffs: ' + ', '.join(parts)) if parts else '', before=self.sc_box)
-        if not sc:
-            if self.sc_box.winfo_ismapped():
-                self.sc_box.pack_forget()
-            return
-        age = (sc.get('age') or 0) + elapsed
-        opens, closes = sc.get('opens') or 3, sc.get('closes') or 10
-        if age > closes:
-            self._sc_window = None
-            self.sc_box.pack_forget()
-            return
-        made = sc.get('result')
-        props = ', '.join(sc.get('props') or []) or '?'
-        if made:
-            head = 'Skillchain! %s' % made
-        else:
-            head = 'Opener: %s' % props
-        who = '%s (%s)' % (sc.get('ws') or '?', sc.get('by') or '?')
-        who = ('Step %s: %s' % (sc.get('step'), who)) if made else ('from %s' % who)
-        elements = combat.burst_elements(made) if made else ()
-        burst_text = ('Burst: ' + ', '.join(elements)) if elements else ''
-        if self.sc_burst.cget('text') != burst_text:
-            self.sc_burst.config(text=burst_text)
-        if burst_text and not self.sc_burst.winfo_ismapped():
-            self.sc_burst.pack(fill='x', padx=6, pady=(0, 2), before=self.sc_bar)
-        elif not burst_text and self.sc_burst.winfo_ismapped():
-            self.sc_burst.pack_forget()
-        if age < opens:
-            self.sc_title.config(text='%s \u2014 opens in %s\n%s' % (head, fmt_secs(opens - age), who))
-            self.sc_bar.set_fraction(0, label='opens in %s' % fmt_secs(opens - age))
-        else:
-            left = closes - age
-            self.sc_title.config(text='%s \u2014 %s left\n%s' % (head, fmt_secs(left), who))
-            self.sc_bar.set_fraction(left / max(closes - opens, 0.1), label=fmt_secs(left))
-        closers = sc.get('closers') or []
-        if sc.get('closed'):
-            # Level 4 or the fifth step: nothing can continue it.
-            self.sc_closers.config(text='Chain complete: magic burst now.')
-        elif closers:
-            lines = ['%s \u2192 %s (Lv.%s)' % (c.get('n'), c.get('r'), c.get('l')) for c in closers[:3]]
-            more = '\n(+%d more)' % (len(closers) - 3) if len(closers) > 3 else ''
-            self.sc_closers.config(text='\n'.join(lines) + more)
-        else:
-            self.sc_closers.config(text='None of your weapon skills close it.')
-        if not self.sc_box.winfo_ismapped():
-            self.sc_box.pack(fill='x', padx=10, pady=(0, 10))
-
-    def _show(self, label, text, before=None):
-        if label.cget('text') != text:
-            label.config(text=text)
-        if text and not label.winfo_ismapped():
-            where = {'before': before} if before is not None and before.winfo_ismapped() else {}
-            label.pack(fill='x', padx=10, pady=(0, 6), **where)
-        elif not text and label.winfo_ismapped():
-            label.pack_forget()
-
-    def _reset_meter(self):
-        self.meter.reset()
+    def _reset_meter(self, char_key=None):
+        char = self.roster.chars.get(char_key) or self.roster.current
+        char.meter.reset()
         view = self._target('meter')
-        if view is not None:
+        if view is not None and char is self.roster.current:
             view.refresh(force=True)
 
     # -- Docking and popping out ------------------------------------------
@@ -4492,6 +5537,11 @@ class ViewerApp:
         'meter': ('Damage Meter', '800x360'),
         'timers': ('Timers', '480x360'),
         'party': ('Party', '560x240'),
+        'player': ('Player', '400x640'),
+        'target': ('Target', '380x300'),
+        'healer': ('Healer', '720x420'),
+        'treasure': ('Treasure Pool', '460x520'),
+        'inventory': ('Inventory', '700x560'),
     }
 
     def _build_view(self, key, parent, docked):
@@ -4501,19 +5551,29 @@ class ViewerApp:
             view.on_maps_folder_change = self._maps_folder_changed
             return view
         if key == 'counter':
-            return CounterView(parent, self.command_server)
+            return CounterView(parent, self.command_target)
         if key == 'chat':
             return ChatView(parent, history=self.chat_history, style=self.chat_style, time_style=self.time_style,
                             names=self.player_names)
         if key == 'party':
             return PartyView(parent, compact=docked, auto_size=not docked,
                              title=None if docked else 'PARTY')
+        if key == 'player':
+            return PlayerView(parent, on_popout=(lambda: self._toggle_popout('player')) if docked else None)
+        if key == 'target':
+            return TargetView(parent, on_popout=(lambda: self._toggle_popout('target')) if docked else None)
         if key == 'battle':
             return BattleView(parent, self.battle_history, self.battle_style, self.time_style, self.player_names)
         if key == 'meter':
             return MeterView(parent, self.meter, self._reset_meter)
         if key == 'timers':
             return TimersView(parent)
+        if key == 'healer':
+            return HealerView(parent)
+        if key == 'treasure':
+            return TreasureView(parent)
+        if key == 'inventory':
+            return InventoryView(parent, lambda: self.roster.current.inventory)
         raise KeyError(key)
 
     def _clear_slot(self, key):
@@ -4538,7 +5598,7 @@ class ViewerApp:
         placeholder = tk.Frame(self.slots[key], bg=BG)
         placeholder.pack(fill='both', expand=True, pady=12)
         tk.Label(placeholder, text='%s is in its own window.' % name, bg=BG, fg=MUTED,
-                 font=(UI_FONT, 10)).pack(pady=(8 if key == 'party' else 60, 6))
+                 font=(UI_FONT, 10)).pack(pady=(8 if key in ('party', 'player', 'target') else 60, 6))
         ttk.Button(placeholder, text='Bring it back here',
                    command=lambda: self._dock(key)).pack()
         self.popouts[key] = PopoutWindow(
@@ -4555,22 +5615,71 @@ class ViewerApp:
         else:
             self._pop_out(key)
 
-    TAB_KEYS = ('map', 'battle', 'meter', 'timers', 'counter', 'chat')
+    # The same five groups as the phone and tablet page. The party list
+    # itself stays in the sidebar, so Party holds the healer view.
+    GROUPS = (('map', 'Map', ('map',)),
+              ('party', 'Party', ('healer',)),
+              ('battle', 'Battle', ('battle', 'meter', 'timers')),
+              ('loot', 'Loot', ('treasure', 'counter', 'inventory')),
+              ('chat', 'Chat', ('chat',)))
+    PAGE_LABELS = {'map': 'Map', 'healer': 'Healer view', 'battle': 'Battle log', 'meter': 'Damage meter',
+                   'timers': 'Recast timers', 'treasure': 'Treasure pool', 'counter': 'Counter',
+                   'inventory': 'Inventory', 'chat': 'Chat'}
+    TAB_KEYS = tuple(k for _g, _l, pages in GROUPS for k in pages)
+    TAB_LABELS = tuple(zip(TAB_KEYS, map(PAGE_LABELS.get, TAB_KEYS)))
+    GROUP_KEYS = tuple(g for g, _l, _p in GROUPS)
+
+    @classmethod
+    def group_of(cls, key):
+        for group, _label, pages in cls.GROUPS:
+            if key in pages:
+                return group
+        return None
+
+    def _show_in_group(self, group, key):
+        """Makes `key` the page showing in its group (without switching group)."""
+        pages = [p for g, _l, ps in self.GROUPS if g == group for p in ps]
+        for p in pages:
+            if p == key:
+                self.slots[p].pack(fill='both', expand=True)
+            else:
+                self.slots[p].pack_forget()
+            b = self.sub_buttons.get(p)
+            if b is not None:
+                b.config(bg=GOLD if p == key else BUTTON_BG, fg=BG if p == key else MUTED)
+        self._group_page[group] = key
+
+    def show_page(self, key):
+        """Opens a page: its group's tab, then the page within it. Each
+        group remembers its page, here and next time MogWatch starts."""
+        group = self.group_of(key)
+        if group is None:
+            return
+        self._show_in_group(group, key)
+        self.notebook.select(self.group_frames[group])
+        settings = load_viewer_settings()
+        if settings.get('groupPages', {}).get(group) != key:
+            pages = dict(settings.get('groupPages') or {})
+            pages[group] = key
+            settings['groupPages'] = pages
+            save_viewer_settings(settings)
+        self._update_popout_button()
 
     def _tab_key(self, tab_id):
-        for key in self.TAB_KEYS:
-            if str(self.slots[key]) == str(tab_id):
-                return key
+        """The group whose tab this is."""
+        for group, frame in self.group_frames.items():
+            if str(frame) == str(tab_id):
+                return group
         return None
 
     def _apply_tab_order(self):
-        order = load_viewer_settings().get('tabOrder')
+        order = load_viewer_settings().get('groupOrder')
         if not isinstance(order, list):
             return
-        keys = [k for k in order if k in self.TAB_KEYS]
-        keys += [k for k in self.TAB_KEYS if k not in keys]   # tabs added in later versions go at the end
+        keys = [k for k in order if k in self.GROUP_KEYS]
+        keys += [k for k in self.GROUP_KEYS if k not in keys]
         for position, key in enumerate(keys):
-            self.notebook.insert(position, self.slots[key])
+            self.notebook.insert(position, self.group_frames[key])
 
     def _tab_under(self, x, y):
         if 'label' not in str(self.notebook.identify(x, y)) and 'tab' not in str(self.notebook.identify(x, y)):
@@ -4599,17 +5708,15 @@ class ViewerApp:
     def _tab_release(self, event):
         if self._drag_tab is not None and self._drag_moved:
             settings = load_viewer_settings()
-            settings['tabOrder'] = [self._tab_key(t) for t in self.notebook.tabs() if self._tab_key(t)]
+            settings['groupOrder'] = [self._tab_key(t) for t in self.notebook.tabs() if self._tab_key(t)]
             save_viewer_settings(settings)
         self._drag_tab = None
         self.notebook.config(cursor='')
 
     def _current_tab(self):
-        selected = self.notebook.select()
-        for key in ('map', 'battle', 'meter', 'timers', 'counter', 'chat'):
-            if str(self.slots[key]) == selected:
-                return key
-        return 'map'
+        """The page on screen: the selected group's page."""
+        group = self._tab_key(self.notebook.select())
+        return self._group_page.get(group, 'map') if group else 'map'
 
     def _update_popout_button(self):
         if not hasattr(self, 'popout_btn'):
@@ -4639,11 +5746,15 @@ class ViewerApp:
         if self._last_payload is not None:
             # chat lines in the last payload are already in the history the
             # new view was built with -- don't add them twice.
-            self._feed(key, dict(self._last_payload, chat=[], battle=[]))
+            payload = self._last_payload
+            if key == 'map':
+                payload = self.roster.map_payload() or payload
+            self._feed(key, dict(payload, chat=[], battle=[]))
 
     # Older names, kept so the rest of the code (and tests) can still ask
     # for "the map window" etc. -- they return whichever copy is live.
     map_window = property(lambda self: self._target('map'))
+    name_var = property(lambda self: self._target('player').name_var)
     chat_window = property(lambda self: self._target('chat'))
     party_window = property(lambda self: self._target('party'))
     counter_window = property(lambda self: self._target('counter'))
@@ -4672,7 +5783,7 @@ class ViewerApp:
                     elif kind == 'update_available':
                         self._on_update_available(value)
                     elif kind == 'meter_reset':
-                        self._reset_meter()
+                        self._reset_meter(value)
                     elif kind == 'watch_names':
                         view = self._target('map')
                         if view is not None:
@@ -4691,84 +5802,107 @@ class ViewerApp:
             pass
         self.root.after(50, self.poll_queue)
 
+    # Older names for the character on screen's data, used by the views.
+    chat_history = property(lambda self: self.roster.current.chat_history)
+    battle_history = property(lambda self: self.roster.current.battle_history)
+    meter = property(lambda self: self.roster.current.meter)
+
     def apply_payload(self, payload):
-        player = payload.get('player') or {}
+        """Files a status frame under its character. The screen shows one
+        character at a time; the others keep collecting in the background."""
+        char, new = self.roster.add(payload)
+        gone = self.roster.prune()
+        if gone and self.web is not None:
+            self.web.forget(gone)
+        current = self.roster.current
+        if new or gone:
+            self._refresh_char_bar()
+            if gone and current.payload is not None and char is not current:
+                self._show_character()
+        if char is current:
+            self._show_payload(payload)
+        elif current.payload is not None and char.zone_id is not None and char.zone_id == current.zone_id:
+            # another of your characters moved in the same zone: redraw the shared map
+            self._feed('map', dict(self.roster.map_payload(), chat=[], battle=[]))
+        if self.web is not None:
+            self._web_publish(char, chat=payload.get('chat') or [], battle=payload.get('battle') or [])
+            for other in self.roster.others_in_zone(char):
+                self._web_publish(other)
+        self.status_var.set('Receiving status updates on UDP %d' % self.port
+                            + ('  ·  %d characters' % len(self.roster.chars) if self.roster.multi else ''))
 
-        self.name_var.set(player.get('name', '--') or '--')
+    # -- Characters (multi-box) ----------------------------------------------
 
-        job = player.get('job', '') or ''
-        subjob = player.get('subjob', '') or ''
-        level = player.get('level', '')
-        job_text = job
-        if subjob:
-            job_text += '/' + subjob
-        if level:
-            job_text += '  Lv.%s' % level
-        self.job_var.set(job_text or '--')
+    def _refresh_char_bar(self):
+        chars = self.roster.ordered()
+        sig = tuple((c.key, c.name) for c in chars)
+        if sig == self._char_bar_sig:
+            self.char_var.set(self.roster.selected or '')
+            return
+        self._char_bar_sig = sig
+        for child in self.char_bar.winfo_children():
+            child.destroy()
+        if len(chars) < 2:
+            self.char_bar.pack_forget()
+            return
+        tk.Label(self.char_bar, text='CHARACTERS', bg=BG, fg=MUTED,
+                 font=(UI_FONT, 9, 'bold')).pack(side='left', padx=(0, 8))
+        for c in chars:
+            tk.Radiobutton(
+                self.char_bar, text='  %s  ' % (c.name or '?'), value=c.key, variable=self.char_var,
+                indicatoron=False, command=lambda k=c.key: self.select_character(k),
+                bg=PANEL_BG, fg=TEXT, selectcolor=GOLD, activebackground=PANEL_BG, activeforeground=GOLD_LIGHT,
+                font=(UI_FONT, 10), relief='flat', bd=0, padx=6, pady=3, cursor='hand2',
+                highlightthickness=0).pack(side='left', padx=(0, 4))
+        self.char_var.set(self.roster.selected or '')
+        if not self.char_bar.winfo_ismapped():
+            self.char_bar.pack(fill='x', padx=12, pady=(8, 0), before=self._body)
 
-        self.hp_bar.set(player.get('currentHp', 0), player.get('maxHp', 0) or 1)
-        self.mp_bar.set(player.get('currentMp', 0), player.get('maxMp', 0) or 1)
-        tp = player.get('tp', 0) or 0
-        # TP caps out at 3000 in FFXI (100% -> Skillchain/WS ready range).
-        self.tp_bar.set(tp, 3000, label='TP %s' % tp)
-        self.zone_var.set(player.get('location', '--') or '--')
+    def select_character(self, key):
+        """Shows another of your characters: its own party, target, chat,
+        battle log, meter, timers and counter, and the map from where it is."""
+        if not self.roster.select(key):
+            return
+        self.char_var.set(key)
+        self._show_character()
+        if self.web is not None:
+            self.web.default_char = key
 
-        buffs = player.get('activeBuffs') or []
-        def format_buff(b):
-            label = b.get('name') or ('#%s' % b.get('id'))
-            remaining = b.get('secondsRemaining')
-            if isinstance(remaining, (int, float)):
-                minutes, secs = divmod(int(remaining), 60)
-                label = '%s (%d:%02d)' % (label, minutes, secs)
-            return label
-        buff_names = [format_buff(b) for b in buffs if isinstance(b, dict) and not b.get('harmful')]
-        debuff_names = [format_buff(b) for b in buffs if isinstance(b, dict) and b.get('harmful')]
-        self.buffs_var.set(', '.join(buff_names) if buff_names else '(none)')
-        self.debuffs_var.set(', '.join(debuff_names) if debuff_names else '(none)')
+    def _show_character(self):
+        current = self.roster.current
+        self.char_var.set(self.roster.selected or '')
+        for key in ('chat', 'battle', 'meter', 'counter', 'party', 'timers', 'healer', 'treasure', 'inventory'):
+            self._rebuild_view(key)
+        if current.payload is not None:
+            self._show_payload(dict(current.payload, chat=[], battle=[]))
 
-        target = payload.get('target')
-        if target:
-            self.target_name_var.set(target.get('name', '?'))
-            hpp = target.get('hpp', 0) or 0
-            self.target_hp_bar.set_fraction(hpp / 100.0, label='%s%%' % hpp)
-            distance = target.get('distance')
-            self.target_distance_var.set(
-                '%.1f\u2019' % distance if isinstance(distance, (int, float)) else '')
-        else:
-            self.target_name_var.set('(no target)')
-            self.target_hp_bar.set_fraction(0, label='')
-            self.target_distance_var.set('')
-        info, sc = payload.get('targetInfo'), payload.get('scWindow')
-        self._target_info = info if isinstance(info, dict) and target else None
-        self._sc_window = sc if isinstance(sc, dict) and target else None
-        self._target_received = time.monotonic()
+    def _rebuild_view(self, key):
+        """Builds a view again for the character now on screen, docked or
+        in its pop-out window."""
+        popout = self.popouts.get(key)
+        if popout is not None and popout.winfo_exists():
+            popout.view.destroy()
+            popout.view = self._build_view(key, popout, docked=False)
+            popout.view.pack(fill='both', expand=True)
+        elif self.views.get(key) is not None:
+            self._clear_slot(key)
+            view = self._build_view(key, self.slots[key], docked=True)
+            view.pack(fill='both', expand=True)
+            self.views[key] = view
 
-        battle = [line for line in (payload.get('battle') or []) if isinstance(line, dict)]
-        if battle:
-            now = time.time()
-            for line in battle:
-                line.setdefault('rt', now)
-                self.meter.add(line)
-            self.battle_history.extend(battle)
-            del self.battle_history[:-3000]
+    def _show_payload(self, payload):
+        """Puts the character on screen's frame everywhere: the sidebar,
+        target, and every view (the map gets your other characters too)."""
 
-        chat = [line for line in (payload.get('chat') or []) if isinstance(line, dict)]
-        if chat:
-            now = time.time()
-            for line in chat:
-                line.setdefault('rt', now)   # older addons send no time: record when it arrived
-            self.chat_history.extend(chat)
-            del self.chat_history[:-1000]
+        # (chat and battle lines were filed under the character by the roster)
         self._last_payload = payload
         # Counter is merged into mogwatch.lua, so its state rides this same
         # payload; _feed routes each part to whichever copy of each view
         # (docked or popped out) is live.
-        for key in ('map', 'party', 'counter', 'chat', 'battle', 'meter', 'timers'):
+        for key in ('player', 'target', 'party', 'counter', 'chat', 'battle', 'meter', 'timers', 'healer', 'treasure'):
             self._feed(key, payload)
-        if self.web is not None:
-            self.web.publish(payload)
-
-        self.status_var.set('Receiving status updates on UDP %d' % self.port)
+        map_payload = self.roster.map_payload()
+        self._feed('map', dict(map_payload, chat=[], battle=[]) if map_payload is not None else payload)
 
     def on_close(self):
         self.stop_event.set()

@@ -5,8 +5,7 @@ Finds a newer release on GitHub, downloads MogWatch.exe and the addon zip,
 checks both against the SHA-256 checksums GitHub publishes for release
 files, then (only once everything is downloaded and checked) installs:
 
-  1. the Windower addon: mogwatch.lua is backed up and replaced (and
-     lootpopup.lua too, but only if LootPopup is already installed);
+  1. the Windower addon: mogwatch.lua is backed up and replaced;
   2. MogWatch.exe: Windows won't let a running program overwrite itself,
      but it can be renamed, so the running copy becomes MogWatch.exe.old,
      the new one takes its place, and MogWatch restarts into it. The .old
@@ -116,17 +115,17 @@ def find_addon_dir(reported, candidates):
 
 
 def read_addon_zip(zip_path):
-    """{'mogwatch': bytes, 'lootpopup': bytes or None} from the addon zip."""
+    """{'mogwatch': bytes} from the addon zip. Anything else in the zip is
+    ignored (older zips also carried other addons)."""
     try:
         with zipfile.ZipFile(zip_path) as z:
             names = set(z.namelist())
             mog = z.read('mogwatch/mogwatch.lua') if 'mogwatch/mogwatch.lua' in names else None
-            loot = z.read('lootpopup/lootpopup.lua') if 'lootpopup/lootpopup.lua' in names else None
     except (OSError, zipfile.BadZipFile):
         raise UpdateError('The addon download is damaged.')
     if not mog or b'_addon.name' not in mog:
         raise UpdateError('The addon download doesn\'t contain mogwatch.lua.')
-    return {'mogwatch': mog, 'lootpopup': loot}
+    return {'mogwatch': mog}
 
 
 def _remove(path):
@@ -163,10 +162,7 @@ def install(exe_path, new_exe, addon_dir, addon_files, old_version):
     """Puts everything in place. Returns a list of what was updated.
     On failure, restores whatever was already replaced and raises."""
     exe_dir = os.path.dirname(exe_path)
-    loot_path = os.path.join(os.path.dirname(addon_dir), 'lootpopup', 'lootpopup.lua')
     targets = [(os.path.join(addon_dir, 'mogwatch.lua'), addon_files['mogwatch'], 'MogWatch addon')]
-    if addon_files.get('lootpopup') and os.path.isfile(loot_path):
-        targets.append((loot_path, addon_files['lootpopup'], 'LootPopup addon'))
     for folder in {exe_dir} | {os.path.dirname(p) for p, _, _ in targets}:
         if not check_writable(folder):
             raise UpdateError('MogWatch isn\'t allowed to write to %s. Download the update by hand, '

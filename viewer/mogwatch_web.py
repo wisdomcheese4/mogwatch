@@ -32,6 +32,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+try:
+    import mogwatch_healer as healer
+except ImportError:  # pragma: no cover
+    healer = None
+
 DEFAULT_WEB_PORT = 8100
 CHAT_KEEP = 300                 # chat lines kept for devices that join late
 BATTLE_KEEP = 500               # battle log lines kept for devices
@@ -42,7 +47,7 @@ LIVE_TIMEOUT = 5.0              # no game data for this long = "waiting for game
 # Counter commands a device may trigger. Names typed on the device are
 # checked against SAFE_NAME before they go anywhere near the game.
 SAFE_NAME = re.compile(r"^[A-Za-z0-9 '\-.:,()&+#!?]{1,60}$")
-AUTO_KEYS = ('drop', 'personal', 'usable', 'gil')
+AUTO_KEYS = ('drop', 'personal', 'gil')
 
 
 def lan_addresses():
@@ -152,7 +157,10 @@ class WebServer:
         self.save_settings = save_settings
         self.send_command = send_command
         self.on_watch_change = on_watch_change
-        self.state = WebState()
+        self.states = {}            # character key -> WebState (one per character when multi-boxing)
+        self.default_char = None    # the character the PC is showing: what a device gets by default
+        self.chars = []             # [{key, name, job, zone}] for the device's character switcher
+        self._blank = WebState()
         self.httpd = None
         self.thread = None
         self.error = None
@@ -161,8 +169,8 @@ class WebServer:
         self._maps_cache = None     # (zone_key, zone_id, result)
         self.chat_colors = {}       # the PC's chat colors, passed on to devices
         self.battle_colors = {}     # the PC's battle log colors
-        self.meter = None           # the PC's DamageMeter, summarized for devices
-        self.on_meter_reset = None  # called (from a server thread) when a device resets the meter
+        self.on_meter_reset = None  # called (from a server thread) with a character key when a device resets its meter
+        self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
         self._map_paths = {}        # map id -> image path (only files from the Maps folder)
         self._ensure_secrets()
 
@@ -178,6 +186,33 @@ class WebServer:
             changed = True
         if changed:
             self.save_settings(self.settings)
+
+    @property
+    def state(self):
+        """The state of the character the PC is showing."""
+        return self.states.get(self.default_char) or next(iter(self.states.values()), self._blank)
+
+    def state_for(self, char):
+        return self.states.get(char) if char in self.states else self.state
+
+    def all_states(self):
+        return list(self.states.values()) or [self._blank]
+
+    def forget(self, keys):
+        """Characters that went away (logged out, window closed)."""
+        for k in keys:
+            st = self.states.pop(k, None)
+            if st is not None:
+                with st.cond:
+                    st.cond.notify_all()
+
+    def snapshot(self, char, since_seq, since_chat, wait, since_battle=0):
+        st = self.state_for(char)
+        snap = st.snapshot(since_seq, since_chat, wait, since_battle)
+        served = next((k for k, v in self.states.items() if v is st), None)
+        snap['char'] = served
+        snap['chars'] = self.chars
+        return snap
 
     @property
     def code(self):
@@ -218,8 +253,9 @@ class WebServer:
     def stop(self):
         httpd, self.httpd = self.httpd, None
         if httpd is not None:
-            with self.state.cond:
-                self.state.cond.notify_all()
+            for st in self.all_states():
+                with st.cond:
+                    st.cond.notify_all()
             threading.Thread(target=lambda: (httpd.shutdown(), httpd.server_close()),
                              daemon=True).start()
 
@@ -229,10 +265,16 @@ class WebServer:
 
     # -- Data from the viewer ------------------------------------------------
 
-    def publish(self, payload):
-        """Called on the Tk thread with every status frame."""
+    def publish(self, payload, char='solo', meter=None, chars=None, default_char=None, inv_rev=None):
+        """Called on the Tk thread with every status frame: `payload` is
+        `char`'s frame as its map shows it (your other characters in the
+        zone merged in), `meter` its damage meter."""
         if not self.running:
             return
+        if chars is not None:
+            self.chars = chars
+        if default_char is not None:
+            self.default_char = default_char
         v = self.viewer
         extra = {}
         player = payload.get('player') or {}
@@ -246,19 +288,40 @@ class WebServer:
             floors, mark_floors = {}, []
             if sum(1 for (zid, _i) in ini if zid == zone_id) > 1:
                 for d in payload.get('mapDots') or []:
-                    if isinstance(d, dict) and d.get('i') is not None:
+                    if isinstance(d, dict) and (d.get('i') is not None or d.get('id') is not None):
                         f = v.map_index_for_position(ini, zone_id, d.get('x'), d.get('y'), d.get('z'))
                         if f is not None:
-                            floors[str(d['i'])] = f
+                            # the same key the page uses: index, or entity ID when there's no index
+                            floors[str(d['i']) if d.get('i') is not None else 'id%s' % d['id']] = f
                 for m in payload.get('partyMarks') or []:
                     mark_floors.append(v.map_index_for_position(ini, zone_id, m.get('x'), m.get('y'), m.get('z'))
                                        if isinstance(m, dict) else None)
             extra['floors'] = floors
             extra['markFloors'] = mark_floors
+            extra['myCharFloors'] = [v.map_index_for_position(ini, zone_id, c.get('x'), c.get('y'), c.get('z'))
+                                     if isinstance(c, dict) else None for c in payload.get('myChars') or []]
         extra['chatColors'] = self.chat_colors
         extra['battleColors'] = self.battle_colors
-        extra['meter'] = self.meter_summary()
-        self.state.publish(payload, extra)
+        extra['meter'] = self.meter_summary(meter)
+        extra['invRev'] = inv_rev
+        try:
+            import mogwatch_stats
+            stats = payload.get('stats') or player.get('stats')
+            game, gear = mogwatch_stats.stats_rows(stats)
+            extra['stats'] = {'game': game, 'gear': gear, 'has': isinstance(stats, dict)}
+        except Exception:
+            extra['stats'] = None
+        if healer is not None:
+            try:
+                rows = healer.healer_rows(payload)
+                extra['healer'] = {'rows': rows, 'esuna': healer.esuna_hint(rows)}
+            except Exception:
+                extra['healer'] = None
+        st = self.states.get(char)
+        if st is None:
+            st = self.states[char] = WebState()
+            st.watch_rev = self._watch_rev
+        st.publish(payload, extra)
 
     def maps_folder_changed(self):
         """The PC switched to another Maps folder: forget what was read."""
@@ -267,18 +330,18 @@ class WebServer:
             self._map_paths = {}
         self.__dict__.pop('_ini_table', None)
 
-    def meter_summary(self):
-        """The damage meter as plain rows, biggest first."""
-        if self.meter is None:
+    def meter_summary(self, meter):
+        """A damage meter as plain rows, biggest first."""
+        if meter is None:
             return None
         rows = []
-        for a, share in self.meter.rows():
+        for a, share in meter.rows():
             rows.append({'n': a.name, 'total': a.total, 'share': round(share, 4), 'acc': a.accuracy,
                          'crit': a.crit_rate, 'ws': a.ws_count, 'wsavg': a.ws_average, 'wsbest': a.ws_best,
                          'wsacc': a.ws_accuracy, 'sc': a.sc_total, 'magic': a.magic_total,
                          'byws': [[w, n, int(total / n) if n else 0] for w, (n, total)
                                   in sorted(a.by_ws.items(), key=lambda kv: -kv[1][1])]})
-        return {'since': self.meter.started, 'rows': rows}
+        return {'since': meter.started, 'rows': rows}
 
     def _ini(self):
         if not hasattr(self, '_ini_table'):
@@ -294,7 +357,7 @@ class WebServer:
             cached = self._maps_cache
         if cached and cached[0] == key and cached[1] == zone_id and time.time() - cached[3] < 10:
             return cached[2]
-        entries = v.scan_maps_folder().get(key, [])
+        entries = v.maps_for_zone(v.scan_maps_folder(), key)
         ini = self._ini()
         maps = []
         for e in entries:
@@ -375,11 +438,12 @@ class WebServer:
             if key not in AUTO_KEYS or not isinstance(on, bool):
                 return False, 'Unknown setting.'
             command = 'counter auto %s %s' % (key, 'on' if on else 'off')
-        elif action in ('quiet', 'unfocus', 'clear'):
+        elif action in ('unfocus', 'clear'):
             command = 'counter %s' % action
         else:
             return False, 'Unknown action.'
-        if not self.send_command('//' + command):
+        char = body.get('char') if isinstance(body.get('char'), str) else None
+        if not self.send_command('//' + command, char):
             return False, 'The game isn\'t connected to MogWatch right now (reload the addon?).'
         return True, ''
 
@@ -387,7 +451,7 @@ class WebServer:
         v = self.viewer
         return {'names': v.load_current_watch(),
                 'lists': {k: sorted(n, key=str.lower) for k, n in v.load_watch_lists().items()},
-                'rev': self.state.watch_rev}
+                'rev': self._watch_rev}
 
     def watch_set(self, names):
         clean = []
@@ -398,7 +462,7 @@ class WebServer:
         clean = clean[:200]
         self.viewer.save_current_watch(clean)
         self.on_watch_change(clean)
-        self.state.bump_watch()
+        self.bump_watch()
         return clean
 
     def watch_lists_edit(self, body):
@@ -416,8 +480,17 @@ class WebServer:
             return False, 'Unknown action.'
         if not v.save_watch_lists(lists):
             return False, 'Could not save the list on the PC.'
-        self.state.bump_watch()
+        self.bump_watch()
         return True, ''
+
+    _watch_rev = 0
+
+    def bump_watch(self):
+        """The watch list changed: every device reloads it."""
+        self._watch_rev += 1
+        for st in self.all_states():
+            st.watch_rev = self._watch_rev - 1
+            st.bump_watch()
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -498,7 +571,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                     return int(q.get(name, ['0'])[0])
                 except ValueError:
                     return 0
-            self._send(200, owner.state.snapshot(num('seq'), num('chat'), q.get('wait') == ['1'], num('battle')))
+            self._send(200, owner.snapshot(q.get('char', [None])[0], num('seq'), num('chat'),
+                                           q.get('wait') == ['1'], num('battle')))
         elif url.path == '/api/maps':
             zone = q.get('zone', [''])[0]
             try:
@@ -530,6 +604,12 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._send(500, {'error': 'could not read map'})
         elif url.path == '/api/watch':
             self._send(200, owner.watch_get())
+        elif url.path == '/api/inventory':
+            char = q.get('char', [None])[0]
+            if char not in owner.states:
+                char = owner.default_char if owner.default_char in owner.states else next(iter(owner.states), None)
+            inv = owner.get_inventory(char) if owner.get_inventory and char else None
+            self._send(200, inv or {'rev': 0, 'gil': None, 'bags': []})
         else:
             self._send(404, {'error': 'not found'})
 
@@ -553,7 +633,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._send(200 if ok else 400, dict(owner.watch_get(), ok=ok, error=message))
         elif url.path == '/api/meter/reset':
             if owner.on_meter_reset is not None:
-                owner.on_meter_reset()
+                owner.on_meter_reset(body.get('char') if isinstance(body.get('char'), str) else None)
             self._send(200, {'ok': True})
         else:
             self._send(404, {'error': 'not found'})

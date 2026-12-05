@@ -1,0 +1,53 @@
+name: Report a bug
+description: Something in MogWatch isn't working right.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please check the [open issues](https://github.com/wisdomcheese4/mogwatch/issues) first, in case someone already reported it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      description: The steps, as best you remember them (zone, job, what you clicked, and so on).
+      placeholder: |
+        1. Open Loot → Treasure pool
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: MogWatch version
+      description: Shown in Menu → About and credits.
+      placeholder: "1.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - PC window
+        - Phone or tablet
+        - Both
+        - In game (addon messages)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or tablet, and browser (if it happened there)
+      placeholder: "e.g. iPhone 15, Safari"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else
+      description: Drag pictures in here. Please hide anything you don't want public (other players' names, your IP address, the 6-digit code).

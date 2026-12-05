@@ -31,6 +31,9 @@ button { background: var(--btn); border: 1px solid var(--inset-b); border-radius
 button:active, button.on:active { background: var(--btn-h); }
 button.on { background: var(--gold); color: var(--bg); border-color: var(--gold-l); }
 button.small { padding: 4px 9px; font-size: 13px; }
+a.btnlink { display: inline-block; background: var(--btn); border: 1px solid var(--inset-b); border-radius: 3px;
+  padding: 4px 9px; font-size: 13px; color: var(--gold-l); text-decoration: none; margin: 0 6px 6px 0; }
+a.btnlink:active { background: var(--btn-h); }
 select, input[type=text], input:not([type]) { background: var(--inset); border: 1px solid var(--inset-b);
   border-radius: 3px; padding: 7px 8px; min-width: 0; }
 input:focus, select:focus { outline: none; border-color: var(--gold); }
@@ -97,12 +100,25 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 .tabs { display: flex; gap: 2px; flex: none; }
 .tabs button { border-radius: 4px 4px 0 0; border-bottom: none; background: var(--btn); color: var(--muted); padding: 8px 18px; }
 .tabs button.active { background: var(--panel); color: var(--gold-l); border-color: var(--border); }
-.tabs button[data-tab=party] { display: none; }
 .pane-wrap { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 0 3px 3px 3px; position: relative; }
 .pane { position: absolute; inset: 0; display: none; flex-direction: column; padding: 10px; gap: 8px; }
 body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=chat] #tab-chat,
-body[data-tab=battle] #tab-battle, body[data-tab=meter] #tab-meter, body[data-tab=timers] #tab-timers { display: flex; }
+body[data-tab=battle] #tab-battle, body[data-tab=meter] #tab-meter, body[data-tab=timers] #tab-timers,
+body[data-tab=treasure] #tab-treasure, body[data-tab=inventory] #tab-inventory, body[data-tab=healer] #tab-healer,
+body[data-tab=stats] #tab-stats,
+body[data-tab=party] #tab-party { display: flex; }
 .tabs button { padding: 8px 14px; }
+
+/* group sub-menu */
+.subtabs { display: flex; gap: 4px; flex: none; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  background: var(--panel); border: 1px solid var(--border); border-bottom: none; padding: 6px 8px; }
+.subtabs:empty { display: none; }
+.subtabs button { padding: 6px 12px; font-size: 14px; white-space: nowrap; color: var(--muted); background: var(--btn); }
+.subtabs button.active { color: var(--bg); background: var(--gold); border-color: var(--gold-l); }
+.subtabs:not(:empty) + .pane-wrap { border-top-left-radius: 0; border-top-right-radius: 0; }
+#party-host { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#party-host aside { display: block; width: 100%; overflow: visible; }
+#gear { margin-left: auto; align-self: center; padding: 3px 10px; font-size: 19px; line-height: 1.2; }
 
 /* battle log */
 .chipbar { display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; flex: none; }
@@ -129,6 +145,65 @@ body.show-bts #battle .ts { display: inline; }
 
 /* timers */
 #timers { flex: 1; overflow-y: auto; }
+#treasure { flex: 1; overflow-y: auto; }
+/* stats */
+#stats { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.st-h { color: var(--gold); font-size: 12px; font-weight: bold; letter-spacing: .05em;
+  border-bottom: 1px solid var(--inset-b); padding-bottom: 2px; margin: 10px 0 4px; }
+.st-h:first-child { margin-top: 0; }
+.st-note { color: var(--muted); font-size: 12px; margin: 0 0 6px; }
+.st-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 2px; font-size: 14px; }
+.st-grid > div { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.st-grid .k { color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-grid .v { white-space: nowrap; }
+.st-grid .x { color: var(--muted); font-size: 12px; min-width: 26px; white-space: nowrap; }
+.st-grid .cap { color: var(--hp); }
+.st-grid .dim { color: var(--muted); }
+@media (min-width: 700px) { .st-grid { grid-template-columns: 1fr 1fr 1fr; } }
+/* healer */
+#healer { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#hl-esuna { color: var(--gold-l); font-size: 14px; }
+#hl-esuna:empty { display: none; }
+.hl { background: var(--inset); border: 1px solid var(--inset-b); border-radius: 4px; padding: 8px 10px; margin-bottom: 6px; }
+.hl.dim { opacity: .55; }
+.hl.far .hl-name { color: var(--muted); }
+.hl-top { display: flex; align-items: baseline; gap: 8px; }
+.hl-name { font-size: 16px; }
+.hl-name.low { color: var(--gold-l); }
+.hl-job { color: var(--gold); font-size: 12px; }
+.hl-where { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.hl-where.far { color: var(--bad); }
+.hl .bar { height: 20px; }
+.hl .bar span { line-height: 18px; font-size: 13px; }
+.hl .mpbar { height: 4px; background: var(--bg); border-radius: 2px; margin-top: 3px; overflow: hidden; }
+.hl .mpbar i { display: block; height: 100%; background: var(--mp); }
+.hl-ails { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.hl-ail { font-size: 13px; border-radius: 3px; padding: 3px 7px; background: rgba(255,255,255,.06); border: 1px solid var(--inset-b); }
+.hl-ail b { font-weight: bold; }
+.hl-ail.na { border-color: #6fa8d6; color: #9fd6ff; }
+.hl-ail.erase { border-color: #8b78c9; color: #c7b3ff; }
+.hl-ail.hint, .hl-ail.none { color: var(--muted); }
+.tr-item { background: var(--inset); border: 1px solid var(--inset-b); border-radius: 4px; padding: 10px 12px; margin-bottom: 8px; }
+.tr-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.tr-name { color: var(--gold-l); font-size: 17px; }
+.tr-left { font-size: 18px; font-weight: bold; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-left.soon { color: #e8995a; } .tr-left.urgent { color: var(--bad); }
+.tr-best { color: #7fd27f; font-size: 14px; margin-top: 4px; }
+.tr-lots { font-size: 14px; margin-top: 4px; line-height: 1.6; }
+.tr-lot { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 2px 10px; border-left: 2px solid var(--inset-b); }
+.tr-lot .v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-lot.best { color: #7fd27f; font-weight: bold; border-left-color: #7fd27f; }
+.tr-lot.pass, .tr-lot.wait { color: var(--muted); } .tr-lot.wait .v { font-style: italic; }
+.tr-done { color: var(--muted); font-size: 14px; padding: 3px 2px; }
+#inv-bags { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
+#inv-bags button { font-size: 13px; padding: 6px 9px; text-align: left; line-height: 1.3; }
+#inv-bags button small { display: block; color: var(--muted); font-size: 12px; }
+#inv-bags button.on { border-color: var(--gold); color: var(--gold-l); background: var(--btn); }
+#inv-bags button.full small { color: var(--bad); } #inv-bags button.nearly small { color: #e8995a; }
+#inv-items { flex: 1; overflow-y: auto; }
+.inv-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--inset-b); font-size: 15px; }
+.inv-row .n { flex: 1; } .inv-row .c { font-variant-numeric: tabular-nums; color: var(--gold-l); }
+.inv-row .b { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .trow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 2px; border-bottom: 1px solid rgba(59,77,128,.45); }
 .trow .tn { font-size: 15px; } .trow .tk { color: var(--muted); font-size: 11px; }
 .trow .tt { color: var(--gold-l); text-align: right; font-size: 15px; }
@@ -146,6 +221,12 @@ body.show-bts #battle .ts { display: inline; }
 .scbox .bar span { font-size: 11px; line-height: 12px; }
 .scbox .scc { font-size: 13px; margin-top: 4px; }
 #s-sc { display: none; }
+.charsw { margin-left: 8px; padding: 2px 10px; font-size: 15px; line-height: 1.3; color: var(--gold-l); vertical-align: middle; }
+.charlist button { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; text-align: left;
+  margin-bottom: 8px; font-size: 17px; padding: 12px 14px; }
+.charlist button.on { background: var(--btn); border: 2px solid var(--gold); color: var(--gold-l); }
+.charlist button.on span::after { content: '  ✓'; }
+.charlist button small { font-size: 13px; color: var(--muted); }
 .more-list button { display: block; width: 100%; text-align: left; margin-bottom: 6px; font-size: 16px; padding: 10px 12px; }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .row > input, .row > select.grow { flex: 1; }
@@ -238,9 +319,9 @@ mark.hit.cur { background: #f0c040; color: #000; }
   header h1 { font-size: 18px; }
   #layout { padding: 6px 8px 6px; gap: 0; }
   aside { display: none; width: 100%; }
-  body[data-tab=party] aside { display: block; }
-  body[data-tab=party] main, body[data-tab=party] #strip { display: none; }
   .tabs { display: none; }
+  .subtabs { border-radius: 3px 3px 0 0; padding: 5px 6px; }
+  .subtabs button { flex: 1; padding: 7px 6px; font-size: 13px; }
   .pane-wrap { border-radius: 3px; }
   .pane { padding: 8px; }
   #strip { display: block; flex: none; padding: 6px 10px 8px; border-bottom: 1px solid var(--inset-b); }
@@ -277,10 +358,11 @@ mark.hit.cur { background: #f0c040; color: #000; }
   <header>
     <h1>MogWatch</h1>
     <div id="status" class="off"><i></i><span>Connecting…</span></div>
+    <button id="gear" aria-label="Settings" title="Settings">⚙</button>
   </header>
 
   <div id="strip">
-    <div class="top"><span><span id="s-name">--</span><span class="job" id="s-job"></span></span><span class="tgt" id="s-tgt"></span></div>
+    <div class="top"><span><span id="s-name">--</span><button class="charsw" hidden aria-label="Switch character">⇄</button><span class="job" id="s-job"></span></span><span class="tgt" id="s-tgt"></span></div>
     <div class="bars3"><div class="bar" id="s-hp" style="--c:var(--hp)"><div class="fill"></div><span></span></div>
       <div class="bar" id="s-mp" style="--c:var(--mp)"><div class="fill"></div><span></span></div>
       <div class="bar" id="s-tp" style="--c:var(--tp)"><div class="fill"></div><span></span></div></div>
@@ -291,7 +373,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
     <aside>
       <div class="panel">
         <div class="label">Player</div>
-        <div><span class="name" id="p-name">--</span><span class="job" id="p-job"></span></div>
+        <div><span class="name" id="p-name">--</span><button class="charsw" hidden aria-label="Switch character">⇄</button><span class="job" id="p-job"></span></div>
         <div class="bar" id="p-hp" style="--c:var(--hp)"><div class="fill"></div><span></span></div>
         <div class="bar" id="p-mp" style="--c:var(--mp)"><div class="fill"></div><span></span></div>
         <div class="bar" id="p-tp" style="--c:var(--tp)"><div class="fill"></div><span></span></div>
@@ -307,27 +389,27 @@ mark.hit.cur { background: #f0c040; color: #000; }
         <div id="t-debuffs" hidden></div>
         <div id="t-sc"></div>
       </div>
-      <div class="label" style="margin:4px 0 4px">Party</div>
-      <div class="panel" id="party" style="padding:4px 8px 8px"><div class="muted none" style="padding:6px 2px">Not in a party</div></div>
+      <div id="party-block">
+        <div class="label" style="margin:4px 0 4px">Party</div>
+        <div class="panel" id="party" style="padding:4px 8px 8px"><div class="muted none" style="padding:6px 2px">Not in a party</div></div>
+      </div>
     </aside>
 
     <main>
       <div class="tabs">
-        <button data-tab="map" class="active">Map</button>
-        <button data-tab="party">Party</button>
-        <button data-tab="battle">Battle</button>
-        <button data-tab="meter">Meter</button>
-        <button data-tab="timers">Timers</button>
-        <button data-tab="counter">Counter</button>
-        <button data-tab="chat">Chat</button>
+        <button data-group="map" class="active">Map</button>
+        <button data-group="party">Party</button>
+        <button data-group="battle">Battle</button>
+        <button data-group="loot">Loot</button>
+        <button data-group="chat">Chat</button>
       </div>
+      <div class="subtabs" id="subtabs"></div>
       <div class="pane-wrap">
         <section class="pane" id="tab-map">
           <div class="maptools">
             <select id="m-select" aria-label="Map"></select>
             <span class="spacer"></span>
             <button class="small" id="m-watch">Watch</button>
-            <button class="small" id="m-opts">Options</button>
           </div>
           <div id="floor"></div>
           <div id="mapwrap">
@@ -372,6 +454,33 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div id="timers"><div class="muted">Waiting for the game…</div></div>
         </section>
 
+        <section class="pane" id="tab-party">
+          <div id="party-host"></div>
+        </section>
+
+        <section class="pane" id="tab-healer">
+          <div class="row"><span class="label" style="margin:0">Healer</span><span class="muted" id="hl-sum" style="font-size:12px;flex:1;text-align:right"></span></div>
+          <div id="hl-esuna"></div>
+          <div id="healer"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
+        <section class="pane" id="tab-stats">
+          <div id="stats"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
+        <section class="pane" id="tab-treasure">
+          <div class="row"><span class="label" style="margin:0">Treasure pool</span><span class="muted" id="tr-count" style="font-size:12px;flex:1"></span></div>
+          <div id="treasure"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
+        <section class="pane" id="tab-inventory">
+          <div class="row"><span class="label" style="margin:0">Inventory</span><span class="muted" id="inv-gil" style="flex:1;text-align:right"></span></div>
+          <div class="searchbar"><input id="inv-q" type="search" placeholder="Search all bags" enterkeyhint="search" autocapitalize="off" autocomplete="off">
+            <button id="inv-x" aria-label="Clear search">✕</button><span class="cnt" id="inv-count"></span></div>
+          <div id="inv-bags"></div>
+          <div id="inv-items"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
         <section class="pane" id="tab-chat">
           <div class="chatbar" id="chatbar"></div>
           <div class="muted" style="font-size:12px">Best-effort relay: a dropped packet means a dropped line.</div>
@@ -384,43 +493,51 @@ mark.hit.cur { background: #f0c040; color: #000; }
   </div>
 
   <nav id="bottombar">
-    <button data-tab="map" class="active"><span class="ic">🗺</span>Map</button>
-    <button data-tab="party"><span class="ic">⚔</span>Party</button>
-    <button data-tab="battle"><span class="ic">✦</span>Battle</button>
-    <button data-tab="chat"><span class="ic">✉</span>Chat</button>
-    <button id="more-btn"><span class="ic">☰</span>More</button>
+    <button data-group="map" class="active"><span class="ic">🗺</span>Map</button>
+    <button data-group="party"><span class="ic">⚔</span>Party</button>
+    <button data-group="battle"><span class="ic">✦</span>Battle</button>
+    <button data-group="loot"><span class="ic">◆</span>Loot</button>
+    <button data-group="chat"><span class="ic">✉</span>Chat</button>
   </nav>
 </div>
 
-<div class="sheet" id="more" hidden>
+<div class="sheet" id="chars" hidden>
   <div class="card">
-    <h2>More <button class="small" data-close>Close</button></h2>
-    <div class="more-list">
-      <button data-goto="meter">Damage meter</button>
-      <button data-goto="timers">Recast timers</button>
-      <button data-goto="counter">Counter</button>
-    </div>
+    <h2>Your characters <button class="small" data-close>Close</button></h2>
+    <div class="charlist" id="charlist"></div>
   </div>
 </div>
 
 <div class="sheet" id="opts" hidden>
   <div class="card">
-    <h2>Map options <button class="small" data-close>Done</button></h2>
-    <div class="label">Show</div>
+    <h2>Settings <button class="small" data-close>Done</button></h2>
+    <div class="label">Map: show</div>
     <label class="check"><input type="checkbox" data-show="npc"><span class="dotkey" style="background:#3ddc5a"></span>NPCs / objects</label>
     <label class="check"><input type="checkbox" data-show="mob"><span class="dotkey" style="background:#ff4040"></span>Mobs</label>
     <label class="check"><input type="checkbox" data-show="pc"><span class="dotkey" style="background:#3d7bff"></span>Players</label>
     <label class="check"><input type="checkbox" data-show="party"><span class="dotkey" style="background:#7fd8ff"></span>Party / trusts</label>
     <label class="check"><input type="checkbox" data-show="ws"><span class="ring" style="border-color:#ffd54f"></span>Widescan</label>
-    <div class="label" style="margin-top:10px">Maps</div>
-    <label class="check"><input type="checkbox" id="o-auto">Switch floors automatically</label>
-    <div class="label" style="margin-top:10px">Key</div>
+    <label class="check"><input type="checkbox" id="o-auto">Switch map floors automatically</label>
+    <div class="label" style="margin-top:10px">Times</div>
+    <label class="check"><input type="checkbox" id="o-12h">12-hour times in chat and the battle log</label>
+    <div class="label" style="margin-top:10px">Map key</div>
     <div class="muted" style="font-size:14px;line-height:1.8">
       <div><span class="dotkey" style="background:#b04dff"></span> claimed by others &nbsp; <span class="dotkey" style="background:#fff"></span> your target</div>
       <div><span class="ring" style="border-color:#ff4040"></span> widescan result &nbsp; <span class="ring" style="border-color:#ff4fd8"></span> widescan tracked</div>
       <div><span class="ring" style="border-color:#ff4fd8"></span> watched &nbsp; <span style="color:#7fd8ff">◆</span> party map marker (up to 10 min)</div>
+      <div><span class="dotkey" style="background:#ffb347"></span> your other characters (when you play more than one)</div>
     </div>
     <p class="muted" style="font-size:13px">Pinch to zoom, drag to move, double-tap to zoom in, tap a dot for its name. Calibration is done on the PC.</p>
+    <div class="label" style="margin-top:10px">Help and feedback</div>
+    <div class="row" style="margin-top:6px;flex-wrap:wrap">
+      <a class="btnlink small" target="_blank" rel="noopener" href="https://github.com/wisdomcheese4/mogwatch/issues/new?template=bug_report.yml&amp;where=Phone%20or%20tablet">Report a bug</a>
+      <a class="btnlink small" target="_blank" rel="noopener" href="https://github.com/wisdomcheese4/mogwatch/issues/new?template=suggestion.yml">Suggest a change</a>
+      <a class="btnlink small" target="_blank" rel="noopener" href="https://github.com/wisdomcheese4/mogwatch/discussions">Ask a question</a>
+    </div>
+    <div class="muted" style="font-size:13px;margin-top:6px">Opens MogWatch's GitHub page (a free GitHub account is needed to post).</div>
+    <div class="label" style="margin-top:10px">This device</div>
+    <div class="row" style="margin-top:6px"><button class="small" id="o-forget">Disconnect this device</button></div>
+    <div class="muted" style="font-size:13px;margin-top:6px">You'll need the 6-digit code from MogWatch on the PC to connect again.</div>
   </div>
 </div>
 
@@ -449,17 +566,19 @@ try { var saved = JSON.parse(localStorage.getItem(PREF_STORE) || '{}');
   if (saved.show) Object.assign(prefs.show, saved.show);
   if (typeof saved.autoMap === 'boolean') prefs.autoMap = saved.autoMap;
   if (saved.tab) prefs.tab = saved.tab;
+  if (saved.sub && typeof saved.sub === 'object') prefs.sub = saved.sub;
   if (saved.chatShow && typeof saved.chatShow === 'object') prefs.chatShow = saved.chatShow;
   if (typeof saved.chatTs === 'boolean') prefs.chatTs = saved.chatTs;
-  if (typeof saved.twelveHour === 'boolean') prefs.twelveHour = saved.twelveHour; } catch (e) {}
+  if (typeof saved.twelveHour === 'boolean') prefs.twelveHour = saved.twelveHour;
+  if (typeof saved.char === 'string') prefs.char = saved.char; } catch (e) {}
 function savePrefs() { localStorage.setItem(PREF_STORE, JSON.stringify(prefs)); }
 
 var DOT = { npc: '#3ddc5a', mob: '#ff4040', pc: '#3d7bff', party: '#7fd8ff' };
-var CLAIMED_OTHER = '#b04dff', TARGET = '#ffffff', TRACK = '#ff4fd8', WATCH = '#ff4fd8';
+var CLAIMED_OTHER = '#b04dff', TARGET = '#ffffff', TRACK = '#ff4fd8', WATCH = '#ff4fd8', MY_CHAR = '#ffb347';
 var WS_KIND = { 0: DOT.npc, 1: DOT.npc, 2: DOT.mob };
 var WS_FADE = 60, WS_HIDE = 150;
 
-var S = { seq: 0, chatId: 0, payload: null, counter: null, extra: {}, live: false, watchRev: -1,
+var S = { char: '', chars: [], ctrl: null, seq: 0, chatId: 0, payload: null, counter: null, extra: {}, live: false, watchRev: -1,
   watch: [], patterns: [], lists: {}, zoneSig: null, maps: null, mapIdx: -1, hold: null };
 
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -467,8 +586,9 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function num(v) { return typeof v === 'number' && isFinite(v); }
 
 // ------------------------------------------------------------------ API
-function api(path, body) {
+function api(path, body, signal) {
   var opts = { headers: { 'X-MogWatch-Key': key }, cache: 'no-store' };
+  if (signal) opts.signal = signal;
   if (body !== undefined) { opts.method = 'POST'; opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
   return fetch(path, opts).then(function (r) {
     if (r.status === 401) { showPair(); throw new Error('pair'); }
@@ -495,17 +615,62 @@ $('#pair-code').addEventListener('keydown', function (e) { if (e.key === 'Enter'
 
 // ------------------------------------------------------------------ tabs
 function isPhone() { return window.matchMedia('(max-width: 699px)').matches; }
+// Five groups, each with its own pages (the sub-menu across the top).
+// Each group remembers the page it was last on.
+var GROUPS = [
+  ['map', [['map', 'Map']]],
+  ['party', [['party', 'Party list'], ['healer', 'Healer view'], ['stats', 'Stats']]],
+  ['battle', [['battle', 'Battle log'], ['meter', 'Damage meter'], ['timers', 'Recast timers']]],
+  ['loot', [['treasure', 'Treasure pool'], ['counter', 'Counter'], ['inventory', 'Inventory']]],
+  ['chat', [['chat', 'Chat']]]];
+function groupOf(t) {
+  for (var i = 0; i < GROUPS.length; i++)
+    for (var j = 0; j < GROUPS[i][1].length; j++) if (GROUPS[i][1][j][0] === t) return GROUPS[i];
+  return null;
+}
+prefs.sub = (prefs.sub && typeof prefs.sub === 'object') ? prefs.sub : {};
+function setGroup(g) {
+  var grp = GROUPS.filter(function (x) { return x[0] === g; })[0] || GROUPS[0];
+  var t = prefs.sub[grp[0]];
+  setTab(groupOf(t) === grp ? t : grp[1][0][0]);
+}
+// The party list: on a phone the whole sidebar (you, your target, the
+// party) moves into the Party page; on a tablet just the party list does,
+// while that page is open.
+function placeParty() {
+  var host = $('#party-host'), aside = $('aside'), block = $('#party-block'), main = $('main'), layout = $('#layout');
+  if (isPhone()) {
+    if (block.parentNode !== aside) aside.appendChild(block);
+    if (aside.parentNode !== host) host.appendChild(aside);
+  } else {
+    if (aside.parentNode !== layout) layout.insertBefore(aside, main);
+    if (document.body.dataset.tab === 'party') { if (block.parentNode !== host) host.appendChild(block); }
+    else if (block.parentNode !== aside) aside.appendChild(block);
+  }
+}
 function setTab(t) {
-  if (t === 'party' && !isPhone()) t = 'map';
-  document.body.dataset.tab = t; prefs.tab = t; savePrefs();
-  $$('[data-tab]').forEach(function (b) { if (b.tagName === 'BUTTON') b.classList.toggle('active', b.dataset.tab === t); });
-  $('#more-btn').classList.toggle('active', t === 'meter' || t === 'timers' || t === 'counter');
+  if (!groupOf(t)) t = 'map';
+  var grp = groupOf(t);
+  document.body.dataset.tab = t; document.body.dataset.group = grp[0];
+  prefs.tab = t; prefs.sub[grp[0]] = t; savePrefs();
+  $$('[data-group]').forEach(function (b) { b.classList.toggle('active', b.dataset.group === grp[0]); });
+  var bar = $('#subtabs'); bar.textContent = '';
+  if (grp[1].length > 1) grp[1].forEach(function (pg) {
+    var b = el('button', pg[0] === t ? 'active' : null, pg[1]); b.dataset.sub = pg[0];
+    b.onclick = function () { setTab(pg[0]); };
+    bar.appendChild(b);
+  });
+  placeParty();
   if (t === 'battle') { var bl = $('#battle'); bl.scrollTop = bl.scrollHeight; }
   if (t === 'meter') renderMeter(true);
+  if (t === 'treasure') { treasureSig = ''; renderTreasure(); }
+  if (t === 'healer') { healerSig = ''; renderHealer(); }
+  if (t === 'stats') { statsSig = ''; renderStats(); }
+  if (t === 'inventory') loadInventory(true);
   if (t === 'map') { resizeMap(); requestAnimationFrame(resizeMap); }
   if (t === 'chat') { var c = $('#chat'); c.scrollTop = c.scrollHeight; }
 }
-$$('button[data-tab]').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
+$$('button[data-group]').forEach(function (b) { b.onclick = function () { setGroup(b.dataset.group); }; });
 window.matchMedia('(max-width: 699px)').addEventListener('change', function () { setTab(document.body.dataset.tab); });
 
 // ------------------------------------------------------------------ polling
@@ -516,19 +681,55 @@ async function poll() {
   var wait = 0;
   while (key) {
     try {
-      var r = await api('/api/state?seq=' + S.seq + '&chat=' + S.chatId + '&battle=' + (S.battleId || 0) + '&wait=' + wait);
+      S.ctrl = window.AbortController ? new AbortController() : null;
+      var asked = prefs.char || '';
+      var r = await api('/api/state?seq=' + S.seq + '&chat=' + S.chatId + '&battle=' + (S.battleId || 0) + '&wait=' + wait
+        + '&char=' + encodeURIComponent(asked), undefined, S.ctrl && S.ctrl.signal);
       var st = await r.json(); wait = 1;
+      if ((prefs.char || '') !== asked) continue;    // switched character while waiting
       applyState(st);
     } catch (e) {
       if (e.message === 'pair') break;
+      if (e.name === 'AbortError') { wait = 0; continue; }
       setStatus('off', "Can't reach MogWatch on the PC. Retrying…");
       wait = 0; await sleep(2000);
     }
   }
   polling = false;
 }
+// ------------------------------------------------------------------ characters (multi-box)
+// Each of your characters has its own data on the PC; the page shows one,
+// picked with the ⇄ button next to the name.
+function renderChars(list, served) {
+  S.chars = list || [];
+  $$('.charsw').forEach(function (b) { b.hidden = S.chars.length < 2; });
+  if (served && served !== S.char) {
+    if (S.char) { S.seq = 0; S.chatId = 0; S.battleId = 0; clearChat(); clearBattle(); }
+    S.char = served;
+  }
+  var box = $('#charlist'); box.textContent = '';
+  S.chars.forEach(function (c) {
+    var b = el('button', c.key === S.char ? 'on' : null);
+    b.appendChild(el('span', null, c.name));
+    b.appendChild(el('small', null, [c.job, c.zone].filter(Boolean).join(' · ')));
+    b.onclick = function () { $('#chars').hidden = true; setChar(c.key); };
+    box.appendChild(b);
+  });
+}
+function setChar(k) {
+  if (k === S.char) return;
+  prefs.char = k; savePrefs();
+  S.char = k; S.seq = 0; S.chatId = 0; S.battleId = 0; S.zoneSig = null; meterSig = '';
+  clearChat(); clearBattle();
+  renderChars(S.chars, k);
+  if (S.ctrl) S.ctrl.abort();
+}
+$$('.charsw').forEach(function (b) { b.onclick = function () { renderChars(S.chars, S.char); openSheet('chars'); }; });
+
 function applyState(st) {
+  var fresh = st.seq !== S.seq;   // a long poll that timed out repeats the last frame
   if (st.seq < S.seq) { S.chatId = 0; S.battleId = 0; }   // MogWatch restarted on the PC
+  if (st.chars) renderChars(st.chars, st.char);
   S.seq = st.seq;
   if (st.chatReset) clearChat();
   if (st.chat && st.chat.length) addChat(st.chat);
@@ -537,6 +738,7 @@ function applyState(st) {
   if (st.battle && st.battle.length) addBattle(st.battle);
   if (typeof st.battleId === 'number') S.battleId = st.battleId;
   S.received = performance.now();
+  if (fresh) feedClocks(st.payload);
   S.payload = st.payload; S.counter = st.counter; S.extra = st.extra || {}; S.live = st.live;
   applyChatColors(); applyBattleColors(); renderMeter(false);
   if (st.watchRev !== S.watchRev) { S.watchRev = st.watchRev; loadWatch(); }
@@ -598,6 +800,10 @@ function render() {
   learnNames(p);
   renderParty(p.partyMembers || []);
   renderCounter();
+  if (document.body.dataset.tab === 'treasure') renderTreasure();
+  if (document.body.dataset.tab === 'healer') renderHealer();
+  if (document.body.dataset.tab === 'stats') renderStats();
+  if (document.body.dataset.tab === 'inventory') loadInventory(false);
   updateMaps();
 }
 
@@ -803,9 +1009,9 @@ function clearChat() { $('#chat').textContent = ''; SEARCH.chat.cur = null; upda
 var CHAT_TYPES = [['say', 'Say', '#ffffff'], ['shout', 'Shout', '#ff9e58'], ['yell', 'Yell', '#ffcc66'],
   ['tell', 'Tell', '#ff8cff'], ['party', 'Party', '#7ee3ff'], ['linkshell', 'Linkshell', '#8dff8d'],
   ['linkshell2', 'Linkshell 2', '#c8ffa8'], ['emote', 'Emote', '#d6d6d6'], ['unity', 'Unity', '#ffc07a'],
-  ['assist', 'Assist', '#a8d4ff'], ['system', 'System', '#ffff8c'], ['other', 'Other', '#c8c8c8']];
+  ['assist', 'Assist', '#a8d4ff'], ['system', 'System', '#ffff8c'], ['npc', 'NPC', '#b8f0b8'], ['other', 'Other', '#c8c8c8']];
 var LABEL_TYPE = { 'say': 'say', 'shout': 'shout', 'yell': 'yell', 'tell': 'tell', 'party': 'party', 'linkshell': 'linkshell',
-  'linkshell2': 'linkshell2', 'linkshell 2': 'linkshell2', 'emote': 'emote', 'unity': 'unity', 'system': 'system',
+  'linkshell2': 'linkshell2', 'linkshell 2': 'linkshell2', 'emote': 'emote', 'unity': 'unity', 'system': 'system', 'npc': 'npc',
   'assist (j)': 'assist', 'assist (e)': 'assist' };
 prefs.chatShow = prefs.chatShow || {}; prefs.chatTs = !!prefs.chatTs;
 var chatColorsSeen = '';
@@ -990,7 +1196,7 @@ function renderMeter(force) {
 }
 $('#m-reset').onclick = function () {
   if (!confirm('Reset the damage meter? This resets it on the PC too.')) return;
-  api('/api/meter/reset', {}).then(function () { meterSig = ''; }).catch(function () {});
+  api('/api/meter/reset', { char: S.char || undefined }).then(function () { meterSig = ''; }).catch(function () {});
 };
 
 function fmtSecs(s) {
@@ -998,13 +1204,57 @@ function fmtSecs(s) {
   if (s < 10) return Math.max(0, s).toFixed(1) + 's';
   s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
 }
+// Steady countdowns from readings that arrive a little late and rounded
+// (ability recasts come in whole seconds). Each reading gives a range for
+// the end time; the ranges are intersected so the estimate gets more exact,
+// and what's shown eases toward it (at most 15% of real time) instead of
+// jumping, leaning late so a timer never reads ready too soon. A reading
+// that doesn't fit at all starts that timer over.
+function SmoothClock() { this.ends = {}; }
+SmoothClock.prototype.feed = function (key, left, now, lo, hi) {
+  if (lo === undefined) { lo = -0.06; hi = 0.06; }
+  var a = now + left + lo, b = now + left + hi, c = this.ends[key];
+  if (!c || a > c[1] + 0.3 || b < c[0] - 0.3) { this.ends[key] = [a, b, null, now]; return; }
+  a = Math.max(c[0], a); b = Math.min(c[1], b);
+  if (a > b) a = b = (a + b) / 2;
+  c[0] = a; c[1] = b;
+};
+SmoothClock.prototype.left = function (key, now) {
+  var c = this.ends[key]; if (!c) return null;
+  var goal = c[1] - Math.min((c[1] - c[0]) / 2, 0.08), shown = c[2];
+  if (shown === null || Math.abs(goal - shown) > 1.5) shown = goal;
+  else { var step = 0.15 * Math.max(0, now - c[3]); shown += Math.max(-step, Math.min(step, goal - shown)); }
+  c[2] = shown; c[3] = now;
+  return shown - now;
+};
+SmoothClock.prototype.keep = function (keys) {
+  for (var k in this.ends) if (keys.indexOf(k) < 0) delete this.ends[k];
+};
+function recastRange(r) { return r.k === 'ja' && r.s % 1 === 0 ? [0, 1] : [-0.06, 0.06]; }
+var recastClock = new SmoothClock(), scClock = new SmoothClock();
+function scKey(sc) { return [sc.ws, sc.by, sc.step].join('|'); }
+// Called with every new frame from the PC.
+function feedClocks(p) {
+  var now = performance.now() / 1000, names = [];
+  (p && p.recasts || []).forEach(function (r) {
+    if (typeof r.s !== 'number') return;
+    var rg = recastRange(r); recastClock.feed(r.n, r.s, now, rg[0], rg[1]); names.push(r.n);
+  });
+  recastClock.keep(names);
+  var sc = p && p.target ? p.scWindow : null;
+  if (sc && typeof sc.age === 'number') { scClock.feed(scKey(sc), -sc.age, now); scClock.keep([scKey(sc)]); }
+  else scClock.keep([]);
+}
 var longest = {};
 function renderTimers() {
   var p = S.payload || {}, box = $('#timers');
   if (!p.player) return;
   if (!('recasts' in p)) { box.textContent = ''; box.appendChild(el('div', 'muted', 'Recast timers need the updated MogWatch addon (//lua r mogwatch).')); return; }
-  var elapsed = (performance.now() - (S.received || performance.now())) / 1000;
-  var live = (p.recasts || []).map(function (r) { return [r, r.s - elapsed]; }).filter(function (x) { return x[1] > 0; })
+  var elapsed = (performance.now() - (S.received || performance.now())) / 1000, now = performance.now() / 1000;
+  var live = (p.recasts || []).map(function (r) {
+    var l = recastClock.left(r.n, now); l = l === null ? r.s - elapsed : l;
+    return [r, typeof r.m === 'number' ? Math.max(0, l) : l];   // Stratagems stay until all charges are back
+  }).filter(function (x) { return x[1] > 0 || typeof x[0].m === 'number'; })
     .sort(function (a, b) { return a[1] - b[1]; });
   box.textContent = '';
   if (!live.length) { box.appendChild(el('div', 'muted', 'Everything is ready. Abilities and spells on cooldown show up here.')); return; }
@@ -1012,17 +1262,21 @@ function renderTimers() {
     var r = x[0], left = x[1];
     longest[r.n] = Math.max(longest[r.n] || 0, r.s);
     var row = el('div', 'trow');
-    var nm = el('div'); nm.appendChild(el('span', 'tn', r.n + ' ')); nm.appendChild(el('span', 'tk', r.k === 'ja' ? 'Ability' : 'Magic'));
+    // Stratagems: charges ready, and the bar is the time to the next one.
+    var charges = typeof r.m === 'number', label = charges ? r.n + ' ' + (r.c || 0) + '/' + r.m : r.n;
+    var nm = el('div'); nm.appendChild(el('span', 'tn', label + ' ')); nm.appendChild(el('span', 'tk', r.k === 'ja' ? 'Ability' : 'Magic'));
     row.appendChild(nm); row.appendChild(el('div', 'tt', fmtSecs(left)));
     var bar = el('div', 'tb'), fill = el('i');
-    fill.style.width = Math.max(0, Math.min(100, left / (longest[r.n] || left) * 100)) + '%';
+    var full = charges && r.p > 0 ? r.p : (longest[r.n] || left);
+    fill.style.width = Math.max(0, Math.min(100, left / full * 100)) + '%';
     fill.style.background = r.k === 'ja' ? 'var(--tp)' : 'var(--mp)';
     bar.appendChild(fill); row.appendChild(bar); box.appendChild(row);
   });
 }
 
-function scBox(sc, elapsed, compact) {
-  var age = (sc.age || 0) + elapsed, opens = sc.opens || 3, closes = sc.closes || 10;
+function scBox(sc, elapsed, compact, age) {
+  if (age === undefined || age === null) age = (sc.age || 0) + elapsed;
+  var opens = sc.opens || 3, closes = sc.closes || 10;
   if (age > closes) return null;
   var made = sc.result, box = el('div', 'scbox');
   var head = made ? 'Skillchain! ' + made : 'Opener: ' + (sc.props || []).join(', ');
@@ -1063,35 +1317,263 @@ function renderTargetExtras() {
     return x.n;
   });
   var db = $('#t-debuffs'); db.textContent = parts.length ? 'Debuffs: ' + parts.join(', ') : ''; db.hidden = !parts.length;
-  var full = sc ? scBox(sc, elapsed, false) : null, small = sc ? scBox(sc, elapsed, true) : null;
+  var start = sc ? scClock.left(scKey(sc), performance.now() / 1000) : null, age = start === null ? null : -start;
+  var full = sc ? scBox(sc, elapsed, false, age) : null, small = sc ? scBox(sc, elapsed, true, age) : null;
   $('#t-sc').textContent = ''; if (full) $('#t-sc').appendChild(full);
   var strip = $('#s-sc'); strip.textContent = '';
   if (small) strip.appendChild(small);
   else if (doing) strip.appendChild(el('div', null, d.textContent)).style.cssText = 'color:#d9c2ff;font-weight:bold;font-size:13px';
 }
+var slowTick = 0;
 setInterval(function () {
   if (!S.payload) return;
+  var busy = Object.keys(scClock.ends).length || (document.body.dataset.tab === 'timers' && Object.keys(recastClock.ends).length);
+  if (!busy && (slowTick++ % 5)) return;
   renderTargetExtras();
   if (document.body.dataset.tab === 'timers') renderTimers();
-}, 200);
-$('#more-btn').onclick = function () { openSheet('more'); };
-$$('[data-goto]').forEach(function (b) { b.onclick = function () { $('#more').hidden = true; setTab(b.dataset.goto); }; });
+  if (document.body.dataset.tab === 'treasure') renderTreasure();
+}, 40);
+
+// ------------------------------------------------------------------ inventory
+// Every bag with its free slots, and a search across all of them. Fetched
+// from the PC when it changes and the tab is open.
+var INV = { data: null, rev: -1, char: null, bag: null, loading: false, at: 0 };
+function loadInventory(force) {
+  if (document.body.dataset.tab !== 'inventory' || INV.loading) return;
+  var want = (S.extra || {}).invRev;
+  if (!force && INV.char === S.char && want === INV.rev) return;
+  if (!force && performance.now() - INV.at < 1500) return;
+  INV.loading = true; INV.at = performance.now();
+  var forChar = S.char;
+  api('/api/inventory?char=' + encodeURIComponent(S.char || '')).then(function (r) { return r.json(); }).then(function (j) {
+    INV.loading = false;
+    if (forChar !== S.char) return;
+    if (INV.char !== S.char) INV.bag = null;
+    INV.data = j; INV.rev = j.rev; INV.char = S.char;
+    renderInventory();
+  }).catch(function () { INV.loading = false; });
+}
+function renderInventory() {
+  var j = INV.data, bagsBox = $('#inv-bags'), box = $('#inv-items');
+  bagsBox.textContent = ''; box.textContent = '';
+  if (!j || !j.bags || !j.bags.length) {
+    box.appendChild(el('div', 'muted', 'Waiting for the game… (the inventory needs the 1.3.0 addon; bags arrive one a second)'));
+    $('#inv-gil').textContent = ''; $('#inv-count').textContent = ''; return;
+  }
+  $('#inv-gil').textContent = num(j.gil) ? Math.round(j.gil).toLocaleString('en-US') + ' gil' : '';
+  j.bags.forEach(function (b) {
+    var btn = el('button', (INV.bag === b.b ? 'on ' : '') + (b.free === 0 ? 'full' : b.free !== null && b.free <= 5 ? 'nearly' : ''));
+    btn.appendChild(document.createTextNode(b.n));
+    btn.appendChild(el('small', null, b.it ? b.used + '/' + b.max + ' · ' + b.free + ' free' : 'loading…'));
+    btn.onclick = function () { INV.bag = INV.bag === b.b ? null : b.b; renderInventory(); };
+    bagsBox.appendChild(btn);
+  });
+  var q = $('#inv-q').value.trim().toLowerCase(), rows = [];
+  j.bags.forEach(function (b) {
+    if (!b.it || (!q && INV.bag && INV.bag !== b.b)) return;
+    b.it.forEach(function (it) { if (!q || String(it[0]).toLowerCase().indexOf(q) >= 0) rows.push([String(it[0]), it[1], b.n]); });
+  });
+  rows.sort(function (a, b) { var x = a[0].toLowerCase(), y = b[0].toLowerCase(); return x < y ? -1 : x > y ? 1 : (a[2] < b[2] ? -1 : 1); });
+  var cnt = $('#inv-count');
+  if (q) {
+    var bagsHit = {}; rows.forEach(function (r) { bagsHit[r[2]] = 1; });
+    var nb = Object.keys(bagsHit).length;
+    cnt.textContent = rows.length ? rows.length + ' in ' + nb + (nb === 1 ? ' bag' : ' bags') : 'No matches';
+    cnt.className = 'cnt' + (rows.length ? '' : ' none');
+  } else { cnt.textContent = ''; cnt.className = 'cnt'; }
+  rows.slice(0, 600).forEach(function (r) {
+    var row = el('div', 'inv-row');
+    row.appendChild(el('span', 'n', r[0])); row.appendChild(el('span', 'c', r[1] > 1 ? '×' + r[1] : ''));
+    if (q || !INV.bag) row.appendChild(el('span', 'b', r[2]));
+    box.appendChild(row);
+  });
+  if (!rows.length && !q) box.appendChild(el('div', 'muted', 'This bag is empty.'));
+}
+(function () {
+  var timer = null, inp = $('#inv-q');
+  inp.oninput = function () { clearTimeout(timer); timer = setTimeout(renderInventory, 200); };
+  inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = ''; renderInventory(); } };
+  $('#inv-x').onclick = function () { inp.value = ''; renderInventory(); };
+})();
+
+// ------------------------------------------------------------------ healer
+// Rows worked out on the PC (mogwatch_healer.py): HP, distance, and each
+// ailment with the spell that removes it.
+var healerSig = '';
+function renderHealer() {
+  var h = (S.extra || {}).healer, box = $('#healer');
+  var sig = JSON.stringify(h || null);
+  if (sig === healerSig) return;
+  healerSig = sig;
+  box.textContent = '';
+  if (!h || !h.rows) { box.appendChild(el('div', 'muted', 'Waiting for the game…')); $('#hl-sum').textContent = ''; $('#hl-esuna').textContent = ''; return; }
+  var rows = h.rows, hurt = 0, ailing = 0;
+  rows.forEach(function (r) { if (r.hpp < 75 && !r.away) hurt++; if (r.ails.length) ailing++; });
+  var bits = []; if (hurt) bits.push(hurt + ' hurt'); if (ailing) bits.push(ailing + ' with ailments');
+  $('#hl-sum').textContent = bits.join('  ·  ') || 'everyone OK';
+  var es = h.esuna;
+  $('#hl-esuna').textContent = es ? es.ail.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + ' on ' + es.who.join(', ') +
+    ': Esuna clears it from all of them (needs Afflatus Misery, or you having it too)' : '';
+  rows.forEach(function (r) {
+    var card = el('div', 'hl' + (r.away ? ' dim' : r.far ? ' far' : '')), top = el('div', 'hl-top');
+    top.appendChild(el('span', 'hl-name' + (r.hpp < 50 ? ' low' : ''), r.name));
+    top.appendChild(el('span', 'hl-job', r.job + (r.trust ? ' (trust)' : '')));
+    var where = r.away ? 'other zone' : (r.dist ? r.dist.toFixed(1) + '’' + (r.far ? ' out of range' : '') : '');
+    top.appendChild(el('span', 'hl-where' + (r.far ? ' far' : ''), where));
+    card.appendChild(top);
+    var bar = el('div', 'bar'), fill = el('i', 'fill');
+    fill.style.width = r.hpp + '%'; fill.style.setProperty('--c', hpColor(r.hpp / 100));
+    bar.appendChild(fill);
+    bar.appendChild(el('span', null, (r.hp ? r.hp + '  ' : '') + '(' + r.hpp + '%)'));
+    card.appendChild(bar);
+    if (r.mpp != null) { var mp = el('div', 'mpbar'), mi = el('i'); mi.style.width = r.mpp + '%'; mp.appendChild(mi); card.appendChild(mp); }
+    if (r.ails.length) {
+      var ails = el('div', 'hl-ails');
+      r.ails.forEach(function (a) {
+        var chip = el('span', 'hl-ail ' + (a.kind || 'none'));
+        chip.appendChild(document.createTextNode(a.name.replace(/\b\w/g, function (c) { return c.toUpperCase(); })));
+        if (a.spell) { chip.appendChild(document.createTextNode('  →  ')); chip.appendChild(el('b', null, a.spell)); }
+        ails.appendChild(chip);
+      });
+      card.appendChild(ails);
+    }
+    box.appendChild(card);
+  });
+}
+
+// ------------------------------------------------------------------ stats
+// Rows worked out on the PC (mogwatch_stats.py), the same as the PC's
+// Player panel: totals from the game, then stats added up from your gear.
+var statsSig = '';
+function statCell(r) {
+  var c = el('div');
+  if (!r) return c;
+  var color = r[3], merged = r[2] && r[2] !== '' && !/^[+-]\d/.test(r[2]);
+  c.appendChild(el('span', 'k', r[0]));
+  c.appendChild(el('span', 'v' + (color === 'cap' ? ' cap' : color === 'muted' && !r[2] ? ' dim' : ''),
+    merged ? r[1] + ' ' + r[2] : r[1]));
+  if (!merged) c.appendChild(el('span', 'x', r[2] || ''));
+  return c;
+}
+function renderStats() {
+  var s = (S.extra || {}).stats, box = $('#stats');
+  var sig = JSON.stringify(s || null);
+  if (sig === statsSig) return;
+  statsSig = sig;
+  box.textContent = '';
+  if (!s || !s.has) { box.appendChild(el('div', 'muted', 'Waiting for the game… (needs the latest mogwatch addon)')); return; }
+  box.appendChild(el('div', 'st-h', 'TOTALS FROM THE GAME'));
+  var g = el('div', 'st-grid');
+  // Attributes first, then Accuracy, Attack...: read down each column.
+  s.game.forEach(function (pair) { if (pair[0]) g.appendChild(statCell(pair[0])); });
+  s.game.forEach(function (pair) { if (pair[1]) g.appendChild(statCell(pair[1])); });
+  box.appendChild(g);
+  box.appendChild(el('div', 'st-h', 'FROM YOUR GEAR'));
+  box.appendChild(el('div', 'st-note', 'The game has no total for these. Job traits, merits and buffs aren’t counted. PDT and MDT include DT.'));
+  if (!s.gear.length) { box.appendChild(el('div', 'muted', '(nothing on your gear)')); return; }
+  var gg = el('div', 'st-grid');
+  s.gear.forEach(function (r) { gg.appendChild(statCell(r)); });
+  box.appendChild(gg);
+}
+
+// ------------------------------------------------------------------ treasure pool
+var treasureSig = '';
+// One line per person: lots (highest first), then who hasn't lotted yet,
+// then who passed, each alphabetical.
+function lotLines(e, party) {
+  var lots = {}, passed = {}, out = [];
+  var byName = function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; };
+  (e.lots || []).forEach(function (l) {
+    if (!l || !l.n) return;
+    if (l.pass) passed[l.n] = 1; else if (num(l.lot)) lots[l.n] = l.lot;
+  });
+  if (e.hi && num(e.hilot) && !passed[e.hi]) lots[e.hi] = Math.max(lots[e.hi] || 0, e.hilot);
+  Object.keys(lots).sort(function (a, b) { return lots[b] - lots[a] || (a === e.hi ? -1 : b === e.hi ? 1 : 0) || byName(a, b); }).forEach(function (n, i) {
+    out.push({ n: n, v: String(lots[n]), k: i === 0 ? 'best' : 'lot' });
+  });
+  party.filter(function (n) { return !(n in lots) && !passed[n]; }).sort(byName).forEach(function (n) {
+    out.push({ n: n, v: 'not lotted yet', k: 'wait' });
+  });
+  Object.keys(passed).sort(byName).forEach(function (n) { out.push({ n: n, v: 'passed', k: 'pass' }); });
+  return out;
+}
+// The countdowns redraw the list every second: keep where you've scrolled to.
+function renderTreasure() {
+  var box = $('#treasure'), top = box.scrollTop, pageY = window.scrollY;
+  fillTreasure();
+  if (box.scrollTop !== top) box.scrollTop = top;
+  if (window.scrollY !== pageY) window.scrollTo(window.scrollX, pageY);
+}
+function fillTreasure() {
+  var p = S.payload || {}, tr = p.treasure, box = $('#treasure');
+  var elapsed = (performance.now() - (S.received || 0)) / 1000;
+  var party = (p.partyMembers || []).filter(function (m) { return m && m.name && !m.trust; }).map(function (m) { return m.name; });
+  var pool = (tr && tr.pool ? tr.pool : []).slice().sort(function (a, b) {
+    return (num(a.left) ? a.left : 1e9) - (num(b.left) ? b.left : 1e9) || (a.slot || 0) - (b.slot || 0); });
+  // Everything except the countdowns: the list is only rebuilt when this
+  // changes; the countdowns are changed in place so the list never moves.
+  var sig = JSON.stringify([tr ? 1 : 0, pool.map(function (e) { return [e.slot, e.name, e.count, e.hi, e.hilot, e.lots, num(e.left)]; }),
+    (tr && tr.recent || []).map(function (r) { return [r.name, r.winner]; }), party]);
+  if (sig === treasureSig) {
+    var spans = box.querySelectorAll('.tr-left'), k = 0;
+    pool.forEach(function (e) {
+      if (!num(e.left)) return;
+      var s = spans[k++]; if (!s) return;
+      var left = Math.max(0, Math.floor(e.left - elapsed));
+      var txt = Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+      var cls = 'tr-left' + (left < 60 ? ' urgent' : left < 120 ? ' soon' : '');
+      if (s.textContent !== txt) s.textContent = txt;
+      if (s.className !== cls) s.className = cls;
+    });
+    return;
+  }
+  treasureSig = sig;
+  box.textContent = '';
+  $('#tr-count').textContent = pool.length ? pool.length + (pool.length === 1 ? ' item' : ' items') : '';
+  if (!tr) { box.appendChild(el('div', 'muted', 'Waiting for the game… (the treasure pool needs the 1.3.0 addon)')); return; }
+  if (!pool.length) box.appendChild(el('div', 'muted', 'The treasure pool is empty.'));
+  pool.forEach(function (e) {
+    var card = el('div', 'tr-item'), top = el('div', 'tr-top');
+    top.appendChild(el('span', 'tr-name', e.name || '?'));
+    if (num(e.left)) {
+      var left = Math.max(0, Math.floor(e.left - elapsed));
+      top.appendChild(el('span', 'tr-left' + (left < 60 ? ' urgent' : left < 120 ? ' soon' : ''),
+        Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2)));
+    }
+    card.appendChild(top);
+    var lots = el('div', 'tr-lots');
+    lotLines(e, party).forEach(function (l) {
+      var row = el('div', 'tr-lot ' + l.k);
+      row.appendChild(el('span', 'n', l.n));
+      row.appendChild(el('span', 'v', l.v));
+      lots.appendChild(row);
+    });
+    if (lots.childNodes.length) card.appendChild(lots);
+    box.appendChild(card);
+  });
+  var recent = tr.recent || [];
+  if (recent.length) {
+    box.appendChild(el('div', 'label', 'Just left the pool'));
+    recent.forEach(function (r) {
+      var n = r.name || '?';
+      box.appendChild(el('div', 'tr-done', r.winner ? n + '  →  ' + r.winner + (r.lot ? ' (' + r.lot + ')' : '') : n + '  →  nobody lotted, it was lost'));
+    });
+  }
+}
 
 // ------------------------------------------------------------------ counter
-var TOGGLES = [['drop', 'Drop', 'autoAddDrop'], ['personal', 'Personal', 'autoAddPersonal'], ['usable', 'Usable', 'autoAddUsable'], ['gil', 'Gil', 'autoAddGil'], ['quiet', 'Quiet', 'quietMode']];
+var TOGGLES = [['drop', 'Drop', 'autoAddDrop'], ['personal', 'Personal', 'autoAddPersonal'], ['gil', 'Gil', 'autoAddGil']];
 var SECTIONS = [['dropItems', 'Item drops', 'count', true, true], ['personalItems', 'Personal drops', 'count', true, true],
-  ['usableItems', 'Usable items', 'inv', true, false], ['ammoItems', 'Equipped ammo', 'inv', false, false], ['keyItems', 'Key items', null, false, false]];
+  ['ammoItems', 'Equipped ammo', 'inv', false, false], ['keyItems', 'Key items', null, false, false]];
 var lastValues = {}, flashes = {}, counterSnap = null, counterRendered = false, openItem = null;
 TOGGLES.forEach(function (t) {
   var b = el('button', null, t[1]); b.dataset.k = t[0];
-  b.onclick = function () {
-    if (t[0] === 'quiet') counterCmd({ action: 'quiet' });
-    else counterCmd({ action: 'auto', key: t[0], on: !(S.counter && S.counter[t[2]]) });
-  };
+  b.onclick = function () { counterCmd({ action: 'auto', key: t[0], on: !(S.counter && S.counter[t[2]]) }); };
   $('#c-toggles').appendChild(b);
 });
 function counterCmd(body) {
   $('#c-msg').textContent = '';
+  body.char = S.char || undefined;
   return api('/api/counter', body).then(function (r) { return r.json(); }).then(function (j) {
     if (!j.ok) $('#c-msg').textContent = j.error || 'That didn’t work.';
     return j.ok;
@@ -1103,7 +1585,7 @@ $('#c-add-btn').onclick = function () {
 };
 $('#c-add').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#c-add-btn').click(); });
 $('#c-clear').onclick = function () {
-  if (confirm('Clear Item Drops, Personal Drops, Usable Items and Key Items? (Equipped Ammo is kept.) This can’t be undone.')) counterCmd({ action: 'clear' });
+  if (confirm('Clear Item Drops, Personal Drops and Key Items? (Equipped Ammo is kept.) This can’t be undone.')) counterCmd({ action: 'clear' });
 };
 $('#c-load').onclick = function () { var n = $('#c-sets').value; if (n) counterCmd({ action: 'set', name: n }); };
 $('#c-save').onclick = function () { var n = prompt('Save the current items as a set named:', $('#c-sets').value || ''); if (n && n.trim()) counterCmd({ action: 'addset', name: n.trim() }); };
@@ -1123,7 +1605,7 @@ function renderCounter() {
     if (sets.indexOf(cur) >= 0) sel.value = cur;
   }
   $('#c-focus').textContent = c.focusItemName || '(none)';
-  var snap = JSON.stringify([c.gil, c.dropItems, c.personalItems, c.usableItems, c.ammoItems, c.keyItems]);
+  var snap = JSON.stringify([c.gil, c.dropItems, c.personalItems, c.ammoItems, c.keyItems]);
   var now = Date.now(), expired = Object.keys(flashes).some(function (k) { return flashes[k][1] < now; });
   if (snap === counterSnap && !expired) return;
   counterSnap = snap;
@@ -1228,7 +1710,14 @@ function openSheet(id) { $('#' + id).hidden = false; }
 $$('.sheet').forEach(function (s) {
   s.addEventListener('click', function (e) { if (e.target === s || e.target.hasAttribute('data-close')) s.hidden = true; });
 });
-$('#m-opts').onclick = function () { openSheet('opts'); };
+$('#gear').onclick = function () { $('#o-12h').checked = !!prefs.twelveHour; openSheet('opts'); };
+$('#o-12h').onchange = function () { setTwelveHour(this.checked); };
+$('#o-forget').onclick = function () {
+  if (!confirm('Disconnect this device from MogWatch?')) return;
+  $('#opts').hidden = true;
+  if (S.ctrl) { try { S.ctrl.abort(); } catch (e) {} }
+  showPair();
+};
 $('#m-watch').onclick = function () { openSheet('watch'); };
 $$('[data-show]').forEach(function (c) {
   c.checked = !!prefs.show[c.dataset.show];
@@ -1500,7 +1989,8 @@ function draw(now) {
   });
   dots.forEach(function (d) {
     var fill = DOT[d.t]; if (!fill || !prefs.show[d.t]) return;
-    if (filter && floors[d.i] != null && floors[d.i] !== curIdx) return;
+    var fk = d.i != null ? d.i : 'id' + d.id;
+    if (filter && floors[fk] != null && floors[fk] !== curIdx) return;
     var q = P(d.x, d.y), r = 3.5, stroke = '#1a1a1a', width = 1;
     var isT = d.i != null && d.i === targetIdx;
     if (isT) { fill = TARGET; r = 4.5; width = 1.5; }
@@ -1539,6 +2029,26 @@ function draw(now) {
     circle(qt[0], qt[1], 2.5, TRACK, '#1a1a1a', 1);
     drawn.push([qt[0], qt[1], (tr.n || '?') + '  (tracking)  ' + Math.round(Math.hypot(tr.x - px0, tr.y - py0)) + ' yalms']);
   }
+  // your other characters in this zone (multi-box)
+  var cf = S.extra.myCharFloors || [];
+  (p.myChars || []).forEach(function (c, k) {
+    if (!c || !num(c.x) || !num(c.y)) return;
+    if (filter && cf[k] != null && cf[k] !== curIdx) return;
+    var q = P(c.x, c.y);
+    if (num(c.h)) {
+      var hx = ax * Math.cos(c.h), hy = ay * -Math.sin(c.h), hl = Math.hypot(hx, hy);
+      if (hl > 0) {
+        hx /= hl; hy /= hl;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0] + hx * 14, q[1] + hy * 14); ctx.stroke();
+      }
+    }
+    circle(q[0], q[1], 5.5, MY_CHAR, '#ffffff', 2);
+    ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillStyle = MY_CHAR; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(11,21,48,.85)';
+    ctx.strokeText(c.n || '?', q[0] + 9, q[1] - 9); ctx.fillText(c.n || '?', q[0] + 9, q[1] - 9);
+    drawn.push([q[0], q[1], (c.n || '?') + '  (your character' + (c.job ? ', ' + c.job : '') + ')']);
+  });
   // you
   var me2 = P(px0, py0);
   circle(me2[0], me2[1], 6, '#4fc3f7', '#ffffff', 2);

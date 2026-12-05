@@ -7,17 +7,90 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-130">New in 1.3.0</a> ·
   <a href="#new-in-121">New in 1.2.1</a> ·
   <a href="#new-in-120">New in 1.2.0</a> ·
   <a href="#new-view-it-on-your-phone-or-tablet">Phone &amp; tablet</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#features">Features</a> ·
   <a href="#addon-commands">Commands</a> ·
+  <a href="#bugs-and-suggestions">Report a bug</a> ·
   <a href="#credits">Credits</a>
 </p>
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the party list shows <i>in Southern San d'Oria</i>.</sub>
+
+---
+
+## New in 1.3.0
+
+### Healer view
+- **[Healer view](#healer-view)** (Party → Healer view): your party's HP and MP, and each member's status ailments next to the spell that removes them: **Poison → Poisona**, **Paralysis → Paralyna**, **Slow → Erase**, and so on.
+- Shows who is **out of casting range** or in another zone, and suggests **Esuna** when several of you share the same ailment.
+
+### Treasure pool
+- **[Treasure pool](#treasure-pool)** (Loot → Treasure pool): every item on its own line, in the order it will drop, with a **countdown**. Under each item, a list of names: lots from highest to lowest, then who hasn't lotted yet, then who passed.
+
+### Inventory
+- **[Inventory](#inventory)** (Loot → Inventory): all your bags and Mog House storage with **free slots** for each, and a **search across every bag**.
+
+### Playing more than one character
+- **[One MogWatch for all your characters](#playing-more-than-one-character):** a tab per character, each with its own chat, battle log, meter, treasure pool and inventory, and one shared map when they're in the same zone.
+
+### Phone, tablet and PC
+- **New layout** with five groups: **Map**, **Party** (Party list, Healer view, Stats), **Battle** (Battle log, Damage meter, Recast timers), **Loot** (Treasure pool, Counter, Inventory) and **Chat**. Each group remembers the page you were last on.
+- On phones your HP/MP/TP, target and skillchain helper stay pinned at the top of every page, and **Settings** are behind the **⚙** in the corner.
+- The PC window uses the same groups, with page buttons under each tab.
+- On the PC, the **Player** and **Target** panels can **pop out** into their own windows too, like the party list.
+- The PC map **zooms in further**: up to 12x (it stopped at 4x).
+- The PC map has a **Follow** button, like phones and tablets: it keeps you in the middle of the map as you move.
+- **Report a bug, suggest a change or ask a question** from **Menu** on the PC or **⚙ Settings** on a phone (see [Bugs and suggestions](#bugs-and-suggestions)).
+
+### Player stats
+- On the PC, the **Player** panel has a **Stats** switch (off until you turn it on), and phones and tablets have a **Stats** page (Party → Stats). Both show the same numbers:
+  - **Totals from the game**, counting gear, job traits, merits, food and buffs: **STR to CHR** (with how much your gear adds), **Accuracy, Attack, Evasion and Defense** (off-hand and ranged too, when you have them) and your **item level**. MogWatch asks the game for these quietly whenever your gear, job or buffs change (the same numbers `/checkparam` shows) and keeps the reply out of your chat log.
+  - **From your gear**: stats the game never gives a total for, added up from the gear you have on, augments included: Magic Accuracy, Magic Evasion, Magic Attack Bonus, Haste, Double/Triple/Quad Attack, Store TP, Dual Wield, Critical hit rate, Weapon skill damage, PDT and MDT, Fast Cast, Cure potency, Subtle Blow, Enmity, Refresh, Regen and Treasure Hunter. Set bonuses and latent effects aren't counted. Haste, PDT and MDT show how close you are to the gear cap.
+
+### Skillchain helper
+- **Trust and pet skillchains work on their own:** you no longer need the separate skillchains addon. MogWatch doesn't need any other addon.
+
+### Recast and skillchain timers
+- The **recast timers** and the **skillchain countdown** now move smoothly on the PC and on phones, instead of jumping back and forth, and they're just as accurate (a little more, once they settle). They lean toward "not ready yet", so they never say ready before the game does.
+
+### Chat
+- **NPC dialogue** now shows in Chat, in its own color with its own filter button (text-box codes are cleaned up).
+
+### Counter
+- **Counter no longer writes anything to the game's chat log.** Everything it tracks is in the MogWatch app, so the **Quiet** button is gone.
+- **Each item shows what you got this run, then your total in brackets** (e.g. `5 [25]`). A run is one stay in a zone, such as one Sortie: the count starts over with the first item you get after changing zone, so the last run's numbers stay up until then.
+- **No more Usable Items list.** Usable items (Old Case and the like) are counted like any other drop, with the same run and total numbers. Anything already in that list moves to Personal Drops.
+
+### Downloads
+- **LootPopup is no longer included** in `MogWatch-Addon.zip`: MogWatch never needed it. If you already have it installed, it stays as it is, but MogWatch no longer tells it to show drops and the updater no longer updates it.
+
+### Bug fixes
+- On login, Counter no longer sends a command meant for itself to a separately installed Counter addon.
+- Party members' status effects with IDs above 255 now show in the party list.
+- The map now shows in Sortie (Outer Ra'Kaznar [U1], [U2] and [U3]): the map pack has Sortie maps for only one of these zones, so the others now use those (and the plain zone's map only for anything still missing).
+- Counter's "Exported" message names the right folder.
+- The map no longer lags in large zones like Sortie when Follow is on: it reuses the part already drawn instead of redrawing the whole map on every update.
+- The Battle log no longer shows `?` for some trust moves (e.g. Apururu's Nott) or for the item found in an Old Case.
+- The treasure pool list no longer jumps back to the top every second while you scroll it (PC and phone), and it has a scrollbar on PC.
+- **Stratagems** in Recast timers now shows how many charges are ready (e.g. `Stratagems 2/5`), and the timer and bar count down to the next charge instead of to when all of them are back.
+
+![Healer view](docs/images/healer.png)
+
+<p align="center">
+  <img src="docs/images/phone-healer.png" width="24%" alt="Phone: healer view">
+  &nbsp;
+  <img src="docs/images/phone-treasure.png" width="24%" alt="Phone: treasure pool">
+  &nbsp;
+  <img src="docs/images/phone-inventory.png" width="24%" alt="Phone: inventory">
+  &nbsp;
+  <img src="docs/images/phone-groups.png" width="24%" alt="Phone: the Battle group with its page menu">
+</p>
+<p align="center"><sub>On a phone: Healer view · Treasure pool · Inventory · the Battle group with its pages across the top</sub></p>
 
 ---
 
@@ -67,10 +140,10 @@ MogWatch can show everything on your **phone or tablet** too: player, target, pa
 </p>
 <p align="center"><sub>Map (tapping Pippaporo's party map marker) · Party (Rhaek is in another area) · Counter</sub></p>
 
-- **Phones** get a layout made for small screens: your HP/MP/TP and target always at the top, with **Map**, **Party**, **Battle**, **Chat** and **More** (Damage meter, Recast timers, Counter) along the bottom.
+- **Phones** get a layout made for small screens: your HP/MP/TP, target and skillchain helper always at the top, with five groups along the bottom: **Map**, **Party** (Party list, Healer view, Stats), **Battle** (Battle log, Damage meter, Recast timers), **Loot** (Treasure pool, Counter, Inventory) and **Chat**. A group's pages are in a menu across its top, and each group remembers the page you were on. **Settings** are behind the **⚙** in the top corner.
 - **Tablets** get the same layout as the PC window.
 - **Search** in Chat and Battle works on the phone and tablet too: type in the search box, tap **▲** / **▼** to step through matches, **Only matches** to hide the rest, and **tap any underlined name** to search for it.
-- **Battle log, damage meter, recast timers and target info** are on the phone and tablet too, along with the **skillchain helper** (on phones it sits under your HP/MP/TP on every tab). On phones, the meter, timers and Counter are under **More**.
+- **Battle log, damage meter, recast timers and target info** are on the phone and tablet too, along with the **skillchain helper** (on phones it sits under your HP/MP/TP on every tab). On phones, the meter and timers are pages of the **Battle** group.
 - **Map:** **pinch to zoom**, drag to move, double-tap to zoom in, tap a dot to see its name. **Follow** keeps you centered as you move. Your zoom stays the same when you zone or change floors.
 - **Counter buttons and the watch list work from the phone too**, and changes show up on the PC immediately (and the other way round).
 
@@ -83,7 +156,7 @@ MogWatch can show everything on your **phone or tablet** too: player, target, pa
   &nbsp;
   <img src="docs/images/phone-chat.png" width="23%" alt="Phone: chat in game colors with timestamps">
 </p>
-<p align="center"><sub>New in 1.2.0 on phones: Battle log · Damage meter (under More) · the skillchain helper under your HP/MP/TP on every tab · chat colors and timestamps</sub></p>
+<p align="center"><sub>New in 1.2.0 on phones: Battle log · Damage meter · the skillchain helper under your HP/MP/TP on every tab · chat colors and timestamps</sub></p>
 
 ![MogWatch on a tablet](docs/images/tablet.png)
 
@@ -147,7 +220,7 @@ MogWatch has two parts that work together:
 
 The viewer only **shows** game information the addon sends it. It doesn't automate anything and never talks to the game servers. The only things it ever sends into the game are the Counter commands you click, and an addon reload after you install an update.
 
-MogWatch also includes **Counter**, an item drop, gil and usable-item tracker, and works with **LootPopup**, an optional in-game popup that shows each drop as it happens.
+MogWatch also includes **Counter**, an item drop and gil tracker. MogWatch doesn't need any other addon.
 
 ---
 
@@ -157,7 +230,8 @@ MogWatch also includes **Counter**, an item drop, gil and usable-item tracker, a
 - **Your position and facing** shown as an arrow on the map for the zone you're in.
 - **Automatic calibration for over 600 maps.** MogWatch uses the community `map.ini`, so most maps need no setup at all.
 - **Automatic floor switching.** In multi-floor zones, the map changes as you move between floors.
-- **Mouse-wheel zoom** toward the cursor, and **click-and-drag** to move around. Your zoom stays when the map changes (zoning, floors), and the view re-centers on you. **Fit** shows the whole map again.
+- **Mouse-wheel zoom** toward the cursor (up to 12x), and **click-and-drag** to move around. Your zoom stays when the map changes (zoning, floors), and the view re-centers on you. **Fit** shows the whole map again.
+- **Follow** keeps you in the middle of the map as you move (dragging the map or clicking Fit turns it off).
 - **Hover any dot** to see its name, plus HP% for mobs.
 
 ### Dots for everything nearby
@@ -208,15 +282,15 @@ The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs an
 
 ![Counter tab](docs/images/counter.png)
 
-- Tracks item drops (this session and all-time), personal drops, gil, usable items, equipped ammo and key items.
+- Tracks item drops and personal drops (this run and your total), gil, equipped ammo and key items.
 - Auto-add toggles per category, saved tracking sets, and a "focus" item pinned to the top.
-- Counts flash when they change. Everything can be controlled from the viewer or with `//counter` commands in game.
+- Counts flash when they change. Everything can be controlled from the viewer or with `//counter` commands in game. Counter never writes to the game's chat log: you see the results in the MogWatch app.
 
 ### Chat log
 
 ![Chat tab](docs/images/chat.png)
 
-A relay of your chat channels (party, linkshell, linkshell 2, tells, emotes, unity, assist and more) so you can follow conversations from the viewer.
+A relay of your chat channels (party, linkshell, linkshell 2, tells, emotes, unity, assist, NPC dialogue and more) so you can follow conversations from the viewer.
 
 - **Colored like the game:** each chat type uses the game's default color. The game keeps your own color settings where addons can't read them, so **Colors...** has a color picker for every type, plus **Reset all to defaults**.
 - **Filters:** tick or untick each chat type to show or hide it.
@@ -257,7 +331,7 @@ The **Meter** tab adds up the battle log: each party and alliance member's total
 
 ![Timers tab](docs/images/timers.png)
 
-The **Timers** tab lists your job abilities and spells that are on cooldown, counting down, soonest first.
+The **Timers** tab lists your job abilities and spells that are on cooldown, counting down, soonest first. **Stratagems** show how many charges are ready (e.g. *Stratagems 2/5*) and count down to the next charge.
 
 ### Target info and skillchain helper
 
@@ -267,15 +341,43 @@ Under your target's HP bar:
 - **Casting ... / Readying ...** while it's casting a spell or readying a TP move.
 - **Debuffs** your party has landed on it, with the time left (from each spell's base duration; gear and merits that extend durations aren't known, so treat the time as a guide).
 - **Skillchain helper:** when a weapon skill opens a skillchain window, a countdown to when the window opens and closes, and which of **your** weapon skills would close it, with the skillchain it makes. When a skillchain forms, it also shows which elements can **magic burst** it (e.g. *Burst: Wind, Lightning* for Fragmentation). The window opens about 3 seconds after the skill and closes about 10 seconds after it, a second sooner for each step; a chain ends after five steps or a level-4 skillchain (**Chain complete: magic burst now**).
-- **Trusts and pets:** if you have Ivaar's **skillchains** addon installed, MogWatch reads its skill table to know the skillchain properties (and window timing) of trust and pet skills too, so a trust's weapon skill opens the window and shows your closers. Without it, a trust's skill only shows once it makes a skillchain.
+- **Trusts and pets:** MogWatch knows the skillchain properties (and window timing) of trust and pet skills too, so a trust's weapon skill opens the window and shows your closers. (The skill data comes from Ivaar's **skillchains** addon, built into MogWatch: you don't need that addon installed.)
 
 <br clear="right">
+
+### Healer view
+**Party → Healer view** lists everyone in your party with HP and MP, and each member's status ailments next to the spell that removes them:
+
+| Ailment | Shown as |
+|---|---|
+| Poison, Paralysis, Blindness, Silence, Petrification, Disease/Plague, Curse/Doom | Poisona, Paralyna, Blindna, Silena, Stona, Viruna, Cursna |
+| Slow, Weight, Bind, Bio, Dia, Elegy, Requiem, "… Down" effects and the like | Erase |
+| Sleep, Charm | a hint (no spell removes them) |
+
+-na spells are listed first. Members farther than about 20 yalms are marked **out of range**, and members in another zone are grayed out. When two or more of you in range share the same -na ailment, a line at the top suggests **Esuna**. The game only reports status effects for your own party, so alliance members aren't listed.
+
+![Healer view](docs/images/healer.png)
+
+### Treasure pool
+**Loot → Treasure pool** shows every item in the pool on its own line (two of the same item are listed separately), the next to drop at the top, with a **countdown until it drops** (orange under 2 minutes, red under 1). Under each item is a list of names: everyone who lotted, **highest lot first** (in green), then who **hasn't lotted yet**, then who **passed**, each alphabetical (trusts can't lot, so they're left out). Items that just left the pool stay listed for a minute with who won them, or that nobody lotted.
+
+![Treasure pool](docs/images/treasure.png)
+
+### Inventory
+**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one. The bags fill in over a few seconds after you log in, then update as things change.
+
+![Inventory search](docs/images/inventory.png)
+
+### Playing more than one character
+Load MogWatch in each game window and one MogWatch window follows all of them. A **Characters** bar appears with a tab per character; each keeps its own chat, battle log, damage meter, treasure pool and inventory, and Counter commands go to the character on screen. When your characters are in the same zone, the map shows **all of them** (orange dots, with their names), and mobs any of them can see are merged so nothing shows twice. On multi-floor maps you see the floor of the character you've selected. On a phone or tablet, tap **⇄** next to the name to switch. With one character, none of this shows.
+
+![Two characters](docs/images/multibox.png)
 
 ### One window, with pop-outs, in your order
 
 ![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
-Everything lives in one dashboard: **Map**, **Counter** and **Chat** tabs, with you, your target and your party on the left. Any tab, and the party list, can **pop out** into its own window, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
+Everything lives in one dashboard: **Map**, **Counter** and **Chat** tabs, with you, your target and your party on the left. Any tab, the party list, and the **Player** and **Target** panels can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
 
 ---
 
@@ -293,12 +395,12 @@ From the [latest release](../../releases/latest), download:
 | File | What it is |
 |---|---|
 | `MogWatch.exe` | The viewer |
-| `MogWatch-Addon.zip` | The Windower addons (MogWatch, plus the optional LootPopup) |
+| `MogWatch-Addon.zip` | The MogWatch Windower addon |
 | `MogWatch-Maps.zip` | The map images and `map.ini` (large: about 450 MB) |
 
 ### 2. Install the addon
 1. Unzip `MogWatch-Addon.zip`.
-2. Copy the `mogwatch` folder (and `lootpopup` if you want drop popups) into `Windower\addons\`. You should end up with `Windower\addons\mogwatch\mogwatch.lua`.
+2. Copy the `mogwatch` folder into `Windower\addons\`. You should end up with `Windower\addons\mogwatch\mogwatch.lua`.
 3. In game, type:
    ```
    //lua load mogwatch
@@ -329,7 +431,7 @@ That's it. With the game running and the addon loaded, the viewer fills in withi
 ### Updating
 From version 1.1.1 or later, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
 1. downloads the new `MogWatch.exe` and addon, and checks both against the checksums GitHub publishes, so a damaged or tampered download is never installed;
-2. replaces `Windower\addons\mogwatch\mogwatch.lua` (keeping a backup next to it, e.g. `mogwatch.lua.bak-v1.1.1`), plus `lootpopup.lua` if you have LootPopup;
+2. replaces `Windower\addons\mogwatch\mogwatch.lua` (keeping a backup next to it, e.g. `mogwatch.lua.bak-v1.1.1`);
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
 
 The **Install now** window lists what changed by category (new features first, then how to update, with bug fixes always last).
@@ -393,37 +495,28 @@ Names must match the zone name exactly, apart from capitals, including apostroph
 </details>
 
 ### Counter
-Every command also works as `//cnt` instead of `//counter`.
+Every command also works as `//cnt` instead of `//counter`. Counter doesn't print anything in game: each command's result shows in the MogWatch app.
 
 | Command | Description |
 |---|---|
 | `//counter add <item>` | Track an item (several at once: `add ItemA, ItemB`) |
 | `//counter remove <item>` | Stop tracking an item |
-| `//counter list` | List tracked items in chat |
 | `//counter reset [item]` | Reset all counts, or one item's count |
 | `//counter clear` | Clear all lists |
-| `//counter auto [drop\|personal\|usable\|gil\|all] on\|off` | Auto-add toggles (no arguments shows their status) |
-| `//counter gil` · `use` · `ammo` · `drop` · `personal` · `key` | Show a category (`reset` / `clear` / `list` where it applies) |
-| `//counter addset <name>` · `set <name>` · `listsets` · `deleteset <name>` | Save, load, list and delete tracking sets |
+| `//counter auto [drop\|personal\|gil\|all] on\|off` | Auto-add toggles |
+| `//counter gil` · `ammo` · `drop` · `personal` · `key` | Add `reset` or `clear` to reset or empty a category |
+| `//counter addset <name>` · `set <name>` · `deleteset <name>` | Save, load and delete tracking sets |
 | `//counter focus <item>` / `unfocus` | Pin an item to the top |
-| `//counter quiet` | Toggle quiet mode (no drop chat spam) |
 | `//counter export` | Write a summary to a text file in the addon's data folder |
-| `//counter show` / `hide` | Show or hide the in-game Counter window |
-| `//counter help` | Print every command in game |
 
 <details>
-<summary>Counter debugging commands</summary>
+<summary>Counter test commands</summary>
 
 | Command | Description |
 |---|---|
-| `//counter debug` | Print details for each "obtained" message |
-| `//counter debugall` | Print the mode number and raw text of **every** chat line. Very spammy: use it to catch a drop message that isn't detected, then turn it off |
 | `//counter test <item>` · `testpersonal <item>` · `testgil <amount>` | Simulate a drop, personal drop or gil gain |
 
 </details>
-
-### LootPopup (optional)
-When LootPopup is loaded (`//lua load lootpopup`), Counter shows a fading in-game popup for every drop it detects: enemy loot, personal drops, chests and temporary items. See [`addons/lootpopup/README.md`](addons/lootpopup/README.md) for its options.
 
 ---
 
@@ -438,6 +531,19 @@ When LootPopup is loaded (`//lua load lootpopup`), Counter shows a fading in-gam
 | Watch lists or calibration don't save | MogWatch is in a protected folder like `Program Files`. Move it to `Documents` or your desktop. |
 | Nothing beyond about 50 yalms | That's the game's own live-update limit. Use widescan to see further (100 yalms on most jobs), widescan **tracking** to follow one target live beyond 50 yalms, and open the in-game map to get **party map markers** for faraway party members. |
 | The update says it can't find the addon folder | Start the game with the MogWatch addon loaded, then click the gold update bar and **Install now** again. Or update by hand from the [releases page](../../releases/latest). |
+
+Still stuck? See [Bugs and suggestions](#bugs-and-suggestions) below.
+
+---
+
+## Bugs and suggestions
+Found something that isn't working, or have an idea? You'll need a free GitHub account to post.
+
+- **[Report a bug](../../issues/new?template=bug_report.yml)**: what happened, how to make it happen again, and your MogWatch version (shown in **Menu → About and credits**).
+- **[Suggest a change](../../issues/new?template=suggestion.yml)**: a new feature or something that could work better.
+- **[Ask a question](../../discussions)**: help with setup or using MogWatch.
+
+You can also get to these from inside MogWatch: **Menu → Report a bug...** on the PC (your version is filled in for you), or **⚙ → Help and feedback** on a phone or tablet. Please check the [open issues](../../issues) first in case it's already been reported, and hide anything you don't want public in screenshots (other players' names, your IP address, the 6-digit code).
 
 ---
 
@@ -456,8 +562,8 @@ To build `MogWatch.exe`, run `viewer\build_exe.bat`. It installs PyInstaller, Pi
 ```
 addons/
   mogwatch/      the Windower addon (copy into Windower\addons\)
-  lootpopup/     optional drop popup addon
 viewer/          the desktop viewer and its build script
+tests/           checks to run before a release (e.g. tests/test_sortie_maps.py <Maps folder>)
 docs/images/     screenshots for this README
 CREDITS.md       everyone whose work MogWatch builds on
 ```
@@ -467,14 +573,15 @@ The map images aren't stored in the repository itself because of their size. The
 
 ## Credits
 
-**MogWatch, Counter and LootPopup** are made by **wisdomcheese4**.
+**MogWatch and Counter** are made by **wisdomcheese4**.
 
 MogWatch builds on a lot of community work:
 
 - **Maps:** Brehanin's community map pack, drawn and contributed by many Japanese, North American and European players, with many maps from **FFXIAtlas.com (Vana'diel Atlas)**.
 - **Map calibration:** the community `map.ini`, refined by the FFXI community over many years (Japanese players, the Windower forums' "map.ini community edition", Themanii) and maintained by **KenshiDRK** in [mappy (Kenshi Version)](https://github.com/KenshiDRK/mappy--Kenshi-Version).
 - **Techniques from other Windower addons** (no code copied): widescantool by **Mujihina** (far-away widescan names), InfoBar by **Kenshi** (entity types), DistancePlus by **Sammeh** (Windower's height axis).
-- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper; MogWatch reads its trust/pet skill table if you have it installed), targetinfo by **Arcon** (what your target is casting or readying).
+- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions).
+- **Data:** the skillchain properties of trust and pet skills come from the skill table of **Ivaar**'s skillchains addon, used under its BSD licence (notice kept in `mogwatch.lua`).
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller.
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.

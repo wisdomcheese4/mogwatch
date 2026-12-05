@@ -1,0 +1,34 @@
+name: Suggest a change
+description: An idea for a new feature or something that could work better.
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the feature or change.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: When would you use it, and what do you do today instead?
+  - type: dropdown
+    id: where
+    attributes:
+      label: Which part of MogWatch?
+      options:
+        - Map
+        - Party / Healer view
+        - Battle log / Damage meter / Recast timers
+        - Treasure pool / Counter / Inventory
+        - Chat
+        - Phone or tablet
+        - Something else
+  - type: textarea
+    id: extra
+    attributes:
+      label: Pictures or examples
+      description: Optional. Mockups, screenshots or another addon that does something similar.

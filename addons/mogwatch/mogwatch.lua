@@ -59,7 +59,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.2.1'
+_addon.version = '1.3.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local function create_text_encoding_converter()
@@ -564,10 +564,13 @@ local bridge = (function()
 
 local crypto = {}
 
-local crypto_bit_ok, crypto_bit = pcall(require, 'bit')
-if not crypto_bit_ok then
-    crypto_bit = bit
-end
+-- Lua allows at most 200 local variables at the top of a file, and MogWatch
+-- is near that, so optional libraries are loaded without a separate _ok local.
+local crypto_bit = (function()
+    local ok, lib = pcall(require, 'bit')
+    if ok then return lib end
+    return bit
+end)()
 
 
 if crypto_bit and crypto_bit.band then
@@ -1422,15 +1425,15 @@ local json = create_json_encoder()
 text_encoding = create_text_encoding_converter()
 local socket, socket_source = create_socket_transport()
 
-local res_ok, res = pcall(require, 'resources')
-if not res_ok then
-    res = nil
-end
+local res = (function()
+    local ok, lib = pcall(require, 'resources')
+    return ok and lib or nil
+end)()
 
-local config_ok, config = pcall(require, 'config')
-if not config_ok then
-    config = nil
-end
+local config = (function()
+    local ok, lib = pcall(require, 'config')
+    return ok and lib or nil
+end)()
 
 local client = nil
 local command_debug_enabled = false
@@ -1463,9 +1466,9 @@ local default_settings = {
     pair = '',
     -- The chat relay only shows modes listed here -- this is the actual
     -- gate for what appears at all. Defaults to real player-to-player chat
-    -- channels (Say/Shout/Yell/Tell/Party/Linkshell/Emote), Unity, and
-    -- mode 135 (the one "System" mode explicitly confirmed as fine) --
-    -- everything else stays hidden, including NPC conversations, general
+    -- channels (Say/Shout/Yell/Tell/Party/Linkshell/Emote), Unity,
+    -- NPC dialogue (150/151) and mode 135 (the one "System" mode explicitly
+    -- confirmed as fine) -- everything else stays hidden, including general
     -- "Message" (likely battle/combat text), and any other unidentified
     -- mode, even if it's labeled below for reference.
     -- Toggle with //mogwatch chatmode <N> on|off.
@@ -1473,6 +1476,7 @@ local default_settings = {
         [1] = true, [2] = true, [3] = true, [4] = true, [5] = true,
         [6] = true, [7] = true, [9] = true, [10] = true, [11] = true,
         [12] = true, [13] = true, [14] = true, [15] = true, [135] = true,
+        [150] = true, [151] = true,
         [211] = true, [212] = true, [213] = true, [214] = true,
         [219] = true, [220] = true, [221] = true, [222] = true,
     },
@@ -1501,6 +1505,8 @@ local default_settings = {
         [17] = 'Message',
         [135] = 'System',
         [142] = 'NPC',
+        [150] = 'NPC',
+        [151] = 'NPC',
         [211] = 'Unity',
         [212] = 'Unity',
         [213] = 'Linkshell2',
@@ -2015,17 +2021,30 @@ local function connect_status_client()
     return true
 end
 
+-- The hello also says which character this game window is playing, so
+-- the app can send each character's commands to the right window when
+-- several are connected. Sent again once the character is known (or
+-- changes), since the connection can come up before you're logged in.
+local hello_sent_for = nil
+
 local function send_protocol_hello()
     if not client or not client.send then
         return
     end
 
-    local frame = protocol_encode_frame(protocol_type_hello, {
+    local hello = {
         protocol = 'mogwatch',
         version = protocol_version,
-    })
+    }
+    local ok, player = pcall(windower.ffxi.get_player)
+    if ok and player and player.id and player.name and player.name ~= '' then
+        hello.charId = player.id
+        hello.charName = player.name
+    end
+    local frame = protocol_encode_frame(protocol_type_hello, hello)
     if frame then
         pcall(function() client:send(frame) end)
+        hello_sent_for = hello.charId
     end
 end
 
@@ -2636,30 +2655,20 @@ end)
 
 -- --- Party member buffs and job info --------------------------------------
 --
--- Confirmed against XivParty (Tylas11/XivParty on GitHub, a real, actively
--- used Windower party addon, 52 stars) -- its source directly answers both
--- of these, so this isn't guessed:
---
--- Party member job/subjob comes from packets 0xDD (party member update)
--- and 0xDF (char update), parsed with Windower's OWN named-field packet
--- parser (the `packets` library already knows these fields' byte layout,
--- so no manual offsets needed here).
---
--- Party member buffs come from packet 0x076, credited in XivParty's source
--- to "Kenshi, PartyBuffs" for the packet itself and "Byrth, GearSwap" for
--- the specific bit-unpacking trick (buff IDs are 10 bits each, split
--- across two separate byte regions to pack efficiently) -- reproduced
--- here as-is from that verified, production source, not derived by me.
--- Explicitly does NOT include the main player's own buffs (that's what
--- packet 0x063 above is for) -- only up to 5 other party members.
-local ok_packets, packets = pcall(require, 'packets')
-if not ok_packets then
-    packets = nil
-end
+-- Party members' jobs come from packets 0xDD (party member update) and 0xDF
+-- (char update), read with Windower's own packets library, which already
+-- knows their fields. Their status effects come from packet 0x076, which
+-- lists up to five other party members (your own effects come from 0x063
+-- above). XivParty (Tylas11) showed which packets carry this; the reading
+-- below is MogWatch's own.
+local packets = (function()
+    local ok, lib = pcall(require, 'packets')
+    return ok and lib or nil
+end)()
 
 local party_id_by_name = {}   -- name -> entity id, learned from 0xDD
 local party_job_by_id = {}    -- id -> {mainJobId, mainJobLvl, subJobId, subJobLvl}
-local party_buffs_by_id = {}  -- id -> array of up to 32 buff ids (may contain nils)
+local party_buffs_by_id = {}  -- id -> list of up to 32 effect ids
 
 local function apply_job_packet(packet)
     if not packet then
@@ -2677,16 +2686,43 @@ local function apply_job_packet(packet)
     if name and name ~= '' then
         party_id_by_name[name] = id
     end
-    -- "These can contain NON 0 / NON 0 when the party member is out of
-    -- zone; seem to always get NON 0 / NON 0 if the character has no SJ"
-    -- -- direct quote from XivParty's own source comment on this same
-    -- data, kept here since it's a real caveat worth knowing about.
+    -- Out-of-zone members can report odd job values; only take a job
+    -- with a real level.
     if main_job and main_job_lvl and sub_job and sub_job_lvl and main_job_lvl > 0 then
         party_job_by_id[id] = {
             mainJobId = main_job, mainJobLvl = main_job_lvl,
             subJobId = sub_job, subJobLvl = sub_job_lvl,
         }
     end
+end
+
+-- Packet 0x076: five 48-byte member blocks after the 4-byte header.
+--   +0  member's entity ID (4 bytes)
+--   +8  8 bytes of 2-bit pieces: the top two bits of each of the 32 effect IDs
+--   +16 32 bytes: the low eight bits of each effect ID
+-- Effect IDs go above 255, hence the split. 255 means an empty slot.
+local function read_party_effects(data)
+    local found = {}
+    for slot = 0, 4 do
+        local base = 4 + slot * 48
+        local member_id = read_u32_le(data, base)
+        if member_id and member_id ~= 0 then
+            local effects = {}
+            for n = 0, 31 do
+                local low = data:byte(base + 16 + n + 1)
+                local tops = data:byte(base + 8 + math.floor(n / 4) + 1)
+                if low and tops then
+                    local top = math.floor(tops / 4 ^ (n % 4)) % 4
+                    local effect = top * 256 + low
+                    if effect ~= 255 then
+                        effects[#effects + 1] = effect
+                    end
+                end
+            end
+            found[member_id] = effects
+        end
+    end
+    return found
 end
 
 windower.register_event('incoming chunk', function(id, original)
@@ -2703,22 +2739,8 @@ windower.register_event('incoming chunk', function(id, original)
     end
 
     if id == 0x076 then
-        for k = 0, 4 do
-            local ok, player_id = pcall(function() return original:unpack('I', k * 48 + 5) end)
-            if ok and player_id and player_id ~= 0 then
-                local buffs_list = {}
-                for i = 1, 32 do
-                    local b1 = original:byte(k * 48 + 5 + 16 + i - 1)
-                    local b2 = original:byte(k * 48 + 5 + 8 + math.floor((i - 1) / 4))
-                    if b1 and b2 then
-                        local buff = b1 + 256 * (math.floor(b2 / 4 ^ ((i - 1) % 4)) % 4)
-                        if buff ~= 255 then
-                            buffs_list[i] = buff
-                        end
-                    end
-                end
-                party_buffs_by_id[player_id] = buffs_list
-            end
+        for member_id, effects in pairs(read_party_effects(original)) do
+            party_buffs_by_id[member_id] = effects
         end
     end
 end)
@@ -2731,9 +2753,8 @@ local function build_party_member_buffs(id)
     if not buffs then
         return activeBuffs
     end
-    for i = 1, 32 do
-        local buffId = buffs[i]
-        if buffId and buffId > 0 and buffId < 255 then
+    for _, buffId in ipairs(buffs) do
+        if buffId > 0 and buffId ~= 255 then
             local buff = { id = buffId, harmful = is_debuff(buffId) }
             local name = get_buff_name(buffId)
             if name then
@@ -2840,6 +2861,8 @@ local function build_party_member(party_entry)
         maxMp = mpp > 0 and math.floor(currentMp * 100 / mpp) or currentMp,
         tp = tp,
         activeBuffs = build_party_member_buffs(id),
+        -- trusts can't lot on treasure (and are healed like anyone else)
+        trust = (mob and mob.spawn_type == 14) or nil,
     }
 end
 
@@ -3055,6 +3078,7 @@ local function build_map_dots(player_x, player_y)
                 end
                 local dot = {
                     i = mob.index,
+                    id = mob.id,
                     n = mob.name,
                     x = round1(mob.x),
                     y = round1(mob.y),
@@ -3548,6 +3572,24 @@ local battle = (function()
         end
         return nil
     end
+    do
+        -- Trusts' moves often come as a weapon skill or ability whose ID is
+        -- really a monster ability (Apururu's Nott is monster ability 3502),
+        -- so if the usual list doesn't have it, look in the others.
+        local by_category = action_name
+        action_name = function(category, param, actor_id)
+            local n = by_category(category, param, actor_id)
+            if n or not res or not param or category == 4 or category == 8
+                or category == 5 or category == 9 then
+                return n
+            end
+            for _, list in ipairs({ res.monster_abilities, res.weapon_skills, res.job_abilities }) do
+                local e = list and list[param]
+                if e and e.en then return e.en end
+            end
+            return nil
+        end
+    end
 
     local function base_duration(category, param)
         if not res then return nil end
@@ -3613,36 +3655,209 @@ local battle = (function()
     end
 
     -- Trusts' and pets' skillchain properties aren't in the game data
-    -- Windower provides. If the skillchains addon (by Ivaar) is installed,
-    -- MogWatch reads the skill table that addon keeps in its skills.lua:
-    -- only its data, loaded in an empty sandbox so nothing in the file can
-    -- run any code or touch the game, and none of it copied into MogWatch.
-    -- Without that addon, these skills only show once they make a skillchain.
-    local skill_table = (function()
-        local base = windower.windower_path or ''
-        for _, path in ipairs({ base .. 'addons/skillchains/skills.lua', base .. 'addons/SkillChains/skills.lua' }) do
-            local chunk = loadfile(path)
-            if chunk then
-                setfenv(chunk, {})
-                local ok, t = pcall(chunk)
-                if ok and type(t) == 'table' then return t end
-            end
-        end
-        return nil
-    end)()
+    -- Windower provides, so MogWatch carries them here: skill ID ->
+    -- {properties..., d = seconds before the chain window opens}.
+    -- Data source: the skill table of the SkillChains addon by Ivaar,
+    -- used under its BSD licence, whose notice follows. Only the data
+    -- (IDs, properties, delays) is taken; nothing needs that addon
+    -- installed.
+    --   Copyright (c) 2017, Ivaar. All rights reserved.
+    --   Redistribution and use in source and binary forms, with or without
+    --   modification, are permitted provided that the following conditions
+    --   are met: redistributions of source code must retain the above
+    --   copyright notice, this list of conditions and the following
+    --   disclaimer; redistributions in binary form must reproduce the above
+    --   copyright notice, this list of conditions and the following
+    --   disclaimer in the documentation and/or other materials provided
+    --   with the distribution; neither the name of SkillChains nor the
+    --   names of its contributors may be used to endorse or promote
+    --   products derived from this software without specific prior
+    --   written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+    --   HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+    --   WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL IVAAR BE LIABLE FOR
+    --   ANY DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE.
+    local skill_table = {
+    monster_abilities = {
+        [829]={"Fragmentation","Scission"}, [830]={"Light","Fusion"}, [838]={"Darkness","Distortion"},
+        [839]={"Darkness","Distortion"}, [938]={"Reverberation","Impaction"}, [939]={"Gravitation"},
+        [940]={"Scission"}, [941]={"Scission","Impaction"}, [943]={"Scission","Impaction"},
+        [944]={"Reverberation","Scission"}, [945]={"Induration"}, [946]={"Induration","Detonation"},
+        [947]={"Distortion","Reverberation"}, [948]={"Fusion","Compression"}, [951]={"Scission","Detonation"},
+        [953]={"Light","Fusion"}, [956]={"Scission","Detonation"}, [968]={"Liquefaction","Detonation"},
+        [969]={"Impaction"}, [970]={"Fragmentation","Scission"}, [973]={"Liquefaction","Detonation"},
+        [975]={"Scission","Impaction"}, [979]={"Transfixion"}, [980]={"Induration","Detonation"},
+        [981]={"Fragmentation","Distortion"}, [985]={"Darkness","Gravitation"},
+        [986]={"Distortion","Reverberation"}, [987]={"Reverberation"}, [1027]={"Impaction"}, [1029]={"Compression"},
+        [1030]={"Detonation"}, [1031]={"Liquefaction","Impaction"}, [1032]={"Transfixion","Impaction"},
+        [1033]={"Fragmentation"}, [1034]={"Gravitation","Liquefaction"}, [1039]={"Scission","Detonation"},
+        [1041]={"Light","Fusion"}, [1088]={"Fusion","Impaction"}, [1089]={"Liquefaction"}, [1090]={"Liquefaction"},
+        [1188]={"Light","Fusion"}, [1189]={"Darkness","Gravitation"}, [1190]={"Light","Fusion"},
+        [1191]={"Light","Fusion"}, [1192]={"Darkness","Gravitation"}, [1193]={"Light","Fusion"},
+        [1194]={"Darkness","Gravitation"}, [1195]={"Light","Distortion"}, [1196]={"Darkness","Fragmentation"},
+        [1197]={"Light","Fragmentation"}, [1198]={"Light","Fragmentation"}, [1199]={"Darkness","Distortion"},
+        [1201]={"Darkness","Fragmentation"}, [1390]={"Transfixion","Scission"}, [1391]={"Scission","Detonation"},
+        [1392]={"Induration","Detonation"}, [1393]={"Distortion","Reverberation"}, [1394]={"Fusion","Compression"},
+        [1395]={"Darkness","Fragmentation"}, [1397]={"Light","Distortion"}, [1444]={"Scission","Impaction"},
+        [1476]={"Liquefaction","Detonation"}, [1477]={"Impaction"}, [1478]={"Fragmentation","Scission"},
+        [1481]={"Liquefaction","Detonation"}, [1483]={"Scission","Impaction"},
+        [1489]={"Induration","Detonation","Impaction"}, [1490]={"Light","Fragmentation"},
+        [1508]={"Light","Fusion",d=7}, [1510]={"Fusion","Transfixion",d=6}, [1517]={"Fusion","Impaction"},
+        [1520]={"Darkness","Distortion"}, [1586]={"Transfixion"}, [1618]={"Liquefaction"},
+        [1737]={"Scission","Impaction"}, [1854]={"Darkness","Gravitation"}, [1914]={"Fragmentation","Scission"},
+        [1936]={"Darkness","Gravitation"}, [1940]={"Induration","Detonation"}, [1941]={"Scission","Impaction"},
+        [1942]={"Liquefaction","Transfixion"}, [1943]={"Reverberation","Impaction"},
+        [1982]={"Induration","Detonation","Impaction"}, [1983]={"Light","Fragmentation"}, [1998]={"Transfixion"},
+        [2001]={"Reverberation","Impaction"}, [2065]={"Compression","Reverberation"}, [2066]={"Transfixion"},
+        [2067]={"Scission","Detonation"}, [2088]={"Light","Distortion"}, [2089]={"Light","Fusion"},
+        [2090]={"Light","Fragmentation"}, [2091]={"Darkness","Fragmentation"}, [2092]={"Darkness","Distortion"},
+        [2134]={"Light","Distortion"}, [2135]={"Light","Fusion"}, [2136]={"Light","Fragmentation"},
+        [2137]={"Darkness","Fragmentation"}, [2138]={"Darkness","Distortion"},
+        [2140]={"Distortion","Reverberation"}, [2272]={"Reverberation","Impaction"},
+        [2273]={"Light","Fragmentation"}, [2274]={"Distortion","Detonation"}, [2278]={"Light","Fusion"},
+        [2280]={"Light","Fragmentation",d=7}, [2299]={"Fragmentation"}, [2300]={"Gravitation"}, [2301]={"Fusion"},
+        [2386]={"Fragmentation","Distortion"}, [2444]={"Fragmentation","Scission"},
+        [2445]={"Distortion","Reverberation"}, [2468]={"Fragmentation","Distortion"}, [2469]={"Scission"},
+        [2470]={"Scission","Detonation"}, [2472]={"Reverberation","Impaction"}, [2476]={"Fragmentation"},
+        [2477]={"Gravitation","Induration"}, [2478]={"Light","Distortion"}, [2479]={"Reverberation","Impaction"},
+        [2486]={"Darkness"}, [2487]={"Darkness"}, [2588]={"Scission","Detonation"},
+        [2589]={"Light","Fragmentation"}, [2590]={"Gravitation","Reverberation"}, [2594]={"Darkness","Gravitation"},
+        [2743]={"Distortion","Scission"}, [2744]={"Fusion","Impaction"}, [2891]={"Reverberation","Transfixion"},
+        [2892]={"Fusion","Impaction"}, [2893]={"Fusion","Compression"}, [2894]={"Light","Distortion"},
+        [2895]={"Fusion","Compression"}, [2896]={"Fragmentation","Distortion"}, [2897]={"Darkness","Gravitation"},
+        [2898]={"Light","Fusion"}, [2899]={"Liquefaction","Transfixion"},
+        [2900]={"Liquefaction","Scission","Impaction"}, [2901]={"Fusion","Transfixion"},
+        [2902]={"Gravitation","Reverberation",d=7}, [3161]={"Detonation","Impaction"},
+        [3162]={"Fusion","Impaction"}, [3163]={"Fragmentation","Compression"}, [3164]={"Light","Distortion"},
+        [3168]={"Liquefaction","Transfixion"}, [3169]={"Fragmentation","Compression",d=6},
+        [3170]={"Fusion","Transfixion"}, [3171]={"Gravitation","Reverberation"}, [3172]={"Light","Fragmentation"},
+        [3176]={"Light","Distortion"}, [3179]={"Light","Distortion"}, [3185]={"Darkness","Fragmentation"},
+        [3188]={"Light","Distortion"}, [3189]={"Fragmentation","Distortion"}, [3190]={"Liquefaction","Detonation"},
+        [3192]={"Scission","Impaction"}, [3197]={"Fragmentation","Distortion"},
+        [3198]={"Reverberation","Transfixion"}, [3199]={"Fusion","Impaction"}, [3200]={"Fusion","Compression"},
+        [3201]={"Light","Distortion"}, [3202]={"Light","Fragmentation"}, [3203]={"Darkness","Distortion"},
+        [3204]={"Darkness","Fragmentation"}, [3213]={"Distortion","Reverberation"}, [3214]={"Light","Fusion"},
+        [3215]={"Distortion","Reverberation"}, [3216]={"Liquefaction","Detonation"},
+        [3217]={"Fragmentation","Scission"}, [3231]={"Scission","Detonation"}, [3232]={"Light","Fragmentation"},
+        [3233]={"Gravitation","Reverberation"}, [3234]={"Induration","Detonation","Impaction"},
+        [3235]={"Light","Fragmentation"}, [3236]={"Fusion","Compression"}, [3237]={"Light","Distortion"},
+        [3238]={"Light","Fusion"}, [3239]={"Light","Fragmentation"}, [3240]={"Darkness","Fragmentation"},
+        [3243]={"Fragmentation","Distortion"}, [3244]={"Darkness","Gravitation"}, [3245]={"Light","Fusion"},
+        [3252]={"Scission","Detonation"}, [3253]={"Gravitation","Transfixion"}, [3254]={"Compression",d=5},
+        [3255]={"Darkness","Distortion"}, [3256]={"Transfixion"}, [3257]={"Darkness","Gravitation"},
+        [3259]={"Reverberation","Impaction"}, [3261]={"Liquefaction"}, [3262]={"Fusion","Impaction"},
+        [3263]={"Reverberation","Impaction"}, [3264]={"Darkness"}, [3283]={"Gravitation","Transfixion"},
+        [3284]={"Detonation","Impaction"}, [3285]={"Darkness","Distortion"}, [3286]={"Fusion","Reverberation"},
+        [3292]={"Fragmentation"}, [3293]={"Gravitation","Induration"}, [3294]={"Light","Distortion"},
+        [3295]={"Reverberation","Impaction"}, [3296]={"Reverberation","Impaction"},
+        [3297]={"Fragmentation","Distortion"}, [3303]={"Gravitation","Transfixion"},
+        [3305]={"Fusion","Compression",d=7}, [3306]={"Gravitation","Induration"}, [3307]={"Darkness","Gravitation"},
+        [3310]={"Fragmentation","Scission"}, [3311]={"Distortion","Reverberation"},
+        [3314]={"Detonation","Impaction"}, [3315]={"Fusion"}, [3322]={"Fusion","Impaction"},
+        [3323]={"Light","Fusion"}, [3336]={"Darkness","Distortion"}, [3337]={"Gravitation","Transfixion"},
+        [3351]={"Transfixion"}, [3356]={"Liquefaction"}, [3381]={"Fragmentation","Transfixion"},
+        [3382]={"Gravitation","Scission"}, [3383]={"Fusion","Compression"}, [3385]={"Darkness","Distortion"},
+        [3411]={"Transfixion"}, [3412]={"Induration","Detonation"}, [3413]={"Impaction"}, [3414]={"Compression"},
+        [3415]={"Transfixion","Impaction"}, [3416]={"Fragmentation"}, [3417]={"Gravitation","Liquefaction"},
+        [3418]={"Transfixion","Scission"}, [3419]={"Scission","Detonation"}, [3420]={"Induration","Detonation"},
+        [3421]={"Distortion","Reverberation"}, [3422]={"Fusion","Compression"}, [3423]={"Scission"},
+        [3424]={"Scission","Detonation"}, [3425]={"Impaction"}, [3431]={"Scission"},
+        [3432]={"Fragmentation","Scission"}, [3434]={"Gravitation","Scission"},
+        [3435]={"Light","Fragmentation",d=7}, [3436]={"Transfixion","Impaction"}, [3437]={"Fusion","Compression"},
+        [3438]={"Light","Fusion"}, [3439]={"Scission","Detonation"}, [3445]={"Detonation","Impaction"},
+        [3448]={"Liquefaction"}, [3454]={"Light","Fusion",d=7}, [3466]={"Induration",d=6},
+        [3467]={"Liquefaction","Detonation",d=6}, [3468]={"Gravitation","Induration",d=6},
+        [3469]={"Light","Fusion",d=8}, [3470]={"Fragmentation","Scission"}, [3471]={"Light","Fusion"},
+        [3472]={"Distortion","Reverberation"}, [3473]={"Darkness","Gravitation"},
+        [3487]={"Reverberation","Transfixion","Detonation"}, [3488]={"Fusion"}, [3489]={"Darkness","Gravitation"},
+        [3490]={"Fragmentation","Distortion"}, [3491]={"Reverberation","Transfixion"},
+        [3492]={"Fusion","Impaction"}, [3493]={"Fusion","Compression"}, [3494]={"Light","Distortion"},
+        [3495]={"Fragmentation","Distortion"}, [3496]={"Light","Fragmentation"}, [3497]={"Darkness","Distortion"},
+        [3498]={"Darkness","Distortion"}, [3499]={"Light","Fragmentation"}, [3500]={"Light","Fragmentation"},
+        [3501]={"Light","Distortion"}, [3503]={"Darkness","Gravitation",d=5}, [3536]={"Distortion","Detonation"},
+        [3537]={"Darkness","Gravitation"}, [3538]={"Fusion","Compression"}, [3542]={"Light","Distortion"},
+        [3543]={"Fusion","Compression"}, [3544]={"Distortion","Reverberation"},
+        [3551]={"Gravitation","Transfixion"}, [3556]={"Impaction",d=6}, [3557]={"Induration",d=7},
+        [3558]={"Reverberation","Impaction"}, [3559]={"Liquefaction"}, [3560]={"Light","Fragmentation",d=7},
+        [3561]={"Fusion",d=6}, [3579]={"Distortion","Scission"}, [3580]={"Fusion","Reverberation"},
+        [3581]={"Fragmentation","Compression"}, [3582]={"Gravitation","Liquefaction"},
+        [3585]={"Light","Fusion",d=7}, [3591]={"Compression","Scission"}, [3592]={"Fusion","Transfixion"},
+        [3593]={"Distortion","Detonation"}, [3594]={"Gravitation","Scission"},
+        [3595]={"Fragmentation","Scission",d=6}, [3596]={"Light","Distortion",d=7}, [3611]={"Light","Fusion"},
+        [3617]={"Gravitation","Transfixion"}, [3618]={"Fusion","Compression",d=7},
+        [3619]={"Gravitation","Induration"}, [3620]={"Darkness","Gravitation"}, [3621]={"Light","Fusion",d=7},
+        [3623]={"Fusion","Transfixion",d=6}, [3632]={"Fragmentation","Transfixion"},
+        [3633]={"Gravitation","Scission"}, [3634]={"Fusion","Compression"}, [3636]={"Darkness","Distortion"},
+        [3637]={"Liquefaction","Transfixion"}, [3638]={"Liquefaction","Scission","Impaction"},
+        [3639]={"Fusion","Transfixion"}, [3640]={"Gravitation","Reverberation",d=7}, [3645]={"Light","Fusion"},
+        [3647]={"Detonation","Impaction"}, [3653]={"Compression","Scission"}, [3654]={"Fusion","Transfixion"},
+        [3655]={"Distortion","Detonation"}, [3656]={"Gravitation","Scission"},
+        [3657]={"Fragmentation","Scission",d=6}, [3658]={"Light","Distortion",d=7},
+        [3677]={"Detonation","Impaction"}, [3678]={"Fusion","Impaction"}, [3679]={"Fragmentation","Compression"},
+        [3680]={"Light","Distortion"}, [3684]={"Liquefaction","Transfixion"},
+        [3685]={"Fragmentation","Compression",d=6}, [3686]={"Fusion","Transfixion"},
+        [3687]={"Gravitation","Reverberation"}, [3688]={"Light","Fragmentation"}, [3691]={"Fusion"},
+        [3699]={"Distortion","Scission"}, [3700]={"Fusion","Reverberation"}, [3701]={"Fragmentation","Compression"},
+        [3702]={"Gravitation","Liquefaction"}, [3705]={"Light","Fusion",d=7}, [3707]={"Reverberation","Impaction"},
+        [3708]={"Gravitation"}, [3709]={"Light","Distortion"}, [3711]={"Scission","Impaction"},
+        [3713]={"Light","Distortion"}, [3715]={"Scission"}, [3716]={"Scission","Impaction"},
+        [3718]={"Darkness","Fragmentation"}, [3719]={"Reverberation","Scission"}, [3721]={"Induration"},
+        [3722]={"Induration","Detonation"}, [3723]={"Distortion","Reverberation"}, [3725]={"Fusion","Compression"},
+        [3726]={"Light","Distortion"}, [3732]={"Impaction",d=6}, [3733]={"Induration",d=7},
+        [3734]={"Reverberation","Impaction"}, [3735]={"Liquefaction"}, [3736]={"Light","Fragmentation",d=7},
+        [3737]={"Fusion",d=6}, [3740]={"Light","Fusion"}, [3741]={"Darkness","Gravitation"},
+        [3742]={"Fragmentation","Transfixion"}, [3743]={"Distortion","Scission"}, [3840]={"Reverberation"},
+        [3842]={"Impaction"}, [3843]={"Detonation"}, [3845]={"Transfixion"}, [3846]={"Scission"},
+        [3849]={"Impaction"}, [3850]={"Scission"}, [3851]={"Impaction"}, [3853]={"Reverberation"},
+        [3854]={"Liquefaction"}, [3857]={"Impaction"}, [3859]={"Reverberation"}, [3863]={"Scission"},
+        [3866]={"Transfixion"}, [3867]={"Darkness","Fragmentation"}, [3868]={"Compression"},
+        [3875]={"Reverberation"}, [3877]={"Detonation"}, [3885]={"Detonation"}, [3891]={"Impaction"},
+        [3892]={"Impaction"}, [3894]={"Liquefaction"}, [3895]={"Reverberation"}, [3897]={"Impaction"},
+        [3900]={"Compression"}, [3904]={"Impaction"}, [3905]={"Scission"}, [3909]={"Liquefaction"},
+        [3910]={"Induration"}, [3911]={"Darkness","Gravitation"}, [3915]={"Reverberation"}, [3919]={"Liquefaction"},
+        [3922]={"Gravitation","Liquefaction"}, [3923]={"Scission"}, [3925]={"Transfixion"}, [3927]={"Scission"},
+        [3928]={"Distortion","Detonation"}, [3930]={"Fusion","Reverberation"}, [3931]={"Induration"},
+        [3933]={"Light","Distortion"}, [3934]={"Impaction"}, [3938]={"Compression"}, [3941]={"Transfixion"},
+        [3942]={"Transfixion"}, [3953]={"Gravitation","Scission"}, [4050]={"Transfixion"}, [4124]={"Liquefaction"},
+        [4158]={"Darkness","Fragmentation"}, [4211]={"Gravitation","Transfixion"},
+        [4212]={"Detonation","Impaction"}, [4213]={"Darkness","Distortion"}, [4214]={"Fusion","Reverberation"},
+    },
+    job_abilities = {
+        [513]={"Transfixion"}, [521]={"Scission"}, [528]={"Compression"}, [529]={"Transfixion"},
+        [534]={"Gravitation","Scission"}, [544]={"Liquefaction"}, [546]={"Impaction"}, [547]={"Compression"},
+        [550]={"Fusion","Reverberation"}, [560]={"Scission"}, [562]={"Reverberation"}, [563]={"Induration"},
+        [566]={"Gravitation","Induration"}, [570]={"Gravitation","Scission"}, [576]={"Reverberation"},
+        [578]={"Detonation"}, [582]={"Distortion","Detonation"}, [592]={"Detonation"},
+        [598]={"Fragmentation","Scission"}, [608]={"Induration"}, [612]={"Scission"},
+        [614]={"Distortion","Scission"}, [624]={"Impaction"}, [630]={"Fragmentation","Transfixion"},
+        [634]={"Fragmentation","Scission"}, [656]={"Compression"}, [667]={"Gravitation","Transfixion"},
+        [672]={"Reverberation"}, [674]={"Impaction"}, [675]={"Detonation"}, [677]={"Transfixion"},
+        [678]={"Scission"}, [681]={"Impaction"}, [682]={"Scission"}, [683]={"Impaction"}, [685]={"Reverberation"},
+        [686]={"Liquefaction"}, [689]={"Impaction"}, [691]={"Reverberation"}, [695]={"Scission"},
+        [698]={"Transfixion"}, [699]={"Darkness","Fragmentation"}, [700]={"Compression"}, [707]={"Reverberation"},
+        [709]={"Detonation"}, [717]={"Detonation"}, [723]={"Impaction"}, [724]={"Impaction"},
+        [726]={"Liquefaction"}, [727]={"Reverberation"}, [728]={"Impaction"}, [732]={"Compression"},
+        [736]={"Impaction"}, [737]={"Scission"}, [743]={"Liquefaction"}, [744]={"Induration"},
+        [745]={"Darkness","Gravitation"}, [749]={"Reverberation"}, [753]={"Liquefaction"},
+        [756]={"Gravitation","Liquefaction"}, [757]={"Scission"}, [759]={"Transfixion"}, [761]={"Scission"},
+        [762]={"Distortion","Detonation"}, [764]={"Fusion","Reverberation"}, [765]={"Induration"},
+        [767]={"Light","Distortion"}, [768]={"Impaction"}, [772]={"Compression"}, [776]={"Transfixion"},
+        [777]={"Transfixion"}, [780]={"Distortion","Detonation"}, [961]={"Scission"}, [964]={"Detonation"},
+        [970]={"Fragmentation","Transfixion"},
+    },
+    }
 
     -- Skillchain properties and window delay for a skill, by the kind of
     -- action it is ('weapon_skills', 'monster_abilities' for trusts and
     -- monsters, 'job_abilities' for pet abilities) and its ID.
     local function skill_info(kind, id)
-        local entry = skill_table and type(skill_table[kind]) == 'table' and skill_table[kind][id]
-        local delay = type(entry) == 'table' and tonumber(entry.delay) or nil
+        local entry = type(skill_table[kind]) == 'table' and skill_table[kind][id]
+        local delay = type(entry) == 'table' and tonumber(entry.d) or nil
         if kind == 'weapon_skills' then
             return ws_props(id), delay
         end
         local props = {}
-        if type(entry) == 'table' and type(entry.skillchain) == 'table' then
-            for _, p in ipairs(entry.skillchain) do
+        if type(entry) == 'table' then
+            for _, p in ipairs(entry) do
                 if type(p) == 'string' and p ~= '' then props[#props + 1] = norm_prop(p) end
             end
         end
@@ -3739,6 +3954,10 @@ local battle = (function()
                     local f = { actor = actor_name, target = target_name, number = a.param,
                                 spell = what, ability = what, weapon_skill = what, item = what }
                     if tpl:find('${status}', 1, true) then f.status = buff_name(a.param) end
+                    -- "uses a Old Case. X obtains a ${item2}": the item found is the value.
+                    if tpl:find('${item2}', 1, true) and not tpl:find('${number}', 1, true) then
+                        f.item2 = item_name(a.param)
+                    end
                     -- Debuffs landing on (or wearing off) enemies.
                     if f.status and not tpl:find('no longer') and not tpl:find('wears off') then
                         note_status(target.id, a.param, base_duration(cat, act.param))
@@ -3809,6 +4028,9 @@ local battle = (function()
             f.regime = roe_name(p1) or roe_name(p2) or ('objective #' .. tostring(p1))
         end
         if tpl:find('${item}', 1, true) then f.item = item_name(p1) end
+        if tpl:find('${item2}', 1, true) then
+            f.item2 = item_name(tpl:find('${item}', 1, true) and p2 or p1)
+        end
         local kind = kind_of(tpl, color, 0)
         push({ text = fill(tpl, f), k = kind, s = src, col = color_key(kind, src, taken) })
     end
@@ -3892,7 +4114,26 @@ local battle = (function()
             for id, secs in pairs(ja) do
                 if type(secs) == 'number' and secs > 0 then
                     local r = res and res.ability_recasts and res.ability_recasts[id]
-                    out[#out + 1] = { n = r and r.en or ('Ability recast #' .. id), s = round1(secs), k = 'ja' }
+                    local line = { n = r and r.en or ('Ability recast #' .. id), s = round1(secs), k = 'ja' }
+                    if line.n == 'Stratagems' then
+                        -- The game gives one timer: until every charge is back.
+                        -- Show charges ready and the time to the next one.
+                        local okp, me = pcall(windower.ffxi.get_player)
+                        local lvl, main = 0, false
+                        if okp and me then
+                            if me.main_job == 'SCH' then lvl, main = me.main_job_level or 0, true
+                            elseif me.sub_job == 'SCH' then lvl = me.sub_job_level or 0 end
+                        end
+                        local max = (lvl >= 90 and 5) or (lvl >= 70 and 4) or (lvl >= 50 and 3) or (lvl >= 30 and 2) or 1
+                        local per = 240 / max
+                        local jp = main and me.job_points and me.job_points.sch
+                        if jp and (jp.jp_spent or 0) >= 550 then per = 33 end   -- job point gift
+                        if secs > max * per then per = secs / max end           -- never less than the game says
+                        local used = math.ceil(secs / per - 1e-6)
+                        line.s = round1(secs - (used - 1) * per)
+                        line.c, line.m, line.p = max - used, max, round1(per)
+                    end
+                    out[#out + 1] = line
                 end
             end
         end
@@ -3938,6 +4179,501 @@ end)()
 -- status frame.
 local build_counter_status
 
+-- ---------------------------------------------------------------------------
+-- Treasure pool
+-- ---------------------------------------------------------------------------
+-- What's in the pool, who has lotted or passed on each item, and how long
+-- until it drops. Built from two server packets:
+--   0x0D2  an item came into the pool (slot, item, count, when it dropped)
+--   0x0D3  someone lotted or passed on a slot, or the item left the pool
+--          (given to the highest lotter, or lost to the floor)
+-- Items stay in the pool for 5 minutes (sooner when it fills up).
+local treasure = (function()
+    local POOL_SECONDS = 300
+    local pool = {}       -- slot -> {item, name, count, ts, lots = {name -> lot (-1 = pass)}, order = {names}, hi, hilot}
+    local recent = {}     -- {name, count, winner, lot, at} items that just left the pool
+
+    local res_items
+    local function item_name(id)
+        if not res_items then
+            local ok, r = pcall(require, 'resources')
+            res_items = ok and r and r.items or {}
+        end
+        local it = res_items[id]
+        return it and (it.english or it.name) or ('Item #' .. tostring(id))
+    end
+
+    local function clean(name)
+        if type(name) ~= 'string' then return nil end
+        name = name:gsub('%z.*$', '')
+        return name ~= '' and name or nil
+    end
+
+    local function on_found(p)
+        local slot, item = p['Index'], p['Item']
+        if not slot or not item or item == 0 then return end
+        local ts = tonumber(p['Timestamp']) or 0
+        local now = os.time()
+        -- The drop time comes from the server's clock; if it's far off from
+        -- this PC's, count from when the item showed up instead.
+        if ts <= 0 or ts > now + 60 or ts < now - POOL_SECONDS - 60 then ts = now end
+        local old = pool[slot]
+        if old and old.item == item and math.abs(old.ts - ts) < 5 then return end
+        pool[slot] = { item = item, name = item_name(item), count = math.max(1, tonumber(p['Count']) or 1),
+                       ts = ts, lots = {}, order = {} }
+    end
+
+    local function on_lot(p)
+        local slot = p['Index']
+        local e = slot and pool[slot]
+        local who = clean(p['Current Lotter Name'])
+        local lot = tonumber(p['Current Lot'])
+        if e and who and lot then
+            if not e.lots[who] then e.order[#e.order + 1] = who end
+            e.lots[who] = (lot == 0xFFFF) and -1 or lot
+        end
+        local hi, hilot = clean(p['Highest Lotter Name']), tonumber(p['Highest Lot'])
+        if e and hi and hilot and hilot > 0 and hilot ~= 0xFFFF then
+            e.hi, e.hilot = hi, hilot
+            if not e.lots[hi] then e.order[#e.order + 1] = hi; e.lots[hi] = hilot end
+        end
+        local drop = tonumber(p['Drop']) or 0
+        if drop ~= 0 and e then
+            local winner = (drop == 1) and (hi or e.hi or who) or nil
+            table.insert(recent, 1, { name = e.name, count = e.count, winner = winner,
+                                      lot = winner and (hilot ~= 0xFFFF and hilot or e.hilot) or nil, at = os.time() })
+            while #recent > 8 do table.remove(recent) end
+            pool[slot] = nil
+        end
+    end
+
+    local function status()
+        local now = os.time()
+        local items = {}
+        for slot, e in pairs(pool) do
+            local left = e.ts + POOL_SECONDS - now
+            if left < -30 then
+                pool[slot] = nil      -- missed its drop message
+            else
+                local lots = {}
+                for _, who in ipairs(e.order) do
+                    local lot = e.lots[who]
+                    lots[#lots + 1] = (lot == -1) and { n = who, pass = true } or { n = who, lot = lot }
+                end
+                items[#items + 1] = { slot = slot, item = e.item, name = e.name, count = e.count,
+                                      left = math.max(0, left), lots = lots,
+                                      hi = e.hi, hilot = e.hilot }
+            end
+        end
+        table.sort(items, function(a, b) return a.left < b.left end)
+        local done = {}
+        for _, r in ipairs(recent) do
+            if now - r.at <= 60 then
+                done[#done + 1] = { name = r.name, count = r.count, winner = r.winner, lot = r.lot, ago = now - r.at }
+            end
+        end
+        return { pool = items, recent = done }
+    end
+
+    windower.register_event('incoming chunk', function(id, original)
+        if (id ~= 0x0D2 and id ~= 0x0D3) or not packets then return end
+        local ok, packet = pcall(packets.parse, 'incoming', original)
+        if not ok or not packet then return end
+        if id == 0x0D2 then pcall(on_found, packet) else pcall(on_lot, packet) end
+    end)
+    windower.register_event('zone change', function()
+        pool = {}       -- the game sends the pool again after zoning
+    end)
+
+    return { status = status, _found = on_found, _lot = on_lot,
+             _reset = function() pool, recent = {}, {} end }
+end)()
+
+-- ---------------------------------------------------------------------------
+-- Inventory
+-- ---------------------------------------------------------------------------
+-- Every bag the game client knows about (inventory, Mog Safe, Storage,
+-- Mog Locker, Satchel, Sack, Case, Wardrobes) with its items and free
+-- slots. A whole inventory is too big for one status frame, so each frame
+-- carries ONE bag: a bag that just changed goes first, otherwise the next
+-- bag in turn, once a second. The app puts the bags back together.
+local inventory = (function()
+    local BAGS = {
+        { 'inventory', 'Inventory' }, { 'safe', 'Mog Safe' }, { 'safe2', 'Mog Safe 2' },
+        { 'storage', 'Storage' }, { 'locker', 'Mog Locker' }, { 'satchel', 'Mog Satchel' },
+        { 'sack', 'Mog Sack' }, { 'case', 'Mog Case' }, { 'wardrobe', 'Mog Wardrobe' },
+        { 'wardrobe2', 'Mog Wardrobe 2' }, { 'wardrobe3', 'Mog Wardrobe 3' }, { 'wardrobe4', 'Mog Wardrobe 4' },
+        { 'wardrobe5', 'Mog Wardrobe 5' }, { 'wardrobe6', 'Mog Wardrobe 6' }, { 'wardrobe7', 'Mog Wardrobe 7' },
+        { 'wardrobe8', 'Mog Wardrobe 8' },
+    }
+    local built = {}         -- bag key -> encoded bag (sent as is, so unchanged frames stay identical)
+    local sigs = {}          -- bag key -> signature, to notice changes
+    local queue = {}         -- bag keys waiting to go out first (they changed)
+    local turn = 0
+    local current = nil      -- the bag riding the frames right now
+    local last_scan, last_turn = -10, -10
+    local gil, order = 0, {}
+
+    local res_items
+    local function item_name(id)
+        if not res_items then
+            local ok, r = pcall(require, 'resources')
+            res_items = ok and r and r.items or {}
+        end
+        local it = res_items[id]
+        return it and (it.english or it.name) or ('Item #' .. tostring(id))
+    end
+
+    local function scan()
+        local ok, items = pcall(windower.ffxi.get_items)
+        if not ok or type(items) ~= 'table' then return end
+        local ok_info, info = pcall(windower.ffxi.get_bag_info)
+        if not ok_info then info = nil end
+        gil = tonumber(items.gil) or gil
+        order = {}
+        for _, b in ipairs(BAGS) do
+            local key, label = b[1], b[2]
+            local bag = items[key]
+            local binfo = info and info[key] or nil
+            local enabled = type(bag) == 'table' and bag.enabled ~= false
+            if binfo and binfo.enabled == false then enabled = false end
+            if enabled then
+                local max = tonumber(type(bag) == 'table' and bag.max) or (binfo and tonumber(binfo.max)) or 80
+                local list, sig, used = {}, max, 0
+                for i = 1, math.min(max, 80) do
+                    local it = bag[i]
+                    if type(it) == 'table' and it.id and it.id ~= 0 and it.id ~= 65535 then
+                        used = used + 1
+                        local n = tonumber(it.count) or 1
+                        list[#list + 1] = { item_name(it.id), n }
+                        sig = (sig * 31 + it.id * 7 + n + i) % 2147483647
+                    end
+                end
+                order[#order + 1] = key
+                if sigs[key] ~= sig then
+                    sigs[key] = sig
+                    built[key] = { b = key, n = label, max = max, used = used, it = list }
+                    queue[#queue + 1] = key
+                end
+            else
+                built[key], sigs[key] = nil, nil
+            end
+        end
+    end
+
+    -- The bag for this frame.
+    local function frame()
+        local now = os.clock()
+        if now - last_scan >= 1.0 then
+            last_scan = now
+            pcall(scan)
+        end
+        if (now - last_turn >= 1.0 or not current) and #order > 0 then
+            last_turn = now
+            local key = table.remove(queue, 1)
+            while key and not built[key] do key = table.remove(queue, 1) end
+            if not key then
+                turn = turn % #order + 1
+                key = order[turn]
+            end
+            current = built[key]
+        end
+        if not current then return nil end
+        return { bag = current, bags = order, gil = gil }
+    end
+
+    windower.register_event('zone change', function() last_scan = -10 end)
+    return { frame = frame, _scan = scan }
+end)()
+
+-- --- Player stats (the Player panel's Stats section) ----------------------
+--
+-- Exact totals come from the game itself: STR-CHR from packet 0x061, and
+-- Accuracy, Attack, Evasion and Defense from the game's own /checkparam
+-- reply (gear, traits, merits, food and buffs all counted). MogWatch asks
+-- for it quietly whenever your gear, job or buffs change, and keeps the
+-- reply out of your chat log. Stats the game never totals (Double Attack,
+-- Haste, Store TP...) are added up from the descriptions and augments of
+-- the gear you have on. The idea of reading gear text came from the
+-- Checkparam addon (from20020516 and Kigen); the code below is MogWatch's own.
+local gearstats = (function()
+    local M = {}
+    local ext_ok, extdata = pcall(require, 'extdata')
+    local STAT_NAMES = {'STR', 'DEX', 'VIT', 'AGI', 'INT', 'MND', 'CHR'}
+    local SLOTS = {'main', 'sub', 'range', 'ammo', 'head', 'neck', 'left_ear', 'right_ear', 'body', 'hands',
+                   'left_ring', 'right_ring', 'back', 'waist', 'legs', 'feet'}
+    -- /checkparam reply lines: message id -> the two numbers it carries.
+    local CHECK_MSG = {
+        [712] = {'acc', 'att'}, [713] = {'acc2', 'att2'}, [714] = {'racc', 'ratt'},
+        [715] = {'eva', 'def'}, [731] = {'ilvl'},
+    }
+    local CHECK_TEXT = {
+        {'Primary Accuracy:%s*(%d+)%s*/%s*Primary Attack:%s*(%d+)', 'acc', 'att'},
+        {'Auxiliary Accuracy:%s*(%d+)%s*/%s*Auxiliary Attack:%s*(%d+)', 'acc2', 'att2'},
+        {'Ranged Accuracy:%s*(%d+)%s*/%s*Ranged Attack:%s*(%d+)', 'racc', 'ratt'},
+        {'Evasion:%s*(%d+)%s*/%s*Defense:%s*(%d+)', 'eva', 'def'},
+        {'Average item level:%s*(%d+)', 'ilvl'},
+    }
+    -- Gear wording -> stat. Keys are lower case with spaces and quotes
+    -- removed. false means "a different stat that only looks similar", so
+    -- e.g. Rng. Acc. is never counted as Accuracy.
+    local GEAR_KEYS = {
+        ['accuracy'] = 'acc', ['acc.'] = 'acc',
+        ['rng.acc.'] = false, ['rangedaccuracy'] = false, ['rng.accuracy'] = false,
+        ['weaponskillaccuracy'] = false, ['weaponskillacc.'] = false, ['magicaccuracyskill'] = false,
+        ['attack'] = false, ['atk.'] = false,
+        ['magicaccuracy'] = 'macc', ['mag.acc.'] = 'macc', ['magicacc.'] = 'macc', ['m.acc.'] = 'macc',
+        ['evasion'] = 'eva', ['eva.'] = 'eva',
+        ['magicevasion'] = 'meva', ['mag.evasion'] = 'meva', ['mag.eva.'] = 'meva', ['magiceva.'] = 'meva',
+        ['m.eva.'] = 'meva',
+        ['magicattackbonus'] = 'mab', ['magicatk.bonus'] = 'mab', ['mag.atk.bns.'] = 'mab',
+        ['magicatk.bns.'] = 'mab',
+        ['haste'] = 'haste',
+        ['doubleattack'] = 'da', ['dbl.atk.'] = 'da', ['doubleatk.'] = 'da',
+        ['tripleattack'] = 'ta', ['tripleatk.'] = 'ta',
+        ['quadrupleattack'] = 'qa', ['quad.atk.'] = 'qa', ['quadrupleatk.'] = 'qa',
+        ['storetp'] = 'stp',
+        ['dualwield'] = 'dw',
+        ['criticalhitrate'] = 'crit', ['crit.hitrate'] = 'crit', ['crit.rate'] = 'crit',
+        ['weaponskilldamage'] = 'wsd', ['weaponskilldmg.'] = 'wsd',
+        ['damagetaken'] = 'dt', ['dmg.taken'] = 'dt',
+        ['physicaldamagetaken'] = 'pdt', ['phys.dmg.taken'] = 'pdt', ['physicaldmg.taken'] = 'pdt',
+        ['phys.damagetaken'] = 'pdt',
+        ['magicdamagetaken'] = 'mdt', ['magicdmg.taken'] = 'mdt', ['mag.dmg.taken'] = 'mdt',
+        ['breathdamagetaken'] = false, ['breathdmg.taken'] = false,
+        ['fastcast'] = 'fc',
+        ['curepotency'] = 'cure',
+        ['subtleblow'] = 'sb',
+        ['enmity'] = 'enmity',
+        ['refresh'] = 'refresh',
+        ['regen'] = 'regen',
+        ['treasurehunter'] = 'th',
+    }
+    -- Anything after one of these only applies sometimes (set bonuses,
+    -- latents, pets, day/weather, certain areas...), so it isn't counted.
+    local CUT = {'set:', 'latent effect', 'unity ranking', 'pet:', 'avatar:', 'automaton:', 'wyvern:',
+                 'luopan:', 'enchantment:', 'aftermath', 'additional effect', 'occasionally', 'daytime',
+                 'nighttime', 'weather', 'dynamis', 'reives', 'campaign', 'assault', 'salvage', 'besieged',
+                 'odyssey', 'dispense', 'vs.', ' day:', 'when ', 'while ', 'during', 'outside', 'depending',
+                 'trust:', 'in areas', 'if ', 'against '}
+
+    local base, added, game_att, game_def = nil, nil, nil, nil
+    local check = {}
+    local check_subject = nil
+    local gear, gear_sig = {}, nil
+    local seen_sig = nil            -- gear at the last look (GearSwap can change it many times a second)
+    local next_scan = 0
+    local want_check_at, last_check_sent, quiet_until = nil, -100, 0
+    local watch_sig = nil
+    -- Item descriptions: only the English text, as plain strings (Windower's
+    -- full item_descriptions table is large and slows Lua's garbage
+    -- collector for as long as it's loaded). Read a slice at a time over a
+    -- few seconds, so loading it never stalls the game.
+    local descs, desc_loader = nil, nil
+    local DESC_LINES_PER_TICK = 400
+
+    local function unescape(s)
+        return (s:gsub('\\(.)', function(c)
+            if c == 'n' then return '\n' end
+            return c
+        end))
+    end
+
+    function M.load_descriptions(path, step)
+        local out = {}
+        local f = io.open(path, 'r')
+        if not f then return out end
+        local n = 0
+        for line in f:lines() do
+            local id, en = line:match('^%s*%[(%d+)%] = {id=%d+,en="(.-)",ja="')
+            if id then out[tonumber(id)] = unescape(en) end
+            n = n + 1
+            if step and n % step == 0 then coroutine.yield() end
+        end
+        f:close()
+        return out
+    end
+
+    local function descriptions_ready()
+        if descs then return true end
+        if not desc_loader then
+            local path = (windower.windower_path or '') .. 'res/item_descriptions.lua'
+            desc_loader = coroutine.create(function() return M.load_descriptions(path, DESC_LINES_PER_TICK) end)
+        end
+        local ok, result = coroutine.resume(desc_loader)
+        if not ok then
+            descs = {}            -- couldn't read it: gear stats stay empty, nothing else breaks
+        elseif coroutine.status(desc_loader) == 'dead' then
+            descs = result or {}
+        end
+        if descs then desc_loader = nil end
+        return descs ~= nil
+    end
+
+    local function s16(data, off)
+        local v = read_u16_le(data, off)
+        if v and v >= 32768 then v = v - 65536 end
+        return v
+    end
+
+    function M.add_text(t, text)
+        if type(text) ~= 'string' then return end
+        local low = text:lower():gsub('[\r\n]', ' ')
+        local cut = #low + 1
+        for _, m in ipairs(CUT) do
+            local p = low:find(m, 1, true)
+            if p and p < cut then cut = p end
+        end
+        low = low:sub(1, cut - 1):gsub('"', '')
+        for name, sign, num in low:gmatch("([%a][%a%.%s']-)%s*([%+%-])%s*(%d+)") do
+            local words = {}
+            for w in name:gmatch('%S+') do words[#words + 1] = w end
+            -- Longest match first: "magic damage taken" before "damage taken".
+            for i = 1, #words do
+                local stat = GEAR_KEYS[table.concat(words, '', i)]
+                if stat ~= nil then
+                    if stat then
+                        t[stat] = (t[stat] or 0) + (sign == '-' and -1 or 1) * tonumber(num)
+                    end
+                    break
+                end
+            end
+        end
+    end
+
+    local function add_item(t, it)
+        M.add_text(t, descs and descs[it.id])
+        if ext_ok and type(it.extdata) == 'string' and #it.extdata == 24 then
+            local ok, dec = pcall(extdata.decode, it)
+            if ok and type(dec) == 'table' and type(dec.augments) == 'table' then
+                for _, a in ipairs(dec.augments) do M.add_text(t, a) end
+            end
+        end
+    end
+
+    local function scan_gear()
+        local ok, eq = pcall(windower.ffxi.get_items, 'equipment')
+        if not ok or type(eq) ~= 'table' then return end
+        local parts, items = {}, {}
+        for _, slot in ipairs(SLOTS) do
+            local idx, bag = eq[slot] or 0, eq[slot .. '_bag'] or 0
+            if idx > 0 then
+                local okI, it = pcall(windower.ffxi.get_items, bag, idx)
+                if okI and type(it) == 'table' and (it.id or 0) > 0 then
+                    parts[#parts + 1] = slot .. ':' .. it.id .. ':' .. (it.extdata or '')
+                    items[#items + 1] = it
+                end
+            end
+        end
+        local sig = table.concat(parts, ';')
+        -- Only add it up once the gear has stayed the same for a whole look
+        -- (GearSwap swaps sets for every action; no need to follow each one).
+        local settled = sig == seen_sig
+        seen_sig = sig
+        if sig == gear_sig or not settled then return end
+        gear_sig = sig
+        local t = {}
+        for _, it in ipairs(items) do add_item(t, it) end
+        for k, v in pairs(t) do if v == 0 then t[k] = nil end end
+        gear = t
+    end
+
+    -- Ask the game for fresh totals once things have been still for 2 s
+    -- (each new change pushes it back, so a burst of swaps asks only once).
+    function M.ask()
+        want_check_at = os.clock() + 2
+    end
+
+    function M.tick(player)
+        local now = os.clock()
+        if not descs then
+            descriptions_ready()
+        end
+        if now >= next_scan and descs then
+            next_scan = now + 1
+            pcall(scan_gear)
+            local buffs = type(player.buffs) == 'table' and table.concat(player.buffs, ',') or ''
+            local s = table.concat({player.main_job_id or 0, player.sub_job_id or 0, player.main_job_level or 0,
+                                    player.sub_job_level or 0, buffs, gear_sig or ''}, '|')
+            if s ~= watch_sig then
+                watch_sig = s
+                M.ask()
+            end
+        end
+        if want_check_at and now >= want_check_at and now - last_check_sent >= 10 then
+            local st = player.status
+            -- Only while idle, fighting, resting or riding (not in a cutscene or menu event).
+            if st == 0 or st == 1 or st == 5 or st == 33 or st == 85 then
+                want_check_at = nil
+                last_check_sent = now
+                quiet_until = now + 4
+                check_subject = nil
+                windower.send_command('input /checkparam <me>')
+            end
+        end
+    end
+
+    function M.frame()
+        local out = {gear = gear}
+        if base then
+            out.base, out.added = base, added
+        end
+        out.attack, out.defense = game_att, game_def
+        if next(check) then out.check = check end
+        return out
+    end
+
+    windower.register_event('incoming chunk', function(id, data)
+        if id == 0x061 and #data >= 0x34 then
+            local b, a = {}, {}
+            for i, n in ipairs(STAT_NAMES) do
+                b[n] = read_u16_le(data, 0x14 + (i - 1) * 2)
+                a[n] = s16(data, 0x22 + (i - 1) * 2)
+            end
+            base, added = b, a
+            game_att = read_u16_le(data, 0x30)
+            game_def = read_u16_le(data, 0x32)
+        elseif id == 0x029 and #data >= 0x1A then
+            local msg = read_u16_le(data, 0x18)
+            if msg ~= 733 and not CHECK_MSG[msg] then return end
+            local me = windower.ffxi.get_player()
+            local my_id = me and me.id
+            local target = read_u32_le(data, 0x08)
+            if msg == 733 then
+                check_subject = target
+            else
+                local who = (target and target ~= 0) and target or check_subject
+                if who == my_id then
+                    local keys = CHECK_MSG[msg]
+                    check[keys[1]] = read_u32_le(data, 0x0C)
+                    if keys[2] then check[keys[2]] = read_u32_le(data, 0x10) end
+                    check.at = os.time()
+                end
+            end
+            if os.clock() < quiet_until then return true end
+        end
+    end)
+
+    -- In case the reply arrives as plain text instead.
+    windower.register_event('incoming text', function(original)
+        if os.clock() >= quiet_until or type(original) ~= 'string' then return end
+        local text = original:gsub('[%z\1-\31\127]', '')
+        for _, p in ipairs(CHECK_TEXT) do
+            local x, y = text:match(p[1])
+            if x then
+                check[p[2]] = tonumber(x)
+                if p[3] then check[p[3]] = tonumber(y) end
+                check.at = os.time()
+                return true
+            end
+        end
+        local me = windower.ffxi.get_player()
+        if me and me.name and text:match('^%s*' .. me.name .. ':%s*$') then return true end
+    end)
+
+    return M
+end)()
+
 local function build_status()
     if not windower.ffxi.get_info().logged_in then
         player_valid_since = nil
@@ -3973,6 +4709,7 @@ local function build_status()
             playerHeading = selfMob.heading
         end
         activeBuffs = build_active_buffs(player)
+        pcall(gearstats.tick, player)
     end
 
     local playerData = {
@@ -4003,7 +4740,12 @@ local function build_status()
     end
 
     local status = {
+        -- Whose frame this is, so one MogWatch can follow several
+        -- characters (multi-boxing) and keep their data apart.
+        charId = player.id,
+        charName = player.name,
         player = playerData,
+        stats = warmed_up and gearstats.frame() or nil,
         partyMembers = { playerData },
         target = warmed_up and build_target(playerX, playerY) or nil,
         npcs = warmed_up and build_nearby_npcs(playerX, playerY, elevation) or nil,
@@ -4017,6 +4759,8 @@ local function build_status()
         -- current target: debuffs, what it's casting/readying, skillchain window.
         battle = battle.take_lines(),
         recasts = warmed_up and battle.recasts() or nil,
+        treasure = treasure.status(),
+        inv = warmed_up and inventory.frame() or nil,
         addonPath = windower.addon_path,
         addonVersion = _addon.version,
         counter = counter_data,
@@ -4069,6 +4813,9 @@ local function send_status()
     local payload = build_status()
     if not payload then
         return
+    end
+    if client and not secure and payload.charId and hello_sent_for ~= payload.charId then
+        send_protocol_hello()
     end
 
     local encoded = protocol_encode_frame(protocol_type_status, payload)
@@ -4131,12 +4878,12 @@ end
 -- called from build_status() and sent out with every regular
 -- status frame. Session-clock tracking was removed per request.
 -- Everything else (detection, categorization, sets, settings
--- persistence, auto-add toggles, focus, quiet mode) is untouched
--- from the original, working addon.
+-- persistence, auto-add toggles, focus) is untouched from the original,
+-- working addon. Counter writes nothing to the game's chat log.
 -- ============================================================
 
 local files = require('files')
-local res = require('resources')
+res = res or require('resources')
 
 -- This used to redraw Counter's own native on-screen display. That
 -- display is gone now -- MogWatch's Counter tab replaced it, reading
@@ -4182,17 +4929,20 @@ local personal_counts = {}
 -- removed earlier, not this per-item count pairing. Bundled into one table
 -- (rather than several separate locals) since Lua caps a single chunk at
 -- 200 top-level locals, and this whole merged file is close to that limit.
-local session_baselines = { drop = {}, personal = {} }
+-- run/visit: what you got this run. A run is one stay in a zone (one
+-- Sortie, one Dynamis...). The count starts over at the first item you get
+-- after changing zone, so last run's numbers stay up until the next run's
+-- first drop.
+local session_baselines = { drop = {}, personal = {}, run = {}, visit = 0, run_visit = -1 }
 
 -- Separate auto-add settings for each category
 local auto_add_drop = false
 local auto_add_personal = true  -- Personal drops are auto-tracked by default
 local auto_add_gil = true  -- Gil is always auto-tracked
-local auto_add_usable = true  -- Usable items are auto-tracked by default
+local auto_add_usable = false  -- No separate usable list: usable items count like other drops
 
 -- Suppresses automatic drop/steal/mug/obtain chat announcements when true
 -- (commands typed by the user still get their normal confirmation messages)
-local quiet_mode = false
 
 -- Remembered window position, so it survives a //lua reload
 local window_x = nil
@@ -4231,9 +4981,10 @@ local short_to_full_map = {}
 -- Track last equipped ammo
 local last_equipped_ammo = nil
 
--- Define bright orange color code for Counter messages
--- Using additive color method: start with base color 123, add RGB values
-local COUNTER_COLOR = 123 + (255 * 256 * 256 * 256) + (128 * 256 * 256) + (0 * 256)
+-- Counter never writes to the game's chat log: everything it tracks is
+-- shown in the MogWatch app instead. Its old chat lines go through here
+-- and are dropped.
+local function counter_chat() end
 
 -- Forward declarations: remove_item and reset_item are defined further
 -- down (they're used by //counter remove/reset), but the item context
@@ -4698,7 +5449,6 @@ function save_settings()
     data = data .. '    auto_add_gil = ' .. tostring(auto_add_gil) .. ',\n'
     data = data .. '    auto_add_personal = ' .. tostring(auto_add_personal) .. ',\n'
     data = data .. '    auto_add_usable = ' .. tostring(auto_add_usable) .. ',\n'
-    data = data .. '    quiet_mode = ' .. tostring(quiet_mode) .. ',\n'
     data = data .. '    window_x = ' .. tostring(window_x) .. ',\n'
     data = data .. '    window_y = ' .. tostring(window_y) .. ',\n'
     data = data .. '    focus_item_name = ' .. (focus_item_name and ('"' .. focus_item_name:gsub('"', '\\"') .. '"') or 'nil') .. ',\n'
@@ -4761,7 +5511,6 @@ local function load_settings(silent)
                     auto_add_personal = data.auto_add_personal or data.auto_add_obtain or true
                     auto_add_usable = data.auto_add_usable ~= false  -- Default true
                 end
-                quiet_mode = data.quiet_mode or false
                 window_x = data.window_x
                 window_y = data.window_y
                 focus_item_name = data.focus_item_name
@@ -4808,26 +5557,19 @@ local function load_settings(silent)
                     end
                 end
 
-                -- Re-check all usable items with the improved criteria
-                local items_to_move = {}
+                -- There's no separate "usable items" list any more: usable
+                -- items are counted like any other drop. Anything an older
+                -- version filed there moves to Personal Drops.
                 for item_name, _ in pairs(usable_items) do
-                    if not is_usable_item(item_name) then
-                        items_to_move[item_name] = true
+                    if not tracked_items[item_name] then
+                        personal_items[item_name] = true
                     end
                 end
-
-                -- Move misclassified items to tracked_items
-                for item_name, _ in pairs(items_to_move) do
-                    usable_items[item_name] = nil
-                    tracked_items[item_name] = true
-                    if not item_counts[item_name] then
-                        item_counts[item_name] = 0
-                    end
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Moved "' .. item_name .. '" from usable to regular tracking (not directly usable).')
-                end
+                usable_items = {}
+                auto_add_usable = false
 
                 if used_legacy and player_name and not silent then
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Migrated shared settings to a per-character file for ' .. player_name .. '.')
+                    counter_chat('Counter: Migrated shared settings to a per-character file for ' .. player_name .. '.')
                     save_settings()
                 end
 
@@ -4863,17 +5605,9 @@ local function set_to_sorted_array(item_set)
 end
 
 function build_counter_status()
-    local function gain(baseline_table, item_name, current_value)
-        local baseline = baseline_table[item_name]
-        if baseline == nil then
-            -- Not in the load-time snapshot, so this item is genuinely new
-            -- this session -- its whole current value is the session gain,
-            -- not zero (see the detailed note above the snapshot code for
-            -- why this distinction matters).
-            baseline = 0
-            baseline_table[item_name] = 0
-        end
-        return current_value - baseline
+    -- First number: what you got this run (see session_baselines above).
+    local function gain(_, item_name)
+        return session_baselines.run[item_name] or 0
     end
 
     local drop_list = {}
@@ -4883,7 +5617,7 @@ function build_counter_status()
             name = item_name,
             displayName = get_display_name(item_name),
             count = inv_count,
-            sessionCount = gain(session_baselines.drop, item_name, inv_count),
+            sessionCount = gain(nil, item_name),
         })
     end
 
@@ -4894,7 +5628,7 @@ function build_counter_status()
             name = item_name,
             displayName = get_display_name(item_name),
             count = inv_count,
-            sessionCount = gain(session_baselines.personal, item_name, inv_count),
+            sessionCount = gain(nil, item_name),
         })
     end
 
@@ -4943,13 +5677,19 @@ function build_counter_status()
         autoAddPersonal = auto_add_personal,
         autoAddUsable = auto_add_usable,
         autoAddGil = auto_add_gil,
-        quietMode = quiet_mode,
         focusItemName = focus_item_name or '',
     }
 end
 
 -- Track recent increment
 local function track_increment(item_name, amount)
+    if amount > 0 and item_name ~= 'Gil' then
+        local sb = session_baselines
+        if sb.run_visit ~= sb.visit then
+            sb.run, sb.run_visit = {}, sb.visit
+        end
+        sb.run[item_name] = (sb.run[item_name] or 0) + amount
+    end
     if recent_increments[item_name] then
         -- If there's already a recent increment, add to it
         local current_time = os.time()
@@ -4967,7 +5707,7 @@ local function track_increment(item_name, amount)
     -- here, so this is the one place that needs to know about it, rather
     -- than adding a check at each individual detection site.
     if amount > 0 and focus_item_name == item_name then
-        windower.add_to_chat(COUNTER_COLOR, '\\cs(255,215,0)*** FOCUS ITEM: ' .. item_name .. ' (+' .. amount .. ')! ***\\cr')
+        counter_chat('\\cs(255,215,0)*** FOCUS ITEM: ' .. item_name .. ' (+' .. amount .. ')! ***\\cr')
     end
 end
 
@@ -4990,13 +5730,13 @@ end
 -- Add item to tracking list
 local function add_item(item_name)
     if not item_name or item_name == '' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Please specify an item name.')
+        counter_chat('Counter: Please specify an item name.')
         return
     end
     
     -- Check if trying to add gil
     if item_name:lower() == 'gil' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Gil is automatically tracked and cannot be manually added.')
+        counter_chat('Counter: Gil is automatically tracked and cannot be manually added.')
         return
     end
     
@@ -5011,13 +5751,13 @@ local function add_item(item_name)
     
     -- Check if item is already tracked anywhere
     if tracked_items[full_name] or usable_items[full_name] or ammo_items[full_name] or personal_items[full_name] or key_items[full_name] then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: "' .. full_name .. '" is already being tracked.')
+        counter_chat('Counter: "' .. full_name .. '" is already being tracked.')
         return
     end
     
     -- Don't allow manual adding of ammo - it's auto-detected from equipped
     if is_ammo_item(full_name) then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Ammo is automatically tracked when equipped. Cannot manually add.')
+        counter_chat('Counter: Ammo is automatically tracked when equipped. Cannot manually add.')
         return
     end
     
@@ -5025,7 +5765,7 @@ local function add_item(item_name)
     if is_usable_item(full_name) then
         -- Add to usable items
         usable_items[full_name] = true
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Now tracking "' .. full_name .. '" as a usable item.')
+        counter_chat('Counter: Now tracking "' .. full_name .. '" as a usable item.')
     else
         -- Add to regular tracked items. Baselined at whatever's currently
         -- in inventory (not reduced by 1, unlike the auto-add-on-drop
@@ -5034,7 +5774,7 @@ local function add_item(item_name)
         tracked_items[full_name] = true
         item_counts[full_name] = 0
         session_baselines.drop[full_name] = get_inventory_count(full_name)
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Now tracking "' .. full_name .. '".')
+        counter_chat('Counter: Now tracking "' .. full_name .. '".')
     end
     
     save_settings()
@@ -5044,13 +5784,13 @@ end
 -- Remove item from tracking list
 function remove_item(item_name)
     if not item_name or item_name == '' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Please specify an item name.')
+        counter_chat('Counter: Please specify an item name.')
         return
     end
     
     -- Check if trying to remove gil
     if item_name:lower() == 'gil' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Gil cannot be manually removed.')
+        counter_chat('Counter: Gil cannot be manually removed.')
         return
     end
     
@@ -5079,47 +5819,47 @@ function remove_item(item_name)
         item_counts[full_name] = nil
         item_drop_times[full_name] = nil
         recent_increments[full_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Stopped tracking "' .. full_name .. '".')
+        counter_chat('Counter: Stopped tracking "' .. full_name .. '".')
         save_settings()
         update_display()
     elseif usable_items[full_name] then
         usable_items[full_name] = nil
         usable_drop_times[full_name] = nil
         recent_increments[full_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Stopped tracking usable item "' .. full_name .. '".')
+        counter_chat('Counter: Stopped tracking usable item "' .. full_name .. '".')
         save_settings()
         update_display()
     elseif ammo_items[full_name] then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Cannot manually remove equipped ammo. Unequip it to stop tracking.')
+        counter_chat('Counter: Cannot manually remove equipped ammo. Unequip it to stop tracking.')
     elseif personal_items[full_name] then
         personal_items[full_name] = nil
         personal_counts[full_name] = nil
         personal_drop_times[full_name] = nil
         recent_increments[full_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Stopped tracking personal item "' .. full_name .. '".')
+        counter_chat('Counter: Stopped tracking personal item "' .. full_name .. '".')
         save_settings()
         update_display()
     elseif key_items[full_name] then
         key_items[full_name] = nil
         key_drop_times[full_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Stopped tracking key item "' .. full_name .. '".')
+        counter_chat('Counter: Stopped tracking key item "' .. full_name .. '".')
         save_settings()
         update_display()
     else
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: "' .. full_name .. '" is not being tracked.')
+        counter_chat('Counter: "' .. full_name .. '" is not being tracked.')
     end
 end
 
 -- Reset count for a specific item
 function reset_item(item_name)
     if not item_name or item_name == '' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Please specify an item name.')
+        counter_chat('Counter: Please specify an item name.')
         return
     end
     
     -- Check if trying to reset gil
     if item_name:lower() == 'gil' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//cnt gil reset" to reset gil.')
+        counter_chat('Counter: Use "//cnt gil reset" to reset gil.')
         return
     end
     
@@ -5136,28 +5876,28 @@ function reset_item(item_name)
         item_counts[full_name] = 0
         item_drop_times[full_name] = nil
         recent_increments[full_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Reset count for "' .. full_name .. '" to 0.')
+        counter_chat('Counter: Reset count for "' .. full_name .. '" to 0.')
         save_settings()
         update_display()
     elseif personal_items[full_name] then
         personal_counts[full_name] = 0
         personal_drop_times[full_name] = nil
         recent_increments[full_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Reset count for personal item "' .. full_name .. '" to 0.')
+        counter_chat('Counter: Reset count for personal item "' .. full_name .. '" to 0.')
         save_settings()
         update_display()
     else
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: "' .. full_name .. '" is not being tracked with a counter.')
+        counter_chat('Counter: "' .. full_name .. '" is not being tracked with a counter.')
     end
 end
 
 -- List all tracked items
 local function list_items()
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Currently tracking:')
+    counter_chat('Counter: Currently tracking:')
     
     -- Show usable items
     if next(usable_items) then
-        windower.add_to_chat(COUNTER_COLOR, '  Usable Items:')
+        counter_chat('  Usable Items:')
         local sorted_usable = {}
         for item_name, _ in pairs(usable_items) do
             table.insert(sorted_usable, item_name)
@@ -5166,13 +5906,13 @@ local function list_items()
         
         for i, item_name in ipairs(sorted_usable) do
             local inv_count = get_inventory_count(item_name)
-            windower.add_to_chat(COUNTER_COLOR, string.format('    %d. %s (Inventory: %d)', i, item_name, inv_count))
+            counter_chat(string.format('    %d. %s (Inventory: %d)', i, item_name, inv_count))
         end
     end
     
     -- Show ammo
     if next(ammo_items) then
-        windower.add_to_chat(COUNTER_COLOR, '  Equipped Ammo:')
+        counter_chat('  Equipped Ammo:')
         local sorted_ammo = {}
         for item_name, _ in pairs(ammo_items) do
             table.insert(sorted_ammo, item_name)
@@ -5181,13 +5921,13 @@ local function list_items()
         
         for i, item_name in ipairs(sorted_ammo) do
             local inv_count = get_inventory_count(item_name)
-            windower.add_to_chat(COUNTER_COLOR, string.format('    %d. %s (Inventory: %d)', i, item_name, inv_count))
+            counter_chat(string.format('    %d. %s (Inventory: %d)', i, item_name, inv_count))
         end
     end
     
     -- Show dropped items
     if next(tracked_items) then
-        windower.add_to_chat(COUNTER_COLOR, '  Item Drops:')
+        counter_chat('  Item Drops:')
         local sorted_drops = {}
         for item_name, _ in pairs(tracked_items) do
             table.insert(sorted_drops, item_name)
@@ -5197,13 +5937,13 @@ local function list_items()
         for i, item_name in ipairs(sorted_drops) do
             local item_count = item_counts[item_name] or 0
             local inv_count = get_inventory_count(item_name)
-            windower.add_to_chat(COUNTER_COLOR, string.format('    %d. %s (Count: %d, Inventory: %d)', i, item_name, item_count, inv_count))
+            counter_chat(string.format('    %d. %s (Count: %d, Inventory: %d)', i, item_name, item_count, inv_count))
         end
     end
     
     -- Show personal drops
     if next(personal_items) then
-        windower.add_to_chat(COUNTER_COLOR, '  Personal Drops:')
+        counter_chat('  Personal Drops:')
         local sorted_personal = {}
         for item_name, _ in pairs(personal_items) do
             table.insert(sorted_personal, item_name)
@@ -5213,19 +5953,19 @@ local function list_items()
         for i, item_name in ipairs(sorted_personal) do
             local item_count = personal_counts[item_name] or 0
             local inv_count = get_inventory_count(item_name)
-            windower.add_to_chat(COUNTER_COLOR, string.format('    %d. %s (Count: %d, Inventory: %d)', i, item_name, item_count, inv_count))
+            counter_chat(string.format('    %d. %s (Count: %d, Inventory: %d)', i, item_name, item_count, inv_count))
         end
     end
     
     -- Show gil
     local gil = item_counts["Gil"] or 0
     if gil > 0 then
-        windower.add_to_chat(COUNTER_COLOR, '  Gil: ' .. gil)
+        counter_chat('  Gil: ' .. gil)
     end
     
     -- Show key items
     if next(key_items) then
-        windower.add_to_chat(COUNTER_COLOR, '  Key Items:')
+        counter_chat('  Key Items:')
         local sorted_keys = {}
         for item_name, _ in pairs(key_items) do
             table.insert(sorted_keys, item_name)
@@ -5234,7 +5974,7 @@ local function list_items()
         
         for i, item_name in ipairs(sorted_keys) do
             local display_name = item_name:gsub("^Key Item:%s*", "")
-            windower.add_to_chat(COUNTER_COLOR, string.format('    %d. %s', i, display_name))
+            counter_chat(string.format('    %d. %s', i, display_name))
         end
     end
 end
@@ -5245,7 +5985,7 @@ end
 -- what enemies drop.
 local function save_set(set_name)
     if not set_name or set_name == '' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Please specify a set name.')
+        counter_chat('Counter: Please specify a set name.')
         return
     end
 
@@ -5265,13 +6005,13 @@ local function save_set(set_name)
     end
 
     if count == 0 then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: No items to save. Add items before creating a set.')
+        counter_chat('Counter: No items to save. Add items before creating a set.')
         return
     end
 
     saved_sets[set_name] = {drop = drop_snapshot, personal = personal_snapshot, usable = usable_snapshot}
 
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Saved set "' .. set_name .. '" with ' .. count .. ' items (drops/personal/usable).')
+    counter_chat('Counter: Saved set "' .. set_name .. '" with ' .. count .. ' items (drops/personal/usable).')
     save_settings()
 end
 
@@ -5282,13 +6022,13 @@ end
 -- shouldn't wipe tracking that has nothing to do with it.
 local function load_set(set_name)
     if not set_name or set_name == '' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Please specify a set name.')
+        counter_chat('Counter: Please specify a set name.')
         return
     end
 
     local set_data = saved_sets[set_name]
     if not set_data then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Set "' .. set_name .. '" not found.')
+        counter_chat('Counter: Set "' .. set_name .. '" not found.')
         return
     end
 
@@ -5320,14 +6060,14 @@ local function load_set(set_name)
         end
     end
 
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Loaded set "' .. set_name .. '" (' .. count .. ' items - drops replaced, personal/usable merged in).')
+    counter_chat('Counter: Loaded set "' .. set_name .. '" (' .. count .. ' items - drops replaced, personal/usable merged in).')
     save_settings()
     update_display()
 end
 
 -- List all saved sets
 local function list_sets()
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Saved sets:')
+    counter_chat('Counter: Saved sets:')
     
     -- Create a sorted list of set names
     local sorted_sets = {}
@@ -5343,26 +6083,26 @@ local function list_sets()
             for _ in pairs(set_data.drop or {}) do drop_count = drop_count + 1 end
             for _ in pairs(set_data.personal or {}) do personal_count = personal_count + 1 end
             for _ in pairs(set_data.usable or {}) do usable_count = usable_count + 1 end
-            windower.add_to_chat(COUNTER_COLOR, '  ' .. i .. '. ' .. set_name .. ' (drops: ' .. drop_count .. ', personal: ' .. personal_count .. ', usable: ' .. usable_count .. ')')
+            counter_chat('  ' .. i .. '. ' .. set_name .. ' (drops: ' .. drop_count .. ', personal: ' .. personal_count .. ', usable: ' .. usable_count .. ')')
         end
     else
-        windower.add_to_chat(COUNTER_COLOR, '  No saved sets.')
+        counter_chat('  No saved sets.')
     end
 end
 
 -- Delete a saved set
 local function delete_set(set_name)
     if not set_name or set_name == '' then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Please specify a set name.')
+        counter_chat('Counter: Please specify a set name.')
         return
     end
     
     if saved_sets[set_name] then
         saved_sets[set_name] = nil
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Deleted set "' .. set_name .. '".')
+        counter_chat('Counter: Deleted set "' .. set_name .. '".')
         save_settings()
     else
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Set "' .. set_name .. '" not found.')
+        counter_chat('Counter: Set "' .. set_name .. '" not found.')
     end
 end
 
@@ -5386,32 +6126,18 @@ end
 local function set_auto_add(category, value)
     local label
     if category == 'drop' then auto_add_drop = value; label = 'drops'
-    elseif category == 'usable' then auto_add_usable = value; label = 'usable items'
+    elseif category == 'usable' then return
     elseif category == 'gil' then auto_add_gil = value; label = 'gil'
     elseif category == 'personal' then auto_add_personal = value; label = 'personal drops'
-    elseif category == 'quiet' then
-        quiet_mode = value
-        local color = value and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Quiet mode is now ' .. color .. (value and 'ON' or 'OFF') .. '\\cr.')
-        save_settings()
-        update_display()
-        return
     else return
     end
     local color = value and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for ' .. label .. ' is now ' .. color .. (value and 'ON' or 'OFF') .. '\\cr.')
+    counter_chat('Counter: Auto-add for ' .. label .. ' is now ' .. color .. (value and 'ON' or 'OFF') .. '\\cr.')
     save_settings()
     update_display()
 end
 
--- Only prints when quiet mode is off. Used for automatic drop/steal/mug/
--- obtain detection messages; commands the user types always get their
--- normal confirmation via windower.add_to_chat directly, quiet mode or not.
-local function announce(msg)
-    if not quiet_mode then
-        windower.add_to_chat(COUNTER_COLOR, msg)
-    end
-end
+local announce = counter_chat
 
 local function check_for_drops(message, mode)
     -- Skip our own messages and debug messages
@@ -5426,7 +6152,7 @@ local function check_for_drops(message, mode)
     
     -- Debug all messages if enabled
     if debug_all then
-        windower.add_to_chat(COUNTER_COLOR, string.format('DEBUG ALL: Mode=%d, Message=%s', mode, message))
+        counter_chat(string.format('DEBUG ALL: Mode=%d, Message=%s', mode, message))
     end
     
     -- Strip formatting for all messages
@@ -5470,7 +6196,7 @@ local function check_for_drops(message, mode)
                 item_name = normalize_item_name(item_name)
                 
                 if debug_mode then
-                    windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Steal detected: "%s"', item_name))
+                    counter_chat(string.format('Counter DEBUG: Steal detected: "%s"', item_name))
                 end
                 
                 -- Check if it's a usable item
@@ -5525,7 +6251,7 @@ local function check_for_drops(message, mode)
             
             if gil_amount and gil_amount > 0 then
                 if debug_mode then
-                    windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Mug detected: %d gil', gil_amount))
+                    counter_chat(string.format('Counter DEBUG: Mug detected: %d gil', gil_amount))
                 end
                 
                 item_counts["Gil"] = (item_counts["Gil"] or 0) + gil_amount
@@ -5551,22 +6277,10 @@ local function check_for_drops(message, mode)
             local item_name = normalize_item_name(obtain_item)
             
             if debug_mode then
-                windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: You obtain %d %s', count, item_name))
+                counter_chat(string.format('Counter DEBUG: You obtain %d %s', count, item_name))
             end
 
-            -- Trigger the LootPopup overlay for personal drops too (chests,
-            -- quest rewards, etc.), same as the enemy-drop trigger above.
-            -- Use the resource library's own name when we can resolve an
-            -- id, rather than our reconstructed casing, since normalize_
-            -- item_name can't correctly handle things like roman numerals
-            -- ("II" was coming out as "Ii").
             build_name_mappings()
-            local popup_item_id = item_id_by_name[item_name] or 0
-            local popup_item_name = item_name
-            if popup_item_id ~= 0 and res.items[popup_item_id] then
-                popup_item_name = res.items[popup_item_id].name_log or res.items[popup_item_id].name or item_name
-            end
-            windower.send_command('lootpopup show ' .. popup_item_id .. ' ' .. popup_item_name)
 
             -- Check if it's a usable item
             if auto_add_usable and is_usable_item(item_name) then
@@ -5622,17 +6336,10 @@ local function check_for_drops(message, mode)
             local item_name = normalize_item_name(obtained_item)
             
             if debug_mode and not message:find("^Counter:") then
-                windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Found personal drop: "%s" -> "%s"', obtained_item, item_name))
+                counter_chat(string.format('Counter DEBUG: Found personal drop: "%s" -> "%s"', obtained_item, item_name))
             end
 
-            -- Trigger the LootPopup overlay for this drop format too.
             build_name_mappings()
-            local popup_item_id = item_id_by_name[item_name] or 0
-            local popup_item_name = item_name
-            if popup_item_id ~= 0 and res.items[popup_item_id] then
-                popup_item_name = res.items[popup_item_id].name_log or res.items[popup_item_id].name or item_name
-            end
-            windower.send_command('lootpopup show ' .. popup_item_id .. ' ' .. popup_item_name)
 
             -- Check if it's a key item
             if item_name:find("^Key Item:") then
@@ -5694,16 +6401,10 @@ local function check_for_drops(message, mode)
             local item_name = normalize_item_name(item_match)
 
             if debug_mode then
-                windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Mode 121 personal drop - Player: "%s", Item: "%s" -> "%s"', player, item_match, item_name))
+                counter_chat(string.format('Counter DEBUG: Mode 121 personal drop - Player: "%s", Item: "%s" -> "%s"', player, item_match, item_name))
             end
 
             build_name_mappings()
-            local popup_item_id = item_id_by_name[item_name] or 0
-            local popup_item_name = item_name
-            if popup_item_id ~= 0 and res.items[popup_item_id] then
-                popup_item_name = res.items[popup_item_id].name_log or res.items[popup_item_id].name or item_name
-            end
-            windower.send_command('lootpopup show ' .. popup_item_id .. ' ' .. popup_item_name)
 
             if auto_add_usable and is_usable_item(item_name) then
                 if not usable_items[item_name] then
@@ -5731,10 +6432,10 @@ local function check_for_drops(message, mode)
     -- Special handling for mode 127 (drops)
     if mode == 127 then
         if debug_mode then
-            windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Mode %d detected!', mode))
-            windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Cleaned message: "%s"', clean_message))
+            counter_chat(string.format('Counter DEBUG: Mode %d detected!', mode))
+            counter_chat(string.format('Counter DEBUG: Cleaned message: "%s"', clean_message))
             if player_name then
-                windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Tracking drops for: %s', player_name))
+                counter_chat(string.format('Counter DEBUG: Tracking drops for: %s', player_name))
             end
         end
         
@@ -5787,7 +6488,7 @@ local function check_for_drops(message, mode)
                 -- Only count if it's our character's drops
                 if player_name and player ~= player_name then
                     if debug_mode then
-                        windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Drop by %s ignored (not %s)', player, player_name))
+                        counter_chat(string.format('Counter DEBUG: Drop by %s ignored (not %s)', player, player_name))
                     end
                     return
                 end
@@ -5799,27 +6500,10 @@ local function check_for_drops(message, mode)
                 local normalized_item = normalize_item_name(item_match)
                 
                 if debug_mode then
-                    windower.add_to_chat(COUNTER_COLOR, string.format('Counter DEBUG: Found - Player: "%s", Item: "%s" -> "%s"', player, item_match, normalized_item))
+                    counter_chat(string.format('Counter DEBUG: Found - Player: "%s", Item: "%s" -> "%s"', player, item_match, normalized_item))
                 end
                 
-                -- Trigger the LootPopup overlay addon for EVERY self-drop
-                -- caught by this pattern, regardless of whether Counter is
-                -- tracking/auto-adding it. LootPopup is a fully separate
-                -- addon (addons/lootpopup/) - this just "shouts" at it via
-                -- windower.send_command, same as typing the command in the
-                -- console. build_name_mappings is a no-op after the first
-                -- call. item_id_by_name comes from MogWatch's own existing
-                -- resource cache; if a name isn't found (rare - some
-                -- resource name mismatch) we still fire with id 0 so
-                -- LootPopup falls back to text-only instead of not showing
-                -- anything.
                 build_name_mappings()
-                local popup_item_id = item_id_by_name[normalized_item] or 0
-                local popup_item_name = normalized_item
-                if popup_item_id ~= 0 and res.items[popup_item_id] then
-                    popup_item_name = res.items[popup_item_id].name_log or res.items[popup_item_id].name or normalized_item
-                end
-                windower.send_command('lootpopup show ' .. popup_item_id .. ' ' .. popup_item_name)
                 
                 -- Check if it's a usable item and auto-add is on
                 if auto_add_usable and is_usable_item(normalized_item) and not usable_items[normalized_item] then
@@ -5882,19 +6566,24 @@ local function check_for_drops(message, mode)
                     update_display()
                 else
                     if debug_mode then
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter DEBUG: Item "' .. normalized_item .. '" not in tracking list')
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter DEBUG: Tracked items:')
+                        counter_chat('Counter DEBUG: Item "' .. normalized_item .. '" not in tracking list')
+                        counter_chat('Counter DEBUG: Tracked items:')
                         for tracked, _ in pairs(tracked_items) do
-                            windower.add_to_chat(COUNTER_COLOR, '  - "' .. tracked .. '"')
+                            counter_chat('  - "' .. tracked .. '"')
                         end
                     end
                 end
             elseif debug_mode then
-                windower.add_to_chat(COUNTER_COLOR, 'Counter DEBUG: Failed to parse obtain message')
+                counter_chat('Counter DEBUG: Failed to parse obtain message')
             end
         end
     end
 end
+
+-- Each zone change starts a new stay (run) for the per-run counts.
+windower.register_event('zone change', function()
+    session_baselines.visit = session_baselines.visit + 1
+end)
 
 -- Timer to update display colors
 windower.register_event('time change', function()
@@ -5962,7 +6651,7 @@ end)
 -- Register for login event to get player name
 windower.register_event('login', function()
     -- Delay slightly to ensure player data is available
-    windower.send_command('@wait 1; lua i counter get_player_name')
+    windower.send_command('@wait 1; mogwatch get_player_name')
 end)
 
 -- Register for equipment change event to update ammo tracking
@@ -5992,7 +6681,7 @@ local function handle_counter_command(...)
             local had_name = player_name ~= nil
             get_player_name()
             if player_name then
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Now tracking drops for ' .. player_name)
+                counter_chat('Counter: Now tracking drops for ' .. player_name)
                 if not had_name then
                     -- We loaded before the character was known and used the
                     -- shared fallback file; now that we know who this is,
@@ -6013,37 +6702,37 @@ local function handle_counter_command(...)
                         setting = setting:lower()
                         if setting == 'on' then
                             auto_add_drop = true
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for drops is now \\cs(0,255,0)ON\\cr.')
+                            counter_chat('Counter: Auto-add for drops is now \\cs(0,255,0)ON\\cr.')
                         elseif setting == 'off' then
                             auto_add_drop = false
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for drops is now \\cs(255,0,0)OFF\\cr.')
+                            counter_chat('Counter: Auto-add for drops is now \\cs(255,0,0)OFF\\cr.')
                         else
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//counter auto drop on" or "//counter auto drop off".')
+                            counter_chat('Counter: Use "//counter auto drop on" or "//counter auto drop off".')
                         end
                         save_settings()
                         update_display()
                     else
                         local color = auto_add_drop and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for drops is currently ' .. color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('Counter: Auto-add for drops is currently ' .. color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
                     end
                     
                 elseif category == 'usable' then
                     if setting then
                         setting = setting:lower()
                         if setting == 'on' then
-                            auto_add_usable = true
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for usable items is now \\cs(0,255,0)ON\\cr.')
+                            auto_add_usable = false
+                            counter_chat('Counter: Auto-add for usable items is now \\cs(0,255,0)ON\\cr.')
                         elseif setting == 'off' then
                             auto_add_usable = false
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for usable items is now \\cs(255,0,0)OFF\\cr.')
+                            counter_chat('Counter: Auto-add for usable items is now \\cs(255,0,0)OFF\\cr.')
                         else
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//counter auto usable on" or "//counter auto usable off".')
+                            counter_chat('Counter: Use "//counter auto usable on" or "//counter auto usable off".')
                         end
                         save_settings()
                         update_display()
                     else
                         local color = auto_add_usable and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for usable items is currently ' .. color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('Counter: Auto-add for usable items is currently ' .. color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
                     end
                     
                 elseif category == 'gil' then
@@ -6051,18 +6740,18 @@ local function handle_counter_command(...)
                         setting = setting:lower()
                         if setting == 'on' then
                             auto_add_gil = true
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for gil is now \\cs(0,255,0)ON\\cr.')
+                            counter_chat('Counter: Auto-add for gil is now \\cs(0,255,0)ON\\cr.')
                         elseif setting == 'off' then
                             auto_add_gil = false
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for gil is now \\cs(255,0,0)OFF\\cr.')
+                            counter_chat('Counter: Auto-add for gil is now \\cs(255,0,0)OFF\\cr.')
                         else
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//counter auto gil on" or "//counter auto gil off".')
+                            counter_chat('Counter: Use "//counter auto gil on" or "//counter auto gil off".')
                         end
                         save_settings()
                         update_display()
                     else
                         local color = auto_add_gil and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for gil is currently ' .. color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('Counter: Auto-add for gil is currently ' .. color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
                     end
                     
                 elseif category == 'personal' or category == 'obtain' then  -- Support both for backward compatibility
@@ -6070,18 +6759,18 @@ local function handle_counter_command(...)
                         setting = setting:lower()
                         if setting == 'on' then
                             auto_add_personal = true
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for personal drops is now \\cs(0,255,0)ON\\cr.')
+                            counter_chat('Counter: Auto-add for personal drops is now \\cs(0,255,0)ON\\cr.')
                         elseif setting == 'off' then
                             auto_add_personal = false
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for personal drops is now \\cs(255,0,0)OFF\\cr.')
+                            counter_chat('Counter: Auto-add for personal drops is now \\cs(255,0,0)OFF\\cr.')
                         else
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//counter auto personal on" or "//counter auto personal off".')
+                            counter_chat('Counter: Use "//counter auto personal on" or "//counter auto personal off".')
                         end
                         save_settings()
                         update_display()
                     else
                         local color = auto_add_personal and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for personal drops is currently ' .. color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('Counter: Auto-add for personal drops is currently ' .. color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
                     end
                     
                 elseif category == 'all' then
@@ -6091,59 +6780,59 @@ local function handle_counter_command(...)
                             auto_add_drop = true
                             auto_add_gil = true
                             auto_add_personal = true
-                            auto_add_usable = true
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for all categories is now \\cs(0,255,0)ON\\cr.')
+                            auto_add_usable = false
+                            counter_chat('Counter: Auto-add for all categories is now \\cs(0,255,0)ON\\cr.')
                         elseif setting == 'off' then
                             auto_add_drop = false
                             auto_add_gil = false
                             auto_add_personal = false
                             auto_add_usable = false
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add for all categories is now \\cs(255,0,0)OFF\\cr.')
+                            counter_chat('Counter: Auto-add for all categories is now \\cs(255,0,0)OFF\\cr.')
                         else
-                            windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//counter auto all on" or "//counter auto all off".')
+                            counter_chat('Counter: Use "//counter auto all on" or "//counter auto all off".')
                         end
                         save_settings()
                         update_display()
                     else
-                        windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add status:')
+                        counter_chat('Counter: Auto-add status:')
                         local drop_color = auto_add_drop and '\\cs(0,255,0)' or '\\cs(255,0,0)'
                         local usable_color = auto_add_usable and '\\cs(0,255,0)' or '\\cs(255,0,0)'
                         local personal_color = auto_add_personal and '\\cs(0,255,0)' or '\\cs(255,0,0)'
                         local gil_color = auto_add_gil and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-                        windower.add_to_chat(COUNTER_COLOR, '  Drops: ' .. drop_color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
-                        windower.add_to_chat(COUNTER_COLOR, '  Usable: ' .. usable_color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
-                        windower.add_to_chat(COUNTER_COLOR, '  Personal: ' .. personal_color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
-                        windower.add_to_chat(COUNTER_COLOR, '  Gil: ' .. gil_color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('  Drops: ' .. drop_color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('  Usable: ' .. usable_color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('  Personal: ' .. personal_color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
+                        counter_chat('  Gil: ' .. gil_color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
                     end
                     
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Valid auto categories: drop, usable, gil, personal, all')
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Example: "//counter auto drop on" or "//counter auto all off"')
+                    counter_chat('Counter: Valid auto categories: drop, usable, gil, personal, all')
+                    counter_chat('Counter: Example: "//counter auto drop on" or "//counter auto all off"')
                 end
             else
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add status:')
+                counter_chat('Counter: Auto-add status:')
                 local drop_color = auto_add_drop and '\\cs(0,255,0)' or '\\cs(255,0,0)'
                 local usable_color = auto_add_usable and '\\cs(0,255,0)' or '\\cs(255,0,0)'
                 local personal_color = auto_add_personal and '\\cs(0,255,0)' or '\\cs(255,0,0)'
                 local gil_color = auto_add_gil and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-                windower.add_to_chat(COUNTER_COLOR, '  Drops: ' .. drop_color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
-                windower.add_to_chat(COUNTER_COLOR, '  Usable: ' .. usable_color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
-                windower.add_to_chat(COUNTER_COLOR, '  Personal: ' .. personal_color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
-                windower.add_to_chat(COUNTER_COLOR, '  Gil: ' .. gil_color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Use "//counter auto <category> on/off" where category is: drop, usable, gil, personal, or all')
+                counter_chat('  Drops: ' .. drop_color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
+                counter_chat('  Usable: ' .. usable_color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
+                counter_chat('  Personal: ' .. personal_color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
+                counter_chat('  Gil: ' .. gil_color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
+                counter_chat('Counter: Use "//counter auto <category> on/off" where category is: drop, usable, gil, personal, or all')
             end
         elseif command == 'ammo' then
             -- For ammo, just show what's currently equipped
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Equipped Ammo:')
+            counter_chat('Counter: Equipped Ammo:')
             if next(ammo_items) then
                 for item_name, _ in pairs(ammo_items) do
                     local inv_count = get_inventory_count(item_name)
-                    windower.add_to_chat(COUNTER_COLOR, string.format('  %s (Inventory: %d)', item_name, inv_count))
+                    counter_chat(string.format('  %s (Inventory: %d)', item_name, inv_count))
                 end
             else
-                windower.add_to_chat(COUNTER_COLOR, '  No ammo currently equipped.')
+                counter_chat('  No ammo currently equipped.')
             end
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Ammo is automatically tracked when equipped.')
+            counter_chat('Counter: Ammo is automatically tracked when equipped.')
         elseif command == 'gil' then
             local subcmd = args[1]
             if subcmd then
@@ -6152,22 +6841,22 @@ local function handle_counter_command(...)
                     item_counts["Gil"] = 0
                     item_drop_times["Gil"] = nil
                     recent_increments["Gil"] = nil
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Gil reset to 0.')
+                    counter_chat('Counter: Gil reset to 0.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'clear' then
                     item_counts["Gil"] = 0
                     item_drop_times["Gil"] = nil
                     recent_increments["Gil"] = nil
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Gil cleared.')
+                    counter_chat('Counter: Gil cleared.')
                     save_settings()
                     update_display()
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Unknown gil command. Use "reset" or "clear".')
+                    counter_chat('Counter: Unknown gil command. Use "reset" or "clear".')
                 end
             else
                 local gil = item_counts["Gil"] or 0
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Gil obtained: ' .. gil)
+                counter_chat('Counter: Gil obtained: ' .. gil)
             end
         elseif command == 'use' then
             local subcmd = args[1]
@@ -6182,11 +6871,11 @@ local function handle_counter_command(...)
                     end
                     usable_items = {}
                     usable_drop_times = {}
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Usable items list cleared.')
+                    counter_chat('Counter: Usable items list cleared.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'list' then
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Usable Items:')
+                    counter_chat('Counter: Usable Items:')
                     local sorted = {}
                     for item_name, _ in pairs(usable_items) do
                         table.insert(sorted, item_name)
@@ -6195,17 +6884,17 @@ local function handle_counter_command(...)
                     if #sorted > 0 then
                         for i, item_name in ipairs(sorted) do
                             local inv_count = get_inventory_count(item_name)
-                            windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s (Inventory: %d)', i, item_name, inv_count))
+                            counter_chat(string.format('  %d. %s (Inventory: %d)', i, item_name, inv_count))
                         end
                     else
-                        windower.add_to_chat(COUNTER_COLOR, '  No usable items tracked.')
+                        counter_chat('  No usable items tracked.')
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Unknown use command. Use "clear" or "list".')
+                    counter_chat('Counter: Unknown use command. Use "clear" or "list".')
                 end
             else
                 -- Show usable list
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Usable Items:')
+                counter_chat('Counter: Usable Items:')
                 local sorted = {}
                 for item_name, _ in pairs(usable_items) do
                     table.insert(sorted, item_name)
@@ -6214,10 +6903,10 @@ local function handle_counter_command(...)
                 if #sorted > 0 then
                     for i, item_name in ipairs(sorted) do
                         local inv_count = get_inventory_count(item_name)
-                        windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s (Inventory: %d)', i, item_name, inv_count))
+                        counter_chat(string.format('  %d. %s (Inventory: %d)', i, item_name, inv_count))
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, '  No usable items tracked.')
+                    counter_chat('  No usable items tracked.')
                 end
             end
         elseif command == 'key' then
@@ -6227,11 +6916,11 @@ local function handle_counter_command(...)
                 if subcmd == 'clear' then
                     key_items = {}
                     key_drop_times = {}
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Key items list cleared.')
+                    counter_chat('Counter: Key items list cleared.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'list' then
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Key Items:')
+                    counter_chat('Counter: Key Items:')
                     local sorted = {}
                     for item_name, _ in pairs(key_items) do
                         table.insert(sorted, item_name)
@@ -6240,17 +6929,17 @@ local function handle_counter_command(...)
                     if #sorted > 0 then
                         for i, item_name in ipairs(sorted) do
                             local display_name = item_name:gsub("^Key Item:%s*", "")
-                            windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s', i, display_name))
+                            counter_chat(string.format('  %d. %s', i, display_name))
                         end
                     else
-                        windower.add_to_chat(COUNTER_COLOR, '  No key items tracked.')
+                        counter_chat('  No key items tracked.')
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Unknown key command. Use "clear" or "list".')
+                    counter_chat('Counter: Unknown key command. Use "clear" or "list".')
                 end
             else
                 -- Show key list
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Key Items:')
+                counter_chat('Counter: Key Items:')
                 local sorted = {}
                 for item_name, _ in pairs(key_items) do
                     table.insert(sorted, item_name)
@@ -6259,10 +6948,10 @@ local function handle_counter_command(...)
                 if #sorted > 0 then
                     for i, item_name in ipairs(sorted) do
                         local display_name = item_name:gsub("^Key Item:%s*", "")
-                        windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s', i, display_name))
+                        counter_chat(string.format('  %d. %s', i, display_name))
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, '  No key items tracked.')
+                    counter_chat('  No key items tracked.')
                 end
             end
         elseif command == 'drop' then
@@ -6275,7 +6964,7 @@ local function handle_counter_command(...)
                         item_drop_times[item] = nil
                         recent_increments[item] = nil
                     end
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: All dropped item counts reset to 0.')
+                    counter_chat('Counter: All dropped item counts reset to 0.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'clear' then
@@ -6287,11 +6976,11 @@ local function handle_counter_command(...)
                     end
                     -- Then clear the tracked items
                     tracked_items = {}
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Dropped items list cleared.')
+                    counter_chat('Counter: Dropped items list cleared.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'list' then
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Item Drops:')
+                    counter_chat('Counter: Item Drops:')
                     local sorted = {}
                     for item_name, _ in pairs(tracked_items) do
                         table.insert(sorted, item_name)
@@ -6301,17 +6990,17 @@ local function handle_counter_command(...)
                         for i, item_name in ipairs(sorted) do
                             local count = item_counts[item_name] or 0
                             local inv_count = get_inventory_count(item_name)
-                            windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
+                            counter_chat(string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
                         end
                     else
-                        windower.add_to_chat(COUNTER_COLOR, '  No items tracked.')
+                        counter_chat('  No items tracked.')
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Unknown drop command. Use "reset", "clear", or "list".')
+                    counter_chat('Counter: Unknown drop command. Use "reset", "clear", or "list".')
                 end
             else
                 -- Show drop list
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Item Drops:')
+                counter_chat('Counter: Item Drops:')
                 local sorted = {}
                 for item_name, _ in pairs(tracked_items) do
                     table.insert(sorted, item_name)
@@ -6321,10 +7010,10 @@ local function handle_counter_command(...)
                     for i, item_name in ipairs(sorted) do
                         local count = item_counts[item_name] or 0
                         local inv_count = get_inventory_count(item_name)
-                        windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
+                        counter_chat(string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, '  No items tracked.')
+                    counter_chat('  No items tracked.')
                 end
             end
         elseif command == 'personal' or command == 'obtain' then  -- Support both commands
@@ -6337,7 +7026,7 @@ local function handle_counter_command(...)
                         personal_drop_times[item] = nil
                         recent_increments[item] = nil
                     end
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: All personal drop counts reset to 0.')
+                    counter_chat('Counter: All personal drop counts reset to 0.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'clear' then
@@ -6350,11 +7039,11 @@ local function handle_counter_command(...)
                     personal_items = {}
                     personal_counts = {}
                     personal_drop_times = {}
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Personal drops list cleared.')
+                    counter_chat('Counter: Personal drops list cleared.')
                     save_settings()
                     update_display()
                 elseif subcmd == 'list' then
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Personal Drops:')
+                    counter_chat('Counter: Personal Drops:')
                     local sorted = {}
                     for item_name, _ in pairs(personal_items) do
                         table.insert(sorted, item_name)
@@ -6364,17 +7053,17 @@ local function handle_counter_command(...)
                         for i, item_name in ipairs(sorted) do
                             local count = personal_counts[item_name] or 0
                             local inv_count = get_inventory_count(item_name)
-                            windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
+                            counter_chat(string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
                         end
                     else
-                        windower.add_to_chat(COUNTER_COLOR, '  No personal drops.')
+                        counter_chat('  No personal drops.')
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Unknown personal command. Use "reset", "clear", or "list".')
+                    counter_chat('Counter: Unknown personal command. Use "reset", "clear", or "list".')
                 end
             else
                 -- Show personal list
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: Personal Drops:')
+                counter_chat('Counter: Personal Drops:')
                 local sorted = {}
                 for item_name, _ in pairs(personal_items) do
                     table.insert(sorted, item_name)
@@ -6384,10 +7073,10 @@ local function handle_counter_command(...)
                     for i, item_name in ipairs(sorted) do
                         local count = personal_counts[item_name] or 0
                         local inv_count = get_inventory_count(item_name)
-                        windower.add_to_chat(COUNTER_COLOR, string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
+                        counter_chat(string.format('  %d. %s: %d (Inventory: %d)', i, item_name, count, inv_count))
                     end
                 else
-                    windower.add_to_chat(COUNTER_COLOR, '  No personal drops.')
+                    counter_chat('  No personal drops.')
                 end
             end
         elseif command == 'add' then
@@ -6422,7 +7111,7 @@ local function handle_counter_command(...)
             key_items = {}
             key_drop_times = {}
             recent_increments = {}
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: All lists cleared.')
+            counter_chat('Counter: All lists cleared.')
             save_settings()
             update_display()
         elseif command == 'reset' then
@@ -6443,7 +7132,7 @@ local function handle_counter_command(...)
                     personal_drop_times[item] = nil
                     recent_increments[item] = nil
                 end
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: All counters reset to 0.')
+                counter_chat('Counter: All counters reset to 0.')
             else
                 -- Reset specific item
                 reset_item(item_name)
@@ -6465,15 +7154,13 @@ local function handle_counter_command(...)
         elseif command == 'deleteset' then
             local set_name = table.concat(args, ' ')
             delete_set(set_name)
-        elseif command == 'quiet' then
-            set_auto_add('quiet', not quiet_mode)
         elseif command == 'focus' then
             local item_name = table.concat(args, ' ')
             if item_name == '' then
                 if focus_item_name then
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: Currently focused on "' .. focus_item_name .. '". Use "//counter unfocus" to clear it.')
+                    counter_chat('Counter: Currently focused on "' .. focus_item_name .. '". Use "//counter unfocus" to clear it.')
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: No item is currently focused. Usage: //counter focus <item name>')
+                    counter_chat('Counter: No item is currently focused. Usage: //counter focus <item name>')
                 end
             else
                 build_name_mappings()
@@ -6488,17 +7175,17 @@ local function handle_counter_command(...)
                 if category then
                     focus_item_name = full_name
                     focus_item_category = category
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: "' .. full_name .. '" is now focused.')
+                    counter_chat('Counter: "' .. full_name .. '" is now focused.')
                     save_settings()
                     update_display()
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: "' .. full_name .. '" is not being tracked, so it can\'t be focused.')
+                    counter_chat('Counter: "' .. full_name .. '" is not being tracked, so it can\'t be focused.')
                 end
             end
         elseif command == 'unfocus' then
             focus_item_name = nil
             focus_item_category = nil
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Focus cleared.')
+            counter_chat('Counter: Focus cleared.')
             save_settings()
             update_display()
         elseif command == 'export' then
@@ -6535,15 +7222,15 @@ local function handle_counter_command(...)
 
             local export_file = files.new('data/export-' .. (player_name or 'shared') .. '.txt')
             export_file:write(table.concat(lines_out, '\n'))
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Exported to Windower/addons/Counter/data/export-' .. (player_name or 'shared') .. '.txt')
+            counter_chat('Counter: Exported to Windower/addons/mogwatch/data/export-' .. (player_name or 'shared') .. '.txt')
         elseif command == 'debug' then
             debug_mode = not debug_mode
             debug_all = false
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Debug mode ' .. (debug_mode and 'ON' or 'OFF'))
+            counter_chat('Counter: Debug mode ' .. (debug_mode and 'ON' or 'OFF'))
         elseif command == 'debugall' then
             debug_all = not debug_all
             debug_mode = false
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Debug ALL mode ' .. (debug_all and 'ON - showing all messages' or 'OFF'))
+            counter_chat('Counter: Debug ALL mode ' .. (debug_all and 'ON - showing all messages' or 'OFF'))
         elseif command == 'testpersonal' or command == 'testobtain' then  -- Support both
             -- Test command to manually add a personal drop
             local item_name = table.concat(args, ' ')
@@ -6553,7 +7240,7 @@ local function handle_counter_command(...)
                 personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
                 personal_drop_times[item_name] = os.time()
                 track_increment(item_name, 1)
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: TEST - Added personal drop ' .. item_name .. '. Total: ' .. personal_counts[item_name])
+                counter_chat('Counter: TEST - Added personal drop ' .. item_name .. '. Total: ' .. personal_counts[item_name])
                 save_settings()
                 update_display()
             end
@@ -6564,11 +7251,11 @@ local function handle_counter_command(...)
                 item_counts["Gil"] = (item_counts["Gil"] or 0) + amount
                 item_drop_times["Gil"] = os.time()
                 track_increment("Gil", amount)
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: TEST - Added ' .. amount .. ' gil. Total: ' .. item_counts["Gil"])
+                counter_chat('Counter: TEST - Added ' .. amount .. ' gil. Total: ' .. item_counts["Gil"])
                 save_settings()
                 update_display()
             else
-                windower.add_to_chat(COUNTER_COLOR, 'Counter: TEST - Please specify an amount: //cnt testgil 100')
+                counter_chat('Counter: TEST - Please specify an amount: //cnt testgil 100')
             end
         elseif command == 'test' then
             -- Test increment for debugging
@@ -6586,72 +7273,70 @@ local function handle_counter_command(...)
                     item_counts[full_name] = (item_counts[full_name] or 0) + 1
                     item_drop_times[full_name] = os.time()  -- Mark as recently dropped for color
                     track_increment(full_name, 1)
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: TEST - Incremented ' .. full_name .. ' to ' .. item_counts[full_name])
+                    counter_chat('Counter: TEST - Incremented ' .. full_name .. ' to ' .. item_counts[full_name])
                     save_settings()
                     update_display()
                 else
-                    windower.add_to_chat(COUNTER_COLOR, 'Counter: TEST - Item "' .. full_name .. '" not tracked')
+                    counter_chat('Counter: TEST - Item "' .. full_name .. '" not tracked')
                 end
             end
         elseif command == 'show' or command == 'hide' then
-            windower.add_to_chat(COUNTER_COLOR,
-                'Counter: no longer has its own on-screen display -- open the Counter tab '
+            counter_chat('Counter: no longer has its own on-screen display -- open the Counter tab '
                 .. 'in the MogWatch viewer instead.')
         elseif command == 'help' then
-            windower.add_to_chat(COUNTER_COLOR, '=== Counter Commands ===')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter add <item name> - Add item to tracking (auto-categorized)')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter add ItemA, ItemB, ItemC - Add multiple items at once')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter remove <item name> - Remove item from tracking')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter list - List all tracked items in chat')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter clear - Clear all lists')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter reset - Reset all counters to 0')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter reset <item name> - Reset specific item counter to 0')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter resetitem <item name> - Reset specific item counter to 0')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter auto - Show auto-add status for all categories')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter auto drop on/off - Toggle auto-add for drops')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter auto usable on/off - Toggle auto-add for usable items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter auto gil on/off - Toggle auto-add for gil')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter auto personal on/off - Toggle auto-add for personal drops')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter auto all on/off - Toggle auto-add for all categories')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter gil - Show gil total')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter gil reset/clear - Reset/clear gil')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter use - Show usable items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter use clear/list - Manage usable items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter ammo - Show equipped ammo')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter drop - Show dropped items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter drop reset/clear/list - Manage dropped items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter personal - Show personal drops')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter personal reset/clear/list - Manage personal drops')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter key - Show key items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter key clear/list - Manage key items')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter addset <name> - Save current drops/personal/usable as a set')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter set <name> - Load a set (replaces drops, merges personal/usable)')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter listsets - List all saved sets')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter deleteset <name> - Delete a saved set')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter quiet - Toggle quiet mode (suppresses automatic drop chat spam)')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter focus <item name> - Pin an item at the top of the display')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter unfocus - Clear the focused item')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter export - Write a summary to a text file in the addon\'s data folder')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter debug - Toggle debug mode for obtain messages')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter debugall - Show ALL chat messages (warning: spammy!)')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter test <item name> - Manually increment counter')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter testpersonal <item name> - Test personal drop')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter testgil <amount> - Test gil addition')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter show - Show the display window')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter hide - Hide the display window')
-            windower.add_to_chat(COUNTER_COLOR, '  //counter help - Show this help message')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: You can also use //cnt instead of //counter')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: Usable items appear in magenta, ammo in yellow, key items in blue')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: Items are sorted alphabetically within each category')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: Ammo is automatically tracked when equipped')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: Steal and Mug actions are automatically tracked')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: Click any toggle row to flip it, or click an item for a menu of actions')
-            windower.add_to_chat(COUNTER_COLOR, '  Note: Right-click an item to remove it instantly, skipping the menu')
+            counter_chat('=== Counter Commands ===')
+            counter_chat('  //counter add <item name> - Add item to tracking (auto-categorized)')
+            counter_chat('  //counter add ItemA, ItemB, ItemC - Add multiple items at once')
+            counter_chat('  //counter remove <item name> - Remove item from tracking')
+            counter_chat('  //counter list - List all tracked items in chat')
+            counter_chat('  //counter clear - Clear all lists')
+            counter_chat('  //counter reset - Reset all counters to 0')
+            counter_chat('  //counter reset <item name> - Reset specific item counter to 0')
+            counter_chat('  //counter resetitem <item name> - Reset specific item counter to 0')
+            counter_chat('  //counter auto - Show auto-add status for all categories')
+            counter_chat('  //counter auto drop on/off - Toggle auto-add for drops')
+            counter_chat('  //counter auto usable on/off - Toggle auto-add for usable items')
+            counter_chat('  //counter auto gil on/off - Toggle auto-add for gil')
+            counter_chat('  //counter auto personal on/off - Toggle auto-add for personal drops')
+            counter_chat('  //counter auto all on/off - Toggle auto-add for all categories')
+            counter_chat('  //counter gil - Show gil total')
+            counter_chat('  //counter gil reset/clear - Reset/clear gil')
+            counter_chat('  //counter use - Show usable items')
+            counter_chat('  //counter use clear/list - Manage usable items')
+            counter_chat('  //counter ammo - Show equipped ammo')
+            counter_chat('  //counter drop - Show dropped items')
+            counter_chat('  //counter drop reset/clear/list - Manage dropped items')
+            counter_chat('  //counter personal - Show personal drops')
+            counter_chat('  //counter personal reset/clear/list - Manage personal drops')
+            counter_chat('  //counter key - Show key items')
+            counter_chat('  //counter key clear/list - Manage key items')
+            counter_chat('  //counter addset <name> - Save current drops/personal/usable as a set')
+            counter_chat('  //counter set <name> - Load a set (replaces drops, merges personal/usable)')
+            counter_chat('  //counter listsets - List all saved sets')
+            counter_chat('  //counter deleteset <name> - Delete a saved set')
+            counter_chat('  //counter focus <item name> - Pin an item at the top of the display')
+            counter_chat('  //counter unfocus - Clear the focused item')
+            counter_chat('  //counter export - Write a summary to a text file in the addon\'s data folder')
+            counter_chat('  //counter debug - Toggle debug mode for obtain messages')
+            counter_chat('  //counter debugall - Show ALL chat messages (warning: spammy!)')
+            counter_chat('  //counter test <item name> - Manually increment counter')
+            counter_chat('  //counter testpersonal <item name> - Test personal drop')
+            counter_chat('  //counter testgil <amount> - Test gil addition')
+            counter_chat('  //counter show - Show the display window')
+            counter_chat('  //counter hide - Hide the display window')
+            counter_chat('  //counter help - Show this help message')
+            counter_chat('  Note: You can also use //cnt instead of //counter')
+            counter_chat('  Note: Usable items appear in magenta, ammo in yellow, key items in blue')
+            counter_chat('  Note: Items are sorted alphabetically within each category')
+            counter_chat('  Note: Ammo is automatically tracked when equipped')
+            counter_chat('  Note: Steal and Mug actions are automatically tracked')
+            counter_chat('  Note: Click any toggle row to flip it, or click an item for a menu of actions')
+            counter_chat('  Note: Right-click an item to remove it instantly, skipping the menu')
         else
-            windower.add_to_chat(COUNTER_COLOR, 'Counter: Unknown command "' .. command .. '". Use //counter help for commands.')
+            counter_chat('Counter: Unknown command "' .. command .. '". Use //counter help for commands.')
         end
     else
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Use //counter help for commands.')
+        counter_chat('Counter: Use //counter help for commands.')
     end
 end
 
@@ -6971,8 +7656,14 @@ local chat_type_of_mode = {
     [4] = 'tell', [12] = 'tell', [5] = 'party', [13] = 'party', [6] = 'linkshell', [14] = 'linkshell',
     [213] = 'linkshell2', [214] = 'linkshell2', [7] = 'emote', [15] = 'emote',
     [211] = 'unity', [212] = 'unity', [219] = 'assist', [220] = 'assist', [221] = 'assist',
-    [222] = 'assist', [135] = 'system', [200] = 'system',
+    [222] = 'assist', [135] = 'system', [200] = 'system', [150] = 'npc', [151] = 'npc',
 }
+
+-- NPC dialogue carries the game's text-box codes: 0x7F plus one byte
+-- (wait for a key press, and so on) and 0x07 for a line break.
+local function clean_npc_text(text)
+    return (text:gsub('\127.', ''):gsub('[\7\r\n]+', ' '):gsub('[%z\1-\31]', ''):gsub('%s+$', ''))
+end
 
 local function push_chat_line(mode, text, outgoing)
     if not text or text == '' then
@@ -7007,6 +7698,10 @@ local function push_chat_line(mode, text, outgoing)
         text = converted
     end
     text = strip_color_markup(text)
+    if chat_type_of_mode[mode] == 'npc' then
+        text = clean_npc_text(text)
+        if text == '' then return end
+    end
     text = sanitize_ffxi_text(text)
     if chat_debug_enabled then
         local hex_after = text:gsub('.', function(c) return ('%02X '):format(c:byte()) end)
@@ -7044,7 +7739,7 @@ end)
 -- right per-character file immediately if the character is already known)
 get_player_name()
 if player_name then
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Tracking drops for ' .. player_name)
+    counter_chat('Counter: Tracking drops for ' .. player_name)
 end
 
 -- Load settings on startup
@@ -7054,7 +7749,7 @@ if load_settings() then
         count = count + 1
     end
     if count > 0 then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Loaded ' .. count .. ' tracked items from previous session.')
+        counter_chat('Counter: Loaded ' .. count .. ' tracked items from previous session.')
     end
     
     local usable_count = 0
@@ -7062,7 +7757,7 @@ if load_settings() then
         usable_count = usable_count + 1
     end
     if usable_count > 0 then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Loaded ' .. usable_count .. ' usable items from previous session.')
+        counter_chat('Counter: Loaded ' .. usable_count .. ' usable items from previous session.')
     end
     
     local personal_count = 0
@@ -7070,7 +7765,7 @@ if load_settings() then
         personal_count = personal_count + 1
     end
     if personal_count > 0 then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Loaded ' .. personal_count .. ' personal drops from previous session.')
+        counter_chat('Counter: Loaded ' .. personal_count .. ' personal drops from previous session.')
     end
     
     local key_count = 0
@@ -7078,24 +7773,24 @@ if load_settings() then
         key_count = key_count + 1
     end
     if key_count > 0 then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Loaded ' .. key_count .. ' key items from previous session.')
+        counter_chat('Counter: Loaded ' .. key_count .. ' key items from previous session.')
     end
     
     local gil = item_counts["Gil"] or 0
     if gil > 0 then
-        windower.add_to_chat(COUNTER_COLOR, 'Counter: Loaded gil total: ' .. gil)
+        counter_chat('Counter: Loaded gil total: ' .. gil)
     end
     
     -- Show auto-add status with colors
-    windower.add_to_chat(COUNTER_COLOR, 'Counter: Auto-add status:')
+    counter_chat('Counter: Auto-add status:')
     local drop_color = auto_add_drop and '\\cs(0,255,0)' or '\\cs(255,0,0)'
     local usable_color = auto_add_usable and '\\cs(0,255,0)' or '\\cs(255,0,0)'
     local personal_color = auto_add_personal and '\\cs(0,255,0)' or '\\cs(255,0,0)'
     local gil_color = auto_add_gil and '\\cs(0,255,0)' or '\\cs(255,0,0)'
-    windower.add_to_chat(COUNTER_COLOR, '  Drops: ' .. drop_color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
-    windower.add_to_chat(COUNTER_COLOR, '  Usable: ' .. usable_color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
-    windower.add_to_chat(COUNTER_COLOR, '  Personal: ' .. personal_color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
-    windower.add_to_chat(COUNTER_COLOR, '  Gil: ' .. gil_color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
+    counter_chat('  Drops: ' .. drop_color .. (auto_add_drop and 'ON' or 'OFF') .. '\\cr')
+    counter_chat('  Usable: ' .. usable_color .. (auto_add_usable and 'ON' or 'OFF') .. '\\cr')
+    counter_chat('  Personal: ' .. personal_color .. (auto_add_personal and 'ON' or 'OFF') .. '\\cr')
+    counter_chat('  Gil: ' .. gil_color .. (auto_add_gil and 'ON' or 'OFF') .. '\\cr')
 end
 
 -- Session baselines for every item that existed BEFORE this session
@@ -7125,7 +7820,7 @@ check_equipped_ammo()
 -- Initialize display
 update_display()
 
-windower.add_to_chat(COUNTER_COLOR, 'Counter v1.1.1 loaded successfully! Use //counter help for commands.')windower.register_event('load', function()
+counter_chat('Counter v1.1.1 loaded successfully! Use //counter help for commands.')windower.register_event('load', function()
     if not socket then
         print(('MogWatch addon: socket transport unavailable (%s).'):format(socket_source or 'unknown error'))
         return

@@ -1,7 +1,7 @@
 # MogWatch credits
 
 ## MogWatch
-- **MogWatch** (the Windower addon and the companion viewer), **Counter** (item/gil tracker, now merged into MogWatch), and **LootPopup** (the separate in-game loot popup addon Counter triggers): **wisdomcheese4**
+- **MogWatch** (the Windower addon and the companion viewer) and **Counter** (item/gil tracker, now merged into MogWatch): **wisdomcheese4**
 
 ## Maps
 The map images MogWatch displays are not part of MogWatch. They come from the community map pack:
@@ -20,14 +20,19 @@ No code was copied from these addons, but MogWatch follows approaches they worke
 - **widescantool** by **Mujihina**: looking up the real names of far-away widescan results by entity ID.
 - **InfoBar** by **Kenshi**: which entity types are mobs, NPCs/objects, players, party members, and trusts.
 - **DistancePlus** by **Sammeh of Quetzalcoatl**: confirming that z is height in Windower's coordinates.
+- **XivParty** by **Tylas11**: which packets carry party members' jobs and status effects (MogWatch reads them with its own code).
 
 ## Features inspired by other Windower addons
 These addons inspired MogWatch features. MogWatch's versions are its own code, built from Windower's game data and resource files; nothing was copied:
 - **battlemod** by **Byrth, SnickySnacks and Kenshi**: the battle log (battle text built from the game's message templates, color coded by message type).
 - **scoreboard** by **Suji**: the damage meter.
 - **Debuffed** by **Xathe (Asura)**: showing the debuffs on your target with time left.
-- **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). If the skillchains addon is installed, MogWatch also **reads its skill table** (`addons/skillchains/skills.lua`) at run time for the skillchain properties and window delays of trust, monster and pet skills, which the game data Windower provides doesn't include. That file isn't copied into or shipped with MogWatch, and none of its code is run: it's read as data only.
+- **Checkparam** by **from20020516 and Kigen**: the Player panel's gear stats (adding up stats from the descriptions of the gear you have on).
+- **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). Its trust and pet skill data is built into MogWatch (see Skillchain data below).
 - **targetinfo** by **Arcon**: showing what your target is casting or readying.
+
+## Skillchain data
+The skillchain properties and window timing of trust and pet skills come from the skill table of the **skillchains** addon by **Ivaar** (Copyright (c) 2017, Ivaar; BSD licence). Only the data is used, built into `mogwatch.lua` with the licence notice; the skillchains addon doesn't need to be installed.
 
 ## Platform and tools
 - **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors).
