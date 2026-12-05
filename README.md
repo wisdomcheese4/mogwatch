@@ -20,7 +20,7 @@
 </p>
 
 ![MogWatch dashboard](docs/images/dashboard.png)
-<sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the party list shows <i>in Southern San d'Oria</i>.</sub>
+<sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
 
 ---
 
@@ -37,6 +37,7 @@
 
 ### PC window
 - The **party list** is now the first page of the **Party** tab (before Healer view), like on phones, with everyone in the party, you included. The left side keeps **Player** and **Target**.
+- In the party list, everyone's **HP, MP and TP bars** sit on their own line below the name and job, so they're the same size and line up from member to member, whatever the name's length.
 - The left side **scrolls** when it doesn't all fit, for example with a long Stats list on a small screen.
 
 ### Bug fixes

@@ -3052,14 +3052,14 @@ class PartyView(tk.Frame):
     weighted rows/columns throughout, so resizing resizes everything
     proportionally.
 
-    compact=True is a narrow version: bars sit under the name instead of
-    beside it, and you're left out (your own panel is right above it).
+    compact=True is a narrow version: thinner bars showing just the
+    current value, and you're left out (your own panel is right above it).
     auto_size=True (pop-out only) grows/shrinks the window to fit the
     party. stretch=False (the Party tab's page) keeps each member's card
     at its natural height at the top instead of sharing out the space."""
 
     MAX_MEMBERS = 6
-    ROW_HEIGHT_ESTIMATE = 80   # rough pixel height of one member's card, for auto-sizing the window
+    ROW_HEIGHT_ESTIMATE = 100  # rough height of one member's card, used only if Tk can't say yet
     BASE_HEIGHT = 85           # title label + toggle row + padding, before any member rows
 
     def __init__(self, master, compact=False, auto_size=False, title='PARTY', stretch=True):
@@ -3121,46 +3121,37 @@ class PartyView(tk.Frame):
         mp_bar = StatBar(card, MP_COLOR, height=18)
         tp_bar = StatBar(card, TP_COLOR, height=18)
 
+        # Name, job and (when they're elsewhere) their area on one line, and
+        # the HP/MP/TP bars on their own line below, each a third of the
+        # width, so the bars line up from member to member whatever the
+        # name's length.
         if self.compact:
-            # Narrow sidebar: name + job on one line, the three bars on the
-            # line below, sharing the full width.
             for bar in (hp_bar, mp_bar, tp_bar):
                 bar.configure(height=14)
-            card.grid_columnconfigure(0, weight=1, uniform='bar')
-            card.grid_columnconfigure(1, weight=1, uniform='bar')
-            card.grid_columnconfigure(2, weight=1, uniform='bar')
-            card.grid_columnconfigure(3, weight=0, uniform='')
-            card.grid_columnconfigure(4, weight=0, uniform='')
-            head = tk.Frame(card, bg=PANEL_BG)
-            head.grid(row=0, column=0, columnspan=3, sticky='ew', padx=6, pady=(4, 1))
-            name_label.destroy()
-            job_label.destroy()
-            name_label = tk.Label(head, textvariable=name_var, bg=PANEL_BG, fg=TEXT,
-                                  font=(UI_FONT, 10), anchor='w')
-            job_label = tk.Label(head, textvariable=job_var, bg=PANEL_BG, fg=GOLD,
-                                 font=(UI_FONT, 8), anchor='w')
-            name_label.pack(side='left')
-            job_label.pack(side='left', padx=(6, 0))
-            zone_label = tk.Label(head, textvariable=zone_var, bg=PANEL_BG, fg=MUTED,
-                                  font=(UI_FONT, 8, 'italic'), anchor='w')
-            zone_label.pack(side='left', padx=(6, 0))
-            hp_bar.grid(row=1, column=0, sticky='ew', padx=(6, 1), pady=(0, 2))
-            mp_bar.grid(row=1, column=1, sticky='ew', padx=1, pady=(0, 2))
-            tp_bar.grid(row=1, column=2, sticky='ew', padx=(1, 6), pady=(0, 2))
-            card.grid_rowconfigure(0, weight=0)
-            card.grid_rowconfigure(1, weight=0)
-            buff_row, debuff_row = 2, 3
-        else:
-            name_label.grid(row=0, column=0, sticky='w', padx=(6, 2), pady=(4, 2))
-            job_label.grid(row=0, column=1, sticky='w', padx=(0, 4), pady=(4, 2))
-            # Wide layout: the area goes on its own line under name and job.
-            zone_label = tk.Label(card, textvariable=zone_var, bg=PANEL_BG, fg=MUTED,
-                                  font=(UI_FONT, 8, 'italic'), anchor='w')
-            zone_label.grid(row=1, column=0, columnspan=5, sticky='w', padx=6, pady=(0, 1))
-            hp_bar.grid(row=0, column=2, sticky='nsew', padx=1, pady=(4, 2))
-            mp_bar.grid(row=0, column=3, sticky='nsew', padx=1, pady=(4, 2))
-            tp_bar.grid(row=0, column=4, sticky='nsew', padx=1, pady=(4, 2))
-            buff_row, debuff_row = 2, 3
+        card.grid_columnconfigure(0, weight=1, uniform='bar')
+        card.grid_columnconfigure(1, weight=1, uniform='bar')
+        card.grid_columnconfigure(2, weight=1, uniform='bar')
+        card.grid_columnconfigure(3, weight=0, uniform='')
+        card.grid_columnconfigure(4, weight=0, uniform='')
+        head = tk.Frame(card, bg=PANEL_BG)
+        head.grid(row=0, column=0, columnspan=3, sticky='ew', padx=6, pady=(4, 1))
+        name_label.destroy()
+        job_label.destroy()
+        name_label = tk.Label(head, textvariable=name_var, bg=PANEL_BG, fg=TEXT,
+                              font=(UI_FONT, 10), anchor='w')
+        job_label = tk.Label(head, textvariable=job_var, bg=PANEL_BG, fg=GOLD,
+                             font=(UI_FONT, 8), anchor='w')
+        name_label.pack(side='left')
+        job_label.pack(side='left', padx=(6, 0))
+        zone_label = tk.Label(head, textvariable=zone_var, bg=PANEL_BG, fg=MUTED,
+                              font=(UI_FONT, 8, 'italic'), anchor='w')
+        zone_label.pack(side='left', padx=(6, 0))
+        hp_bar.grid(row=1, column=0, sticky='ew', padx=(6, 1), pady=(0, 2))
+        mp_bar.grid(row=1, column=1, sticky='ew', padx=1, pady=(0, 2))
+        tp_bar.grid(row=1, column=2, sticky='ew', padx=(1, 6), pady=(0, 2))
+        card.grid_rowconfigure(0, weight=0)
+        card.grid_rowconfigure(1, weight=0)
+        buff_row, debuff_row = 2, 3
 
         # Buffs and debuffs are separate labeled lines, color-matched to
         # the HP palette (green-ish for buffs, red for debuffs) so they're
@@ -3200,6 +3191,23 @@ class PartyView(tk.Frame):
             return ''
         return member.get('location') or 'another area'
 
+    def _fit_window(self, count):
+        """Pop-out only: make the window as tall as the members' cards
+        need (the cards' real size, so a taller layout is never squashed).
+        The window stays freely resizable; this just tracks the party size."""
+        window = self.winfo_toplevel()
+        try:
+            current_width = window.winfo_width()
+            if current_width <= 1:
+                current_width = 520
+            window.update_idletasks()
+            new_height = window.winfo_reqheight()
+        except tk.TclError:
+            return
+        if new_height <= 1:
+            new_height = self.BASE_HEIGHT + max(1, count) * self.ROW_HEIGHT_ESTIMATE
+        window.geometry('%dx%d' % (current_width, new_height))
+
     def update_payload(self, payload):
         members = [m for m in (payload.get('partyMembers') or []) if isinstance(m, dict)]
         my_zone_id = (payload.get('player') or {}).get('zoneId')
@@ -3220,18 +3228,9 @@ class PartyView(tk.Frame):
                 # smaller than a full 6.
                 self.body.grid_rowconfigure(i, weight=1 if i < count else 0)
 
-            if self.auto_size:
-                window = self.winfo_toplevel()
-                try:
-                    current_width = window.winfo_width()
-                    if current_width <= 1:
-                        current_width = 520
-                except tk.TclError:
-                    current_width = 520
-                new_height = self.BASE_HEIGHT + max(1, count) * self.ROW_HEIGHT_ESTIMATE
-                # Only changes the CURRENT size -- the window stays freely
-                # resizable; this just tracks the party's actual size.
-                window.geometry('%dx%d' % (current_width, new_height))
+            resize = self.auto_size
+        else:
+            resize = False
 
         for i, row in enumerate(self.rows):
             if i >= len(members):
@@ -3250,11 +3249,6 @@ class PartyView(tk.Frame):
             row['job_var'].set(job_text or '--')
             area = self.other_area(member, my_zone_id)
             row['zone_var'].set(('in ' + area) if area else '')
-            if not self.compact:
-                if area:
-                    row['zone_label'].grid()
-                else:
-                    row['zone_label'].grid_remove()
 
             current_hp = member.get('currentHp', 0) or 0
             max_hp = member.get('maxHp', 0) or 0
@@ -3293,6 +3287,8 @@ class PartyView(tk.Frame):
                         label.grid()
                     else:
                         label.grid_remove()
+        if resize:
+            self._fit_window(count)
 
 
 class CounterView(tk.Frame):
