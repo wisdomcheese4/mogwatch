@@ -60,7 +60,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.4.0'
+_addon.version = '1.3.1'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 -- ---------------------------------------------------------------------------

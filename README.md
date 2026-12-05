@@ -440,7 +440,7 @@ That's it. With the game running and the addon loaded, the viewer fills in withi
 ### Updating
 From version 1.1.1 or later, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
 1. downloads the new `MogWatch.exe` and addon, and checks both against the checksums GitHub publishes, so a damaged or tampered download is never installed;
-2. replaces `Windower\addons\mogwatch\mogwatch.lua` and the files in its `modules` folder, keeping a backup of each next to it (e.g. `mogwatch.lua.bak-v1.4.0`), and adds any new ones;
+2. replaces `Windower\addons\mogwatch\mogwatch.lua` and the files in its `modules` folder, keeping a backup of each next to it (e.g. `mogwatch.lua.bak-v1.3.1`), and adds any new ones;
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
 
 The **Install now** window lists what changed by category (new features first, then how to update, with bug fixes always last).
