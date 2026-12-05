@@ -4,11 +4,15 @@ up from your gear, from the addon's `stats` frame."""
 
 
 # Stats added up from your gear (the game never sends a total for these).
-# key, label, unit, cap (a gear cap shown next to the value).
+# key, label, unit, cap (a gear cap shown next to the value; None where
+# BG Wiki gives no cap). The II stats are separate from the plain ones and
+# have their own lines and caps.
 GEAR_STAT_ROWS = (
     ('macc', 'M.Acc.', '+', None),
     ('meva', 'M.Eva.', '+', None),
     ('mab', 'MAB', '+', None),
+    ('mdmg', 'Magic damage', '+', None),
+    ('mdb', 'MDB', '+', None),
     ('haste', 'Haste', '%', 25),
     ('da', 'Double Attack', '%', None),
     ('ta', 'Triple Attack', '%', None),
@@ -16,12 +20,31 @@ GEAR_STAT_ROWS = (
     ('stp', 'Store TP', '+', None),
     ('dw', 'Dual wield', '+', None),
     ('crit', 'Crit rate', '%', None),
+    ('critdmg', 'Crit damage', '%', None),
     ('wsd', 'WSD', '%', None),
+    ('tpb', 'TP Bonus', '+', None),
+    ('scb', 'Skillchain bonus', '%', 50),
+    ('pdl', 'PDL', '%', None),
+    ('regain', 'Regain', '+', None),
+    ('counter', 'Counter', '%', None),
+    ('kick', 'Kick attacks', '%', None),
+    ('ma', 'Martial arts', '+', None),
+    ('snap', 'Snapshot', '%', 70),
+    ('rapid', 'Rapid shot', '%', None),
     ('pdt', 'PDT', '%', -50),
     ('mdt', 'MDT', '%', -50),
+    ('dt2', 'DT II', '%', None),
+    ('pdt2', 'PDT II', '%', None),
+    ('mdt2', 'MDT II', '%', None),
     ('fc', 'Fast cast', '%', None),
-    ('cure', 'Cure pot.', '%', None),
-    ('sb', 'Subtle blow', '+', None),
+    ('cure', 'Cure pot.', '%', 50),
+    ('cure2', 'Cure pot. II', '%', 30),
+    ('curercv', 'Cure received', '%', 30),
+    ('cmp', 'Conserve MP', '+', None),
+    ('mbd', 'MB damage', '%', 40),
+    ('mbd2', 'MB damage II', '%', None),
+    ('sb', 'Subtle blow', '+', 50),
+    ('sb2', 'Subtle blow II', '+', 50),
     ('enmity', 'Enmity', '+', None),
     ('refresh', 'Refresh', '+', None),
     ('regen', 'Regen', '+', None),

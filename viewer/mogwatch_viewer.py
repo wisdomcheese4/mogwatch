@@ -4527,7 +4527,7 @@ class TreasureView(tk.Frame):
     @staticmethod
     def lot_lines(entry, party):
         """One line per person for a pool item: lots (highest first), then
-        who hasn't lotted yet, then who passed, each alphabetical.
+        who passed, alphabetical. People who haven't lotted aren't listed.
         Returns [(text, tag)]: 'best' for the highest lot."""
         lots, passed = {}, set()
         for l in entry.get('lots') or []:
@@ -4543,8 +4543,6 @@ class TreasureView(tk.Frame):
         out = []
         for i, (n, lot) in enumerate(sorted(lots.items(), key=lambda kv: (-kv[1], kv[0] != entry.get('hi'), kv[0].lower()))):
             out.append(('%s  %d' % (n, lot), 'best' if i == 0 else 'lots'))
-        for n in sorted((n for n in party if n not in lots and n not in passed), key=str.lower):
-            out.append(('%s  not lotted yet' % n, 'wait'))
         for n in sorted(passed, key=str.lower):
             out.append(('%s  passed' % n, 'pass'))
         return out

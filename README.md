@@ -30,7 +30,7 @@
 - Shows who is **out of casting range** or in another zone, and suggests **Esuna** when several of you share the same ailment.
 
 ### Treasure pool
-- **[Treasure pool](#treasure-pool)** (Loot → Treasure pool): every item on its own line, in the order it will drop, with a **countdown**. Under each item, a list of names: lots from highest to lowest, then who hasn't lotted yet, then who passed.
+- **[Treasure pool](#treasure-pool)** (Loot → Treasure pool): every item on its own line, in the order it will drop, with a **countdown**. Under each item, a list of names: lots from highest to lowest, then who passed.
 
 ### Inventory
 - **[Inventory](#inventory)** (Loot → Inventory): all your bags and Mog House storage with **free slots** for each, and a **search across every bag**.
@@ -50,7 +50,7 @@
 ### Player stats
 - On the PC, the **Player** panel has a **Stats** switch (off until you turn it on), and phones and tablets have a **Stats** page (Party → Stats). Both show the same numbers:
   - **Totals from the game**, counting gear, job traits, merits, food and buffs: **STR to CHR** (with how much your gear adds), **Accuracy, Attack, Evasion and Defense** (off-hand and ranged too, when you have them) and your **item level**. MogWatch asks the game for these quietly whenever your gear, job or buffs change (the same numbers `/checkparam` shows) and keeps the reply out of your chat log.
-  - **From your gear**: stats the game never gives a total for, added up from the gear you have on, augments included: Magic Accuracy, Magic Evasion, Magic Attack Bonus, Haste, Double/Triple/Quad Attack, Store TP, Dual Wield, Critical hit rate, Weapon skill damage, PDT and MDT, Fast Cast, Cure potency, Subtle Blow, Enmity, Refresh, Regen and Treasure Hunter. Set bonuses and latent effects aren't counted. Haste, PDT and MDT show how close you are to the gear cap.
+  - **From your gear**: stats the game never gives a total for, added up from the gear you have on, augments included: Magic Accuracy, Magic Evasion, Magic Attack Bonus, Magic Damage, Magic Def. Bonus, Haste, Double/Triple/Quad Attack, Store TP, Dual Wield, Critical hit rate and damage, Weapon skill damage, TP Bonus, Skillchain bonus, Physical damage limit, Regain, Counter, Kick Attacks, Martial Arts, Snapshot, Rapid Shot, PDT and MDT, Damage taken II (and its Physical and Magic versions), Fast Cast, Cure potency and Cure potency II, Cure potency received, Conserve MP, Magic burst damage and Magic burst damage II, Subtle Blow and Subtle Blow II, Enmity, Refresh, Regen and Treasure Hunter. Each II stat has its own line, separate from the plain one. Set bonuses and latent effects aren't counted. Stats with a known cap show how close you are to it (Haste, PDT, MDT, Skillchain bonus, Snapshot, Cure potency, Cure potency II, Cure potency received, Magic burst damage, Subtle Blow, Subtle Blow II).
 
 ### Skillchain helper
 - **Trust and pet skillchains work on their own:** you no longer need the separate skillchains addon. MogWatch doesn't need any other addon.
@@ -359,7 +359,7 @@ Under your target's HP bar:
 ![Healer view](docs/images/healer.png)
 
 ### Treasure pool
-**Loot → Treasure pool** shows every item in the pool on its own line (two of the same item are listed separately), the next to drop at the top, with a **countdown until it drops** (orange under 2 minutes, red under 1). Under each item is a list of names: everyone who lotted, **highest lot first** (in green), then who **hasn't lotted yet**, then who **passed**, each alphabetical (trusts can't lot, so they're left out). Items that just left the pool stay listed for a minute with who won them, or that nobody lotted.
+**Loot → Treasure pool** shows every item in the pool on its own line (two of the same item are listed separately), the next to drop at the top, with a **countdown until it drops** (orange under 2 minutes, red under 1). Under each item is a list of names: everyone who lotted, **highest lot first** (in green), then who **passed**, alphabetical. People who haven't lotted yet aren't listed. Items that just left the pool stay listed for a minute with who won them, or that nobody lotted.
 
 ![Treasure pool](docs/images/treasure.png)
 

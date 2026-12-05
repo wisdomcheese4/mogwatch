@@ -1478,8 +1478,8 @@ function renderStats() {
 
 // ------------------------------------------------------------------ treasure pool
 var treasureSig = '';
-// One line per person: lots (highest first), then who hasn't lotted yet,
-// then who passed, each alphabetical.
+// One line per person: lots (highest first), then who passed, alphabetical.
+// People who haven't lotted aren't listed.
 function lotLines(e, party) {
   var lots = {}, passed = {}, out = [];
   var byName = function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; };
@@ -1490,9 +1490,6 @@ function lotLines(e, party) {
   if (e.hi && num(e.hilot) && !passed[e.hi]) lots[e.hi] = Math.max(lots[e.hi] || 0, e.hilot);
   Object.keys(lots).sort(function (a, b) { return lots[b] - lots[a] || (a === e.hi ? -1 : b === e.hi ? 1 : 0) || byName(a, b); }).forEach(function (n, i) {
     out.push({ n: n, v: String(lots[n]), k: i === 0 ? 'best' : 'lot' });
-  });
-  party.filter(function (n) { return !(n in lots) && !passed[n]; }).sort(byName).forEach(function (n) {
-    out.push({ n: n, v: 'not lotted yet', k: 'wait' });
   });
   Object.keys(passed).sort(byName).forEach(function (n) { out.push({ n: n, v: 'passed', k: 'pass' }); });
   return out;

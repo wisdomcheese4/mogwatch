@@ -4427,28 +4427,71 @@ local gearstats = (function()
         ['magicevasion'] = 'meva', ['mag.evasion'] = 'meva', ['mag.eva.'] = 'meva', ['magiceva.'] = 'meva',
         ['m.eva.'] = 'meva',
         ['magicattackbonus'] = 'mab', ['magicatk.bonus'] = 'mab', ['mag.atk.bns.'] = 'mab',
-        ['magicatk.bns.'] = 'mab',
+        ['magicatk.bns.'] = 'mab', ['m.atk.b.'] = 'mab', ['m.atk.bonus'] = 'mab', ['mag.atk.bonus'] = 'mab',
+        ['m.accuracy'] = 'macc', ['r.accuracy'] = false, ['m.evasion'] = 'meva',
         ['haste'] = 'haste',
         ['doubleattack'] = 'da', ['dbl.atk.'] = 'da', ['doubleatk.'] = 'da',
         ['tripleattack'] = 'ta', ['tripleatk.'] = 'ta',
-        ['quadrupleattack'] = 'qa', ['quad.atk.'] = 'qa', ['quadrupleatk.'] = 'qa',
+        ['quadrupleattack'] = 'qa', ['quad.atk.'] = 'qa', ['quadrupleatk.'] = 'qa', ['quadattack'] = 'qa',
         ['storetp'] = 'stp',
         ['dualwield'] = 'dw',
         ['criticalhitrate'] = 'crit', ['crit.hitrate'] = 'crit', ['crit.rate'] = 'crit',
+        ['criticalhitdamage'] = 'critdmg', ['crit.hitdamage'] = 'critdmg', ['crit.hitdmg.'] = 'critdmg',
+        ['criticalhitdmg.'] = 'critdmg', ['crit.dmg.'] = 'critdmg',
         ['weaponskilldamage'] = 'wsd', ['weaponskilldmg.'] = 'wsd',
         ['damagetaken'] = 'dt', ['dmg.taken'] = 'dt',
         ['physicaldamagetaken'] = 'pdt', ['phys.dmg.taken'] = 'pdt', ['physicaldmg.taken'] = 'pdt',
         ['phys.damagetaken'] = 'pdt',
         ['magicdamagetaken'] = 'mdt', ['magicdmg.taken'] = 'mdt', ['mag.dmg.taken'] = 'mdt',
         ['breathdamagetaken'] = false, ['breathdmg.taken'] = false,
+        -- The II versions are separate stats with their own caps.
+        ['damagetakenii'] = 'dt2', ['dmg.takenii'] = 'dt2',
+        ['physicaldamagetakenii'] = 'pdt2', ['phys.dmg.takenii'] = 'pdt2', ['physicaldmg.takenii'] = 'pdt2',
+        ['phys.damagetakenii'] = 'pdt2',
+        ['magicdamagetakenii'] = 'mdt2', ['magicdmg.takenii'] = 'mdt2', ['mag.dmg.takenii'] = 'mdt2',
+        ['breathdamagetakenii'] = false,
         ['fastcast'] = 'fc',
-        ['curepotency'] = 'cure',
-        ['subtleblow'] = 'sb',
+        ['curepotency'] = 'cure', ['curepotencyii'] = 'cure2',
+        ['potencyofcureeffectreceived'] = 'curercv', ['potencyofcureeffectsreceived'] = 'curercv',
+        ['curepotencyreceived'] = 'curercv',
+        ['subtleblow'] = 'sb', ['subtleblowii'] = 'sb2',
+        ['tpbonus'] = 'tpb',
+        ['skillchainbonus'] = 'scb', ['skillchaindamage'] = 'scb', ['skillchaindmg.'] = 'scb',
+        ['regain'] = 'regain',
+        ['counter'] = 'counter', ['counterrate'] = false, ['counterdamage'] = false,
+        ['counterattack'] = false,
+        ['kickattacks'] = 'kick', ['kickattacksattack'] = false, ['kicksattack'] = false,
+        ['martialarts'] = 'ma',
+        ['magicburstdamage'] = 'mbd', ['magicburstdmg.'] = 'mbd',
+        ['magicburstdamageii'] = 'mbd2', ['magicburstdmg.ii'] = 'mbd2',
+        ['magicburstaccuracy'] = false,
+        ['magicdamage'] = 'mdmg', ['magicdmg.'] = 'mdmg', ['mag.dmg.'] = 'mdmg',
+        ['magicdef.bonus'] = 'mdb', ['magicdefbonus'] = 'mdb', ['magic.def.bonus'] = 'mdb',
+        ['magicdefensebonus'] = 'mdb', ['magicdefense'] = 'mdb', ['mag.def.bns.'] = 'mdb',
+        ['magicdef.bns.'] = 'mdb', ['mag.def.bonus'] = 'mdb', ['mag.def.bon.'] = 'mdb',
+        ['m.def.bonus'] = 'mdb', ['m.def.b.'] = 'mdb',
+        ['shielddef.bonus'] = false,
+        ['conservemp'] = 'cmp',
+        ['snapshot'] = 'snap',
+        ['rapidshot'] = 'rapid',
+        ['physicaldamagelimit'] = 'pdl', ['phys.dmg.limit'] = 'pdl', ['physicaldmg.limit'] = 'pdl',
+        ['phys.damagelimit'] = 'pdl',
         ['enmity'] = 'enmity',
         ['refresh'] = 'refresh',
         ['regen'] = 'regen',
         ['treasurehunter'] = 'th',
     }
+    -- When the stat words come after other words, these words right before
+    -- them make it a different stat ("Magic critical hit rate", "Enemy
+    -- critical hit rate", "Synergy damage taken", "Annuls damage taken"...),
+    -- so it isn't counted. Other words there are just the end of the text
+    -- before ("...effect", a full stop, a name in quotes) and are skipped.
+    local NOT_SAME_STAT = {}
+    for _, w in ipairs({'magic', 'mag.', 'm.', 'r.', 'enemy', 'synergy', 'critical', 'crit.', 'counter',
+                        'absorbs', 'annuls', 'elemental', 'elem.', 'step', 'flourish', 'barrage', 'burst',
+                        'attack', 'attacks', 'blood', 'pact', 'ranged', 'rng.', 'pet', 'breath', 'shield'}) do
+        NOT_SAME_STAT[w] = true
+    end
     -- Anything after one of these only applies sometimes (set bonuses,
     -- latents, pets, day/weather, certain areas...), so it isn't counted.
     local CUT = {'set:', 'latent effect', 'unity ranking', 'pet:', 'avatar:', 'automaton:', 'wyvern:',
@@ -4532,6 +4575,7 @@ local gearstats = (function()
             for i = 1, #words do
                 local stat = GEAR_KEYS[table.concat(words, '', i)]
                 if stat ~= nil then
+                    if stat and i > 1 and NOT_SAME_STAT[words[i - 1]] then stat = false end
                     if stat then
                         t[stat] = (t[stat] or 0) + (sign == '-' and -1 or 1) * tonumber(num)
                     end
