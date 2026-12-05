@@ -99,12 +99,26 @@ REM The phone/tablet QR code needs the small qrcode package.
 %PYCMD% -c "import qrcode" >nul 2>&1
 if errorlevel 1 %PYCMD% -m pip install qrcode
 
+REM MogWatch.exe carries the addon's module files, so it can add them to
+REM the addon folder after an update from 1.3.0 (whose updater only
+REM replaced mogwatch.lua). They're in "modules" next to this file in the
+REM addon folder, or in ..\addons\mogwatch\modules in the source download.
+set MODULES=
+if exist "modules\mainloop.lua" set MODULES=modules
+if exist "..\addons\mogwatch\modules\mainloop.lua" set MODULES=..\addons\mogwatch\modules
+if "%MODULES%"=="" (
+    echo [ERROR] The addon's modules folder was not found ^(modules or ..\addons\mogwatch\modules^).
+    echo.
+    pause
+    exit /b 1
+)
+
 echo Building MogWatch.exe, this can take a minute or two...
 echo.
 if exist "mogwatch.ico" (
-    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --icon=mogwatch.ico --add-data "mogwatch.ico;." --add-data "mogwatch_web.html;." --add-data "mogwatch_icon.png;." mogwatch_viewer.py
+    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --icon=mogwatch.ico --add-data "mogwatch.ico;." --add-data "mogwatch_web.html;." --add-data "mogwatch_icon.png;." --add-data "%MODULES%;addon_modules" mogwatch_viewer.py
 ) else (
-    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --add-data "mogwatch_web.html;." --add-data "mogwatch_icon.png;." mogwatch_viewer.py
+    %PYCMD% -m PyInstaller --onefile --windowed --name MogWatch --add-data "mogwatch_web.html;." --add-data "mogwatch_icon.png;." --add-data "%MODULES%;addon_modules" mogwatch_viewer.py
 )
 
 if errorlevel 1 (

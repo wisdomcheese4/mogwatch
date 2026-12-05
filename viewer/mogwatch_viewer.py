@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.3.0'
+MOGWATCH_VERSION = '1.4.0'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -5079,7 +5079,8 @@ class UpdateDialog(tk.Toplevel):
         self.status.config(text='Starting...', fg=MUTED)
         payload = self.app._last_payload or {}
         reported = payload.get('addonPath') if isinstance(payload.get('addonPath'), str) else None
-        candidates = self.app._addon_dir_candidates()
+        candidates = ([load_viewer_settings().get('addonPath')] + mogwatch_update.windower_addon_dirs()
+                      + self.app._addon_dir_candidates())
 
         def progress(text, fraction):
             self._queue.put(('progress', (text, fraction)))
@@ -5294,6 +5295,7 @@ class ViewerApp:
         # this is a background convenience check, not something that
         # should hold up the app appearing.
         self.root.after(2000, self._start_update_check)
+        self.root.after(500, self._start_addon_repair)
         self.root.after(1200, self._offer_shortcut_once)
 
     # -- App menu: desktop shortcut, credits ------------------------------
@@ -5433,6 +5435,61 @@ class ViewerApp:
                 self.queue.put(('update_available', {'tag': latest_version, 'url': release_url,
                                                      'notes': '', 'assets': {}}))
         threading.Thread(target=worker, daemon=True).start()
+
+    def _addon_modules_source(self):
+        """Where this MogWatch's copy of the addon's module files is: inside
+        MogWatch.exe, or next to the script (the addon folder, or the repo's
+        addons folder)."""
+        if getattr(sys, 'frozen', False):
+            return os.path.join(bundled_asset_dir(), 'addon_modules')
+        here = app_dir()
+        for folder in (os.path.join(here, 'modules'), os.path.join(here, os.pardir, 'addons', 'mogwatch', 'modules')):
+            if os.path.isdir(folder):
+                return os.path.normpath(folder)
+        return None
+
+    def _start_addon_repair(self):
+        """Finishes an update from MogWatch 1.3.0, whose updater only
+        replaced mogwatch.lua: the new mogwatch.lua waits in game until its
+        module files are there. This MogWatch carries them and adds them to
+        any addon folder whose mogwatch.lua is this version (the addon then
+        reloads by itself). Checks for a few minutes, in case the game
+        starts after MogWatch."""
+        if mogwatch_update is None:
+            return
+        source = self._addon_modules_source()
+        modules = mogwatch_update.bundled_modules(source) if source else {}
+        if not modules:
+            return
+
+        def worker():
+            deadline = time.time() + 600
+            while not self.stop_event.is_set():
+                folders = ([load_viewer_settings().get('addonPath')] + mogwatch_update.windower_addon_dirs()
+                           + self._addon_dir_candidates())
+                try:
+                    fixed = mogwatch_update.repair_addon(folders, MOGWATCH_VERSION, modules)
+                except Exception:
+                    fixed = []
+                for folder, names in fixed:
+                    self.queue.put(('status_text', 'Added the MogWatch addon\'s new files (%d) to %s. '
+                                    'The addon starts by itself in a few seconds.' % (len(names), folder)))
+                if time.time() > deadline:
+                    return
+                self.stop_event.wait(10)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _remember_addon_path(self, payload):
+        """Saves where the addon is, so a later update can find it even
+        when it's not in one of the usual Windower folders."""
+        path = payload.get('addonPath')
+        if not isinstance(path, str) or not path or path == getattr(self, '_saved_addon_path', None):
+            return
+        self._saved_addon_path = path
+        settings = load_viewer_settings()
+        if settings.get('addonPath') != path:
+            settings['addonPath'] = path
+            save_viewer_settings(settings)
 
     def _can_self_update(self, release):
         """Only the packaged .exe updates itself (running the .py, you'd
@@ -5809,6 +5866,7 @@ class ViewerApp:
         """Files a status frame under its character. The screen shows one
         character at a time; the others keep collecting in the background."""
         char, new = self.roster.add(payload)
+        self._remember_addon_path(payload)
         gone = self.roster.prune()
         if gone and self.web is not None:
             self.web.forget(gone)

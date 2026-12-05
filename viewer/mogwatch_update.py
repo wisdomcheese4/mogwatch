@@ -5,20 +5,22 @@ Finds a newer release on GitHub, downloads MogWatch.exe and the addon zip,
 checks both against the SHA-256 checksums GitHub publishes for release
 files, then (only once everything is downloaded and checked) installs:
 
-  1. the Windower addon: mogwatch.lua is backed up and replaced;
+  1. the Windower addon: mogwatch.lua and every file in its modules
+     folder are backed up and replaced (new files are added);
   2. MogWatch.exe: Windows won't let a running program overwrite itself,
      but it can be renamed, so the running copy becomes MogWatch.exe.old,
      the new one takes its place, and MogWatch restarts into it. The .old
      file is deleted on the next start.
 
 If anything fails, nothing is left half-updated: a failed exe swap puts
-the addon back too. Maps, settings, watch lists, calibration and phone
+the addon back too (files the update added are removed again). Maps, settings, watch lists, calibration and phone
 pairing are separate files and are never touched.
 """
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -114,18 +116,51 @@ def find_addon_dir(reported, candidates):
     return None
 
 
+MODULE_NAME = re.compile(r'^[a-z0-9_]+\.lua$')
+
+
+def module_list(main_lua):
+    """The module names mogwatch.lua loads (its MODULES list), or [] for a
+    mogwatch.lua from before the addon was split into files."""
+    m = re.search(rb'local MODULES = \{(.*?)\}', main_lua, re.S)
+    return [n.decode('ascii') for n in re.findall(rb"'([a-z0-9_]+)'", m.group(1))] if m else []
+
+
+def addon_version(main_lua):
+    """The version a mogwatch.lua carries (its _addon.version)."""
+    m = re.search(rb"_addon\.version = '([^']*)'", main_lua)
+    return m.group(1).decode('ascii', 'replace') if m else None
+
+
+def module_version(data):
+    """The version a module file carries (on its first code line)."""
+    m = re.search(rb"return \{ version = '([^']*)'", data[:4096])
+    return m.group(1).decode('ascii', 'replace') if m else None
+
+
 def read_addon_zip(zip_path):
-    """{'mogwatch': bytes} from the addon zip. Anything else in the zip is
-    ignored (older zips also carried other addons)."""
+    """{'mogwatch': bytes, 'modules': {'battle.lua': bytes, ...}} from the
+    addon zip. Anything outside mogwatch/ is ignored (older zips also carried
+    other addons). Every module mogwatch.lua loads has to be there."""
+    modules = {}
     try:
         with zipfile.ZipFile(zip_path) as z:
             names = set(z.namelist())
             mog = z.read('mogwatch/mogwatch.lua') if 'mogwatch/mogwatch.lua' in names else None
+            for name in names:
+                if name.startswith('mogwatch/modules/') and not name.endswith('/'):
+                    base = name[len('mogwatch/modules/'):]
+                    if not MODULE_NAME.match(base):
+                        raise UpdateError('The addon download has an unexpected file in it (%s).' % name)
+                    modules[base] = z.read(name)
     except (OSError, zipfile.BadZipFile):
         raise UpdateError('The addon download is damaged.')
     if not mog or b'_addon.name' not in mog:
         raise UpdateError('The addon download doesn\'t contain mogwatch.lua.')
-    return {'mogwatch': mog}
+    for name in module_list(mog):
+        if name + '.lua' not in modules:
+            raise UpdateError('The addon download is missing modules/%s.lua.' % name)
+    return {'mogwatch': mog, 'modules': modules}
 
 
 def _remove(path):
@@ -137,9 +172,11 @@ def _remove(path):
 
 def _replace_file(path, data, backup_suffix):
     """Backs path up (path + backup_suffix) and writes data in its place,
-    atomically. Returns the backup path."""
-    backup = path + backup_suffix
-    shutil.copy2(path, backup)
+    atomically. Returns the backup path, or None if the file is new."""
+    backup = None
+    if os.path.exists(path):
+        backup = path + backup_suffix
+        shutil.copy2(path, backup)
     tmp = path + '.new'
     with open(tmp, 'wb') as f:
         f.write(data)
@@ -162,7 +199,19 @@ def install(exe_path, new_exe, addon_dir, addon_files, old_version):
     """Puts everything in place. Returns a list of what was updated.
     On failure, restores whatever was already replaced and raises."""
     exe_dir = os.path.dirname(exe_path)
-    targets = [(os.path.join(addon_dir, 'mogwatch.lua'), addon_files['mogwatch'], 'MogWatch addon')]
+    # The modules first and mogwatch.lua last: the addon only looks at its
+    # modules once its new mogwatch.lua is in place.
+    modules_dir = os.path.join(addon_dir, 'modules')
+    targets = [(os.path.join(modules_dir, name), data, None)
+               for name, data in sorted(addon_files.get('modules', {}).items())]
+    targets.append((os.path.join(addon_dir, 'mogwatch.lua'), addon_files['mogwatch'], 'MogWatch addon'))
+    made_dir = False
+    if targets[:-1] and not os.path.isdir(modules_dir):
+        try:
+            os.makedirs(modules_dir)
+            made_dir = True
+        except OSError:
+            pass   # reported as not writable just below
     for folder in {exe_dir} | {os.path.dirname(p) for p, _, _ in targets}:
         if not check_writable(folder):
             raise UpdateError('MogWatch isn\'t allowed to write to %s. Download the update by hand, '
@@ -183,11 +232,181 @@ def install(exe_path, new_exe, addon_dir, addon_files, old_version):
     except Exception as exc:
         for path, backup, _label in done:
             try:
-                shutil.copy2(backup, path)
+                if backup:
+                    shutil.copy2(backup, path)
+                else:
+                    os.remove(path)        # added by this update
+            except OSError:
+                pass
+        for path, _data, _label in targets:
+            _remove(path + '.new')
+        if made_dir:
+            try:
+                os.rmdir(modules_dir)
             except OSError:
                 pass
         raise UpdateError('The update couldn\'t be installed (%s). Nothing was changed.' % exc)
-    return [label for _p, _b, label in done] + ['MogWatch']
+    return [label for _p, _b, label in done if label] + ['MogWatch']
+
+
+def windower_addon_dirs():
+    """addons\\mogwatch in the folder of every Windower running now: from
+    Windower.exe itself, or from the Hook.dll Windower puts into the game
+    (pol.exe). Finds Windower wherever it's installed. Empty off Windows
+    or if nothing can be read."""
+    found = []
+    if sys.platform != 'win32':
+        return found
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        TH32CS_SNAPPROCESS, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32 = 0x2, 0x8, 0x10
+        INVALID = ctypes.c_void_p(-1).value
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD),
+                        ('th32ProcessID', wintypes.DWORD), ('th32DefaultHeapID', ctypes.c_size_t),
+                        ('th32ModuleID', wintypes.DWORD), ('cntThreads', wintypes.DWORD),
+                        ('th32ParentProcessID', wintypes.DWORD), ('pcPriClassBase', ctypes.c_long),
+                        ('dwFlags', wintypes.DWORD), ('szExeFile', ctypes.c_wchar * 260)]
+
+        class MODULEENTRY32W(ctypes.Structure):
+            _fields_ = [('dwSize', wintypes.DWORD), ('th32ModuleID', wintypes.DWORD),
+                        ('th32ProcessID', wintypes.DWORD), ('GlblcntUsage', wintypes.DWORD),
+                        ('ProccntUsage', wintypes.DWORD), ('modBaseAddr', ctypes.c_void_p),
+                        ('modBaseSize', wintypes.DWORD), ('hModule', ctypes.c_void_p),
+                        ('szModule', ctypes.c_wchar * 256), ('szExePath', ctypes.c_wchar * 260)]
+
+        k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        for fn in ('Process32FirstW', 'Process32NextW'):
+            getattr(k32, fn).argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESSENTRY32W)]
+        for fn in ('Module32FirstW', 'Module32NextW'):
+            getattr(k32, fn).argtypes = [ctypes.c_void_p, ctypes.POINTER(MODULEENTRY32W)]
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_wchar_p,
+                                                   ctypes.POINTER(wintypes.DWORD)]
+
+        def add(windower_dir):
+            folder = os.path.join(windower_dir, 'addons', 'mogwatch')
+            if folder not in found:
+                found.append(folder)
+
+        procs = []
+        snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snap or snap == INVALID:
+            return found
+        try:
+            e = PROCESSENTRY32W()
+            e.dwSize = ctypes.sizeof(e)
+            ok = k32.Process32FirstW(snap, ctypes.byref(e))
+            while ok:
+                procs.append((e.th32ProcessID, e.szExeFile.lower()))
+                ok = k32.Process32NextW(snap, ctypes.byref(e))
+        finally:
+            k32.CloseHandle(snap)
+        for pid, name in procs:
+            if name == 'windower.exe':
+                handle = k32.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+                if handle:
+                    try:
+                        buf = ctypes.create_unicode_buffer(1024)
+                        size = wintypes.DWORD(1024)
+                        if k32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                            add(os.path.dirname(buf.value))
+                    finally:
+                        k32.CloseHandle(handle)
+            elif name == 'pol.exe':
+                snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid)
+                if not snap or snap == INVALID:
+                    continue
+                try:
+                    m = MODULEENTRY32W()
+                    m.dwSize = ctypes.sizeof(m)
+                    ok = k32.Module32FirstW(snap, ctypes.byref(m))
+                    while ok:
+                        if m.szModule.lower() == 'hook.dll':
+                            add(os.path.dirname(m.szExePath))
+                        ok = k32.Module32NextW(snap, ctypes.byref(m))
+                finally:
+                    k32.CloseHandle(snap)
+    except Exception:
+        pass
+    return found
+
+
+def bundled_modules(folder):
+    """{'battle.lua': bytes, ...}: the addon's module files this MogWatch
+    carries (bundled into MogWatch.exe, or next to the script)."""
+    found = {}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return found
+    for name in names:
+        if MODULE_NAME.match(name):
+            try:
+                with open(os.path.join(folder, name), 'rb') as f:
+                    found[name] = f.read()
+            except OSError:
+                pass
+    return found
+
+
+def repair_addon(folders, version, modules):
+    """Adds the addon's module files where they're missing or from another
+    version, in every folder whose mogwatch.lua is this version and loads
+    modules. That's the second half of an update from MogWatch 1.3.0,
+    whose updater only replaced mogwatch.lua: the new mogwatch.lua waits
+    for its modules, and this puts them in place (it reloads by itself).
+    Returns [(folder, [file names written])] for the folders it fixed.
+    Errors (no permission...) are skipped quietly: the addon keeps telling
+    the player what to do."""
+    fixed = []
+    seen = set()
+    for folder in folders:
+        if not folder:
+            continue
+        folder = os.path.normcase(os.path.normpath(folder))
+        if folder in seen:
+            continue
+        seen.add(folder)
+        try:
+            with open(os.path.join(folder, 'mogwatch.lua'), 'rb') as f:
+                main = f.read()
+        except OSError:
+            continue
+        if addon_version(main) != version:
+            continue
+        wanted = module_list(main)
+        if not wanted:
+            continue
+        written = []
+        for name in wanted:
+            data = modules.get(name + '.lua')
+            if data is None or module_version(data) != version:
+                continue     # this MogWatch doesn't carry it: nothing to add
+            path = os.path.join(folder, 'modules', name + '.lua')
+            try:
+                with open(path, 'rb') as f:
+                    if module_version(f.read(4096)) == version:
+                        continue
+            except OSError:
+                pass
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                tmp = path + '.new'
+                with open(tmp, 'wb') as f:
+                    f.write(data)
+                os.replace(tmp, path)
+                written.append(name + '.lua')
+            except OSError:
+                _remove(path + '.new')
+        if written:
+            fixed.append((folder, written))
+    return fixed
 
 
 def cleanup_old(exe_path):

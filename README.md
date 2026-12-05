@@ -400,7 +400,16 @@ From the [latest release](../../releases/latest), download:
 
 ### 2. Install the addon
 1. Unzip `MogWatch-Addon.zip`.
-2. Copy the `mogwatch` folder into `Windower\addons\`. You should end up with `Windower\addons\mogwatch\mogwatch.lua`.
+2. Copy the `mogwatch` folder into `Windower\addons\`. You should end up with `Windower\addons\mogwatch\mogwatch.lua` and a `modules` folder next to it:
+   ```
+   Windower\addons\mogwatch\
+   ├── mogwatch.lua
+   └── modules\
+       ├── battle.lua
+       ├── treasure.lua
+       └── ...
+   ```
+   The addon needs both. If the `modules` folder is missing or from another version, the addon says so in the chat log and waits instead of loading.
 3. In game, type:
    ```
    //lua load mogwatch
@@ -431,12 +440,14 @@ That's it. With the game running and the addon loaded, the viewer fills in withi
 ### Updating
 From version 1.1.1 or later, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
 1. downloads the new `MogWatch.exe` and addon, and checks both against the checksums GitHub publishes, so a damaged or tampered download is never installed;
-2. replaces `Windower\addons\mogwatch\mogwatch.lua` (keeping a backup next to it, e.g. `mogwatch.lua.bak-v1.1.1`);
+2. replaces `Windower\addons\mogwatch\mogwatch.lua` and the files in its `modules` folder, keeping a backup of each next to it (e.g. `mogwatch.lua.bak-v1.4.0`), and adds any new ones;
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
 
 The **Install now** window lists what changed by category (new features first, then how to update, with bug fixes always last).
 
 Nothing is installed unless you click **Install now**, and your maps, settings, watch lists and phone pairing stay as they are. If something gets in the way (it can't find your Windower addon folder, which is easiest with the game running and the addon loaded, or MogWatch can't write to its folder), nothing is changed and you can update by hand from the [releases page](../../releases/latest).
+
+**Updating from 1.3.0** works the same way, with one extra step MogWatch does by itself: the 1.3.0 updater only knows about `mogwatch.lua`, so the new MogWatch adds the addon's `modules` folder when it starts. Until then the addon shows *"MogWatch: finishing the update..."* in the chat log, and it starts by itself a few seconds after the files are in place. If you closed MogWatch in between, just open it again.
 
 On **1.1.0 or older**, MogWatch only shows a "new version available" bar: download the new `MogWatch.exe` and `MogWatch-Addon.zip` by hand that one last time.
 
@@ -556,12 +567,15 @@ python viewer/mogwatch_viewer.py              # run it directly
 python viewer/mogwatch_viewer.py --port 9090  # if you changed the addon's port
 ```
 
-To build `MogWatch.exe`, run `viewer\build_exe.bat`. It installs PyInstaller, Pillow and qrcode if they're missing and produces `viewer\dist\MogWatch.exe`. Python 3 is needed for building only (releases are built with Python 3.13); players don't need it.
+To build `MogWatch.exe`, run `viewer\build_exe.bat`. It installs PyInstaller, Pillow and qrcode if they're missing and produces `viewer\dist\MogWatch.exe`. The .exe carries a copy of `addons\mogwatch\modules`, which it uses to finish updates from 1.3.0. Python 3 is needed for building only (releases are built with Python 3.13); players don't need it.
 
 ### Repository layout
 ```
 addons/
   mogwatch/      the Windower addon (copy into Windower\addons\)
+    mogwatch.lua   loads the files in modules/ and checks they're all there
+    modules/       the addon's parts, one file each (battle log, treasure
+                   pool, gear stats, Counter...); new features get a new file
 viewer/          the desktop viewer and its build script
 tests/           checks to run before a release (e.g. tests/test_sortie_maps.py <Maps folder>)
 docs/images/     screenshots for this README
