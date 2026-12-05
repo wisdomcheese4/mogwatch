@@ -38,7 +38,7 @@
 ### PC window
 - The **party list** is now the first page of the **Party** tab (before Healer view), like on phones, with everyone in the party, you included. The left side keeps **Player** and **Target**.
 - In the party list, everyone's **HP, MP and TP bars** sit on their own line below the name and job, so they're the same size and line up from member to member, whatever the name's length.
-- The left side **scrolls** when it doesn't all fit, for example with a long Stats list on a small screen.
+- The left side **scrolls** when it doesn't all fit, for example with a long Stats list on a small screen. So do the **Player** and **Target** pop-out windows, so you no longer have to make the window bigger to see the rest of Stats.
 
 ### Bug fixes
 - **Less lag in busy areas:** MogWatch does much less work on the game's side, so crowded towns and a full set of bags should no longer make the game hitch. It reads the players and NPCs around you once per update instead of twice, and refreshes the map dots about twice a second. Counter and the Inventory tab now share one bag reader that re-reads your inventory every second and the other bags a few at a time, instead of every bag three times a second, and parts of an update that didn't change aren't rebuilt. If an update is ever slow, the chat log says which part took the time, at most once every 30 seconds.
@@ -407,7 +407,7 @@ Load MogWatch in each game window and one MogWatch window follows all of them. A
 
 ![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
-Everything lives in one dashboard: five tabs (**Map**, **Party**, **Battle**, **Loot** and **Chat**), with you and your target on the left. The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
+Everything lives in one dashboard: five tabs (**Map**, **Party**, **Battle**, **Loot** and **Chat**), with you and your target on the left. The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen, and so do the Player and Target pop-outs. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
 
 ---
 

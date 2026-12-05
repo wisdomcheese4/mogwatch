@@ -1,8 +1,9 @@
 """
-MogWatch: the PC window's left sidebar (Player and Target).
+MogWatch: a column that scrolls, for the PC window's left sidebar (Player
+and Target) and for the Player and Target pop-out windows.
 
-A fixed-width column that scrolls when what's in it is taller than the
-window (a long Stats list, a target with many debuffs, a small screen).
+It scrolls when what's in it is taller than the window (a long Stats list,
+a target with many debuffs, a small screen).
 The scroll bar only shows while there's something to scroll to, and the
 mouse wheel scrolls the sidebar while the pointer is over it, leaving the
 wheel alone everywhere else (the map's zoom, the logs).
@@ -13,10 +14,15 @@ from tkinter import ttk
 
 
 class ScrollingSidebar(tk.Frame):
-    """Put the sidebar's panels in .inner, as you would in a plain Frame."""
+    """Put the panels in .inner, as you would in a plain Frame. With a width
+    the column stays that wide (the sidebar); with width=None it takes
+    whatever width it's given (a pop-out window)."""
 
     def __init__(self, master, width=330, bg='black'):
-        super().__init__(master, bg=bg, width=width)
+        if width is None:
+            super().__init__(master, bg=bg)
+        else:
+            super().__init__(master, bg=bg, width=width)
         self.pack_propagate(False)
         self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, borderwidth=0)
         self.bar = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
@@ -30,6 +36,20 @@ class ScrollingSidebar(tk.Frame):
         # On the window, not app-wide: other panels that bind the wheel
         # app-wide while the pointer is over them don't clear this one.
         self.winfo_toplevel().bind('<MouseWheel>', self._on_wheel, add='+')
+        # Tk stops telling us the content's size while it's scrolled
+        # completely out of view (scrolled to the bottom of Stats, then
+        # Stats turned off), so also check its size a few times a second.
+        self._last_req = None
+        self.after(250, self._watch_size)
+
+    def _watch_size(self):
+        try:
+            req = self.inner.winfo_reqheight()
+            if req != self._last_req:
+                self._refresh()
+            self.after(250, self._watch_size)
+        except tk.TclError:
+            pass        # closed
 
     def _on_canvas_resize(self, event):
         self.canvas.itemconfig(self._window, width=event.width)
@@ -39,7 +59,8 @@ class ScrollingSidebar(tk.Frame):
         return self.inner.winfo_reqheight() > self.canvas.winfo_height() + 1
 
     def _refresh(self):
-        self.canvas.configure(scrollregion=(0, 0, 0, self.inner.winfo_reqheight()))
+        self._last_req = self.inner.winfo_reqheight()
+        self.canvas.configure(scrollregion=(0, 0, 0, self._last_req))
         show = self.needs_scroll()
         if show and not self._bar_shown:
             self.bar.pack(side='right', fill='y', before=self.canvas)

@@ -1429,13 +1429,21 @@ class PopoutWindow(tk.Toplevel):
     Unknown attributes are forwarded to the view, so a pop-out can be used
     like the view itself (popout.canvas, popout.update_payload, ...)."""
 
-    def __init__(self, master, title, geometry, build_view, on_close=None):
+    def __init__(self, master, title, geometry, build_view, on_close=None, scroll=False):
         super().__init__(master)
         self.title(title)
         self.geometry(geometry)
         self.configure(bg=BG)
         add_topmost_toggle(self)
-        self.view = build_view(self)
+        # scroll=True: the view sits in a column that scrolls when it's
+        # taller than the window (Player with a long Stats list, Target).
+        self.scroller = None
+        if scroll:
+            self.scroller = ScrollingSidebar(self, width=None, bg=BG)
+            self.scroller.pack(fill='both', expand=True)
+            self.view = build_view(self.scroller.inner)
+        else:
+            self.view = build_view(self)
         self.view.pack(fill='both', expand=True)
         self.protocol('WM_DELETE_WINDOW', on_close or self.destroy)
 
@@ -5654,7 +5662,7 @@ class ViewerApp:
         self.popouts[key] = PopoutWindow(
             self.root, 'MogWatch - %s' % name, geometry,
             lambda parent: self._build_view(key, parent, docked=False),
-            on_close=lambda: self._dock(key))
+            on_close=lambda: self._dock(key), scroll=key in ('player', 'target'))
         self._feed_latest(key)
         self._update_popout_button()
 
