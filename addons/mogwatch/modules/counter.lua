@@ -216,7 +216,11 @@ end
 
 -- Check equipped ammo and update tracking
 local function check_equipped_ammo()
-    local equipment = windower.ffxi.get_items().equipment
+    -- Just the equipment, not every bag (get_items() with no bag copies them all).
+    local ok_eq, equipment = pcall(windower.ffxi.get_items, 'equipment')
+    if not ok_eq or type(equipment) ~= 'table' then
+        equipment = windower.ffxi.get_items().equipment
+    end
     if equipment and equipment.ammo and equipment.ammo > 0 then
         local item = windower.ffxi.get_items(equipment.ammo_bag, equipment.ammo)
         if item and item.id > 0 then
@@ -451,95 +455,110 @@ function build_name_mappings()
 end
 
 -- Get total count of item across all inventory types
-local function get_inventory_count(item_name)
-    -- Return cached value if recent
-    local current_time = os.time()
-    if current_time - last_inventory_check < INVENTORY_CHECK_INTERVAL then
-        return inventory_cache[item_name] or 0
-    end
-    
-    -- Save previous counts before updating
-    previous_inventory_counts = {}
-    for k, v in pairs(inventory_cache) do
-        previous_inventory_counts[k] = v
-    end
-    
-    -- Update cache and mappings
-    last_inventory_check = current_time
-    inventory_cache = {}
-    build_name_mappings()
-    
-    -- Check equipped ammo while we're updating inventory
-    check_equipped_ammo()
-    
-    -- All bag IDs to check
-    local bags = {
-        0,  -- Inventory
-        1,  -- Safe
-        2,  -- Storage
-        3,  -- Temporary
-        4,  -- Locker
-        5,  -- Satchel
-        6,  -- Sack
-        7,  -- Case
-        8,  -- Wardrobe
-        9,  -- Safe 2
-        10, -- Wardrobe 2
-        11, -- Wardrobe 3
-        12, -- Wardrobe 4
-        13, -- Wardrobe 5
-        14, -- Wardrobe 6
-        15, -- Wardrobe 7
-        16, -- Wardrobe 8
-    }
-    
-    -- Count all items across all bags
-    for _, bag_id in ipairs(bags) do
-        local bag = windower.ffxi.get_items(bag_id)
-        if bag and bag.enabled then
-            for i = 1, bag.max do
-                local item = bag[i]
-                if item and item.id and item.id > 0 and item.count > 0 then
-                    local item_resource = res.items[item.id]
-                    if item_resource then
-                        local short_name = item_resource.name
-                        local full_name = item_resource.name_log or short_name
-                        
-                        -- Add to count
-                        inventory_cache[full_name] = (inventory_cache[full_name] or 0) + item.count
-                        
-                        -- Also store under normalized full name
-                        local full_normalized = normalize_item_name(full_name)
-                        if full_normalized ~= full_name then
-                            inventory_cache[full_normalized] = inventory_cache[full_name]
+-- Live item counts across all bags, from the shared bag reader (see
+-- inventory.lua): only bags the reader has re-read since last time are
+-- counted again, so this costs next to nothing between reads. One table
+-- holds the state, to stay well under Lua's 200-locals limit.
+local inv_state = {
+    seen = {},       -- bag key -> reader stamp last counted
+    per_bag = {},    -- bag key -> { name = count }
+    norm = {},       -- name -> normalize_item_name(name), worked out once
+    pending = {},    -- name -> { was = count, sweep = n }: a drop in count waiting to be confirmed
+    last_ammo_check = -1e9,
+}
+
+local function refresh_inventory_counts()
+    bags.tick()
+    local st = inv_state
+    local changed = false
+    for _, b in ipairs(bags.ids) do
+        local key = b[2]
+        local stamp = bags.stamp(key)
+        if st.seen[key] ~= stamp then
+            st.seen[key] = stamp
+            changed = true
+            local counts = {}
+            local bag = bags.get(key)
+            if bag and bag.enabled ~= false then
+                for i = 1, tonumber(bag.max) or 80 do
+                    local item = bag[i]
+                    if item and item.id and item.id > 0 and item.id ~= 65535 and (item.count or 0) > 0 then
+                        local item_resource = res.items[item.id]
+                        if item_resource then
+                            local full_name = item_resource.name_log or item_resource.name
+                            counts[full_name] = (counts[full_name] or 0) + item.count
                         end
                     end
                 end
             end
+            st.per_bag[key] = counts
         end
     end
-    
-    -- Check for decreases and track them
-    for item_name, current_count in pairs(inventory_cache) do
-        local prev_count = previous_inventory_counts[item_name] or 0
-        if current_count < prev_count then
-            local decrease = prev_count - current_count
-            recent_increments[item_name] = {amount = -decrease, time = os.time()}
+    if not changed then
+        return
+    end
+    build_name_mappings()
+
+    previous_inventory_counts = inventory_cache
+    inventory_cache = {}
+    for _, counts in pairs(st.per_bag) do
+        for full_name, n in pairs(counts) do
+            inventory_cache[full_name] = (inventory_cache[full_name] or 0) + n
         end
     end
-    
-    -- Check for items that were in inventory but are now gone
+    -- Also under the normalized name (worked out once per name).
+    local extra = {}
+    for full_name, n in pairs(inventory_cache) do
+        local norm = st.norm[full_name]
+        if not norm then
+            norm = normalize_item_name(full_name)
+            st.norm[full_name] = norm
+        end
+        if norm ~= full_name then
+            extra[norm] = n
+        end
+    end
+    for k, n in pairs(extra) do
+        inventory_cache[k] = n
+    end
+
+    -- A count that went down: wait until every bag has been read again
+    -- before showing it as used up, so moving an item to another bag
+    -- (read a few seconds later) doesn't flash as a loss.
+    local sweep = bags.sweeps()
     for item_name, prev_count in pairs(previous_inventory_counts) do
-        if not inventory_cache[item_name] and prev_count > 0 then
-            recent_increments[item_name] = {amount = -prev_count, time = os.time()}
+        if (inventory_cache[item_name] or 0) < prev_count and not st.pending[item_name] then
+            st.pending[item_name] = { was = prev_count, sweep = sweep }
         end
     end
-    
+    for item_name, p in pairs(st.pending) do
+        local now_count = inventory_cache[item_name] or 0
+        if now_count >= p.was then
+            st.pending[item_name] = nil
+        elseif sweep > p.sweep then
+            st.pending[item_name] = nil
+            recent_increments[item_name] = { amount = now_count - p.was, time = os.time() }
+        end
+    end
+end
+
+local function get_inventory_count(item_name)
+    local current_time = os.time()
+    if current_time - last_inventory_check >= INVENTORY_CHECK_INTERVAL then
+        last_inventory_check = current_time
+        refresh_inventory_counts()
+        -- Equipped ammo: a light check (equipment only), every few seconds.
+        if os.clock() - inv_state.last_ammo_check >= 3 or os.clock() < inv_state.last_ammo_check then
+            inv_state.last_ammo_check = os.clock()
+            check_equipped_ammo()
+        end
+    end
     return inventory_cache[item_name] or 0
 end
 
 -- Save settings to file
 function save_settings()
+    counter_status_changed()
     local data = 'return {\n'
     data = data .. '    tracked_items = {\n'
     for item, _ in pairs(tracked_items) do
@@ -743,7 +762,27 @@ local function set_to_sorted_array(item_set)
     return out
 end
 
+-- The app gets Counter's lists 5x a second, but they only change when an
+-- item does: rebuild at most twice a second (or right after a drop), and
+-- send the same table, encoded once, in between.
+local counter_status_cache = { at = -1e9 }
+
+function counter_status_changed()
+    counter_status_cache.at = -1e9
+end
+
 function build_counter_status()
+    local now = os.clock()
+    local cache = counter_status_cache
+    if cache.value and now - cache.at < 0.5 and now >= cache.at then
+        return cache.value
+    end
+    cache.value = protocol_freeze(build_counter_status_now())
+    cache.at = now
+    return cache.value
+end
+
+function build_counter_status_now()
     -- First number: what you got this run (see session_baselines above).
     local function gain(_, item_name)
         return session_baselines.run[item_name] or 0
@@ -822,6 +861,7 @@ end
 
 -- Track recent increment
 local function track_increment(item_name, amount)
+    counter_status_changed()
     if amount > 0 and item_name ~= 'Gil' then
         local sb = session_baselines
         if sb.run_visit ~= sb.visit then

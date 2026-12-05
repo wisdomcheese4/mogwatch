@@ -22,10 +22,17 @@ protocol_value_string = 6
 protocol_value_list = 7
 protocol_value_map = 8
 
+-- One-byte strings made once, instead of a string.char() per byte.
+local CHR = {}
+for b = 0, 255 do CHR[b] = string.char(b) end
+
 local function protocol_encode_varuint(value)
     value = math.floor(tonumber(value) or 0)
     if value < 0 then
         value = 0
+    end
+    if value < 128 then
+        return CHR[value]
     end
 
     local bytes = {}
@@ -35,7 +42,7 @@ local function protocol_encode_varuint(value)
         if value > 0 then
             byte = byte + 128
         end
-        bytes[#bytes + 1] = string.char(byte)
+        bytes[#bytes + 1] = CHR[byte]
     until value == 0
     return table.concat(bytes)
 end
@@ -60,32 +67,42 @@ local function protocol_is_array(value)
     return count == maxIndex, maxIndex
 end
 
+-- Parts of a frame that stay the same for a while (the map dots between
+-- refreshes, the bag being sent, Counter's lists) are encoded once and the
+-- bytes reused, instead of being re-encoded 5x a second. A frozen table
+-- must not be changed afterwards. Weak keys: dropped tables are forgotten.
+local frozen = setmetatable({}, { __mode = 'k' })
+
 local protocol_encode_value
 protocol_encode_value = function(value)
     local valueType = type(value)
     if valueType == 'nil' then
-        return string.char(protocol_value_null)
+        return CHR[protocol_value_null]
     end
     if valueType == 'boolean' then
-        return string.char(value and protocol_value_true or protocol_value_false)
+        return CHR[value and protocol_value_true or protocol_value_false]
     end
     if valueType == 'number' then
         if value == math.floor(value) then
             if value < 0 then
-                return string.char(protocol_value_negative_int) .. protocol_encode_varuint(-value)
+                return CHR[protocol_value_negative_int] .. protocol_encode_varuint(-value)
             end
-            return string.char(protocol_value_positive_int) .. protocol_encode_varuint(value)
+            return CHR[protocol_value_positive_int] .. protocol_encode_varuint(value)
         end
-        return string.char(protocol_value_float) .. protocol_encode_string_payload(tostring(value))
+        return CHR[protocol_value_float] .. protocol_encode_string_payload(tostring(value))
     end
     if valueType == 'string' then
-        return string.char(protocol_value_string) .. protocol_encode_string_payload(value)
+        return CHR[protocol_value_string] .. protocol_encode_string_payload(value)
     end
     if valueType == 'table' then
+        local done = frozen[value]
+        if done then
+            return done
+        end
         local isArray, length = protocol_is_array(value)
         local parts = {}
         if isArray then
-            parts[#parts + 1] = string.char(protocol_value_list)
+            parts[#parts + 1] = CHR[protocol_value_list]
             parts[#parts + 1] = protocol_encode_varuint(length)
             for index = 1, length do
                 parts[#parts + 1] = protocol_encode_value(value[index])
@@ -97,7 +114,7 @@ protocol_encode_value = function(value)
         for _, _ in pairs(value) do
             count = count + 1
         end
-        parts[#parts + 1] = string.char(protocol_value_map)
+        parts[#parts + 1] = CHR[protocol_value_map]
         parts[#parts + 1] = protocol_encode_varuint(count)
         for key, item in pairs(value) do
             parts[#parts + 1] = protocol_encode_string_payload(tostring(key))
@@ -107,6 +124,15 @@ protocol_encode_value = function(value)
     end
 
     return string.char(protocol_value_null)
+end
+
+-- Encode a table now and reuse the bytes whenever it's sent again.
+function protocol_freeze(value)
+    if type(value) == 'table' then
+        frozen[value] = nil
+        frozen[value] = protocol_encode_value(value)
+    end
+    return value
 end
 
 function protocol_encode_uint32_be(value)

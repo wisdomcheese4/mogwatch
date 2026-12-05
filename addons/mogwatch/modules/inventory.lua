@@ -4,6 +4,79 @@
 -- are fields of that table; everything else is local to this file.
 return { version = '1.3.1', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
+-- Shared bag reader (used by the Inventory tab and Counter)
+-- ---------------------------------------------------------------------------
+-- Reading a bag copies all its items out of game memory into Lua tables,
+-- on the game's own thread, so reading every bag every second makes the
+-- game hitch. Instead, once a second this re-reads your inventory (where
+-- drops land) plus the next few other bags in turn, so every bag is fresh
+-- within a few seconds. A full read (which also gives gil) happens at the
+-- start, every 30 seconds, and after zoning.
+bags = (function()
+    local IDS = {
+        { 0, 'inventory' }, { 1, 'safe' }, { 2, 'storage' }, { 3, 'temporary' }, { 4, 'locker' },
+        { 5, 'satchel' }, { 6, 'sack' }, { 7, 'case' }, { 8, 'wardrobe' }, { 9, 'safe2' },
+        { 10, 'wardrobe2' }, { 11, 'wardrobe3' }, { 12, 'wardrobe4' }, { 13, 'wardrobe5' },
+        { 14, 'wardrobe6' }, { 15, 'wardrobe7' }, { 16, 'wardrobe8' },
+    }
+    local OTHERS_PER_TICK = 3
+    local FULL_EVERY = 30
+    local data, stamp = {}, {}
+    local gil = nil
+    local pos, sweeps = 1, 0
+    local last_tick, last_full = -1e9, -1e9
+
+    local function store(key, bag)
+        data[key] = type(bag) == 'table' and bag or nil
+        stamp[key] = (stamp[key] or 0) + 1
+    end
+
+    local function full_read()
+        local ok, items = pcall(windower.ffxi.get_items)
+        if not ok or type(items) ~= 'table' then return false end
+        gil = tonumber(items.gil) or gil
+        for _, b in ipairs(IDS) do store(b[2], items[b[2]]) end
+        sweeps = sweeps + 1
+        return true
+    end
+
+    local function read_one(b)
+        local ok, bag = pcall(windower.ffxi.get_items, b[1])
+        store(b[2], ok and bag or nil)
+    end
+
+    -- Call as often as you like; does its work at most once a second.
+    local function tick()
+        local now = os.clock()
+        if now - last_tick < 1.0 and now >= last_tick then return end
+        last_tick = now
+        if now - last_full >= FULL_EVERY or now < last_full then
+            last_full = now
+            if full_read() then return end
+        end
+        read_one(IDS[1])
+        for _ = 1, OTHERS_PER_TICK do
+            pos = pos + 1
+            if pos > #IDS then
+                pos = 2
+                sweeps = sweeps + 1
+            end
+            read_one(IDS[pos])
+        end
+    end
+
+    windower.register_event('zone change', function() last_full, last_tick = -1e9, -1e9 end)
+    return {
+        ids = IDS,
+        tick = tick,
+        get = function(key) return data[key] end,
+        stamp = function(key) return stamp[key] or 0 end,
+        gil = function() return gil end,
+        sweeps = function() return sweeps end,
+    }
+end)()
+
+-- ---------------------------------------------------------------------------
 -- Inventory
 -- ---------------------------------------------------------------------------
 -- Every bag the game client knows about (inventory, Mog Safe, Storage,
@@ -38,20 +111,30 @@ inventory = (function()
         return it and (it.english or it.name) or ('Item #' .. tostring(id))
     end
 
+    local seen = {}          -- bag key -> the reader's stamp when last looked at
+    local bag_info, bag_info_at = nil, -1e9
+
     local function scan()
-        local ok, items = pcall(windower.ffxi.get_items)
-        if not ok or type(items) ~= 'table' then return end
-        local ok_info, info = pcall(windower.ffxi.get_bag_info)
-        if not ok_info then info = nil end
-        gil = tonumber(items.gil) or gil
+        bags.tick()
+        local now = os.clock()
+        if now - bag_info_at >= 30 or now < bag_info_at then
+            bag_info_at = now
+            local ok_info, info = pcall(windower.ffxi.get_bag_info)
+            bag_info = ok_info and info or nil
+        end
+        local info = bag_info
+        gil = bags.gil() or gil
         order = {}
         for _, b in ipairs(BAGS) do
             local key, label = b[1], b[2]
-            local bag = items[key]
+            local bag = bags.get(key)
             local binfo = info and info[key] or nil
             local enabled = type(bag) == 'table' and bag.enabled ~= false
             if binfo and binfo.enabled == false then enabled = false end
-            if enabled then
+            if enabled and seen[key] == bags.stamp(key) and built[key] then
+                order[#order + 1] = key      -- not re-read since last time: nothing to redo
+            elseif enabled then
+                seen[key] = bags.stamp(key)
                 local max = tonumber(type(bag) == 'table' and bag.max) or (binfo and tonumber(binfo.max)) or 80
                 local list, sig, used = {}, max, 0
                 for i = 1, math.min(max, 80) do
@@ -66,11 +149,12 @@ inventory = (function()
                 order[#order + 1] = key
                 if sigs[key] ~= sig then
                     sigs[key] = sig
-                    built[key] = { b = key, n = label, max = max, used = used, it = list }
+                    -- encoded once, then reused as is while it rides the frames
+                    built[key] = protocol_freeze({ b = key, n = label, max = max, used = used, it = list })
                     queue[#queue + 1] = key
                 end
             else
-                built[key], sigs[key] = nil, nil
+                built[key], sigs[key], seen[key] = nil, nil, nil
             end
         end
     end
@@ -96,7 +180,7 @@ inventory = (function()
         return { bag = current, bags = order, gil = gil }
     end
 
-    windower.register_event('zone change', function() last_scan = -10 end)
+    windower.register_event('zone change', function() last_scan = -10; bag_info_at = -1e9 end)
     return { frame = frame, _scan = scan }
 end)()
 

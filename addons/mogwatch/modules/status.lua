@@ -566,7 +566,7 @@ function map_dots_for_frame(player_x, player_y, zone_id)
         and now >= dots_cache_at then
         return dots_cache
     end
-    dots_cache = build_map_dots(player_x, player_y)
+    dots_cache = protocol_freeze(build_map_dots(player_x, player_y))
     dots_cache_at, dots_cache_zone = now, zone_id
     if npc_debug_enabled then
         print(('MogWatch NPCDEBUG: %d map dots, built in %.1f ms.'):format(#dots_cache, (os.clock() - now) * 1000))
