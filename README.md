@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-131">New in 1.3.1</a> ·
   <a href="#new-in-130">New in 1.3.0</a> ·
   <a href="#new-in-121">New in 1.2.1</a> ·
   <a href="#new-in-120">New in 1.2.0</a> ·
@@ -23,6 +24,33 @@
 
 ---
 
+## New in 1.3.1
+
+### Player stats
+- **15 more gear stats:** Critical hit damage, TP Bonus, Skillchain bonus, Regain, Counter, Kick Attacks, Martial Arts, Magic burst damage, Magic damage, Magic Def. Bonus, Conserve MP, Cure potency received, Snapshot, Rapid Shot and Physical damage limit, short forms included (e.g. *M.Dmg.*, *Mag. Def. Bonus*).
+- **The II stats get their own lines:** Damage taken II (and its Physical and Magic versions), Subtle Blow II, Cure potency II and Magic burst damage II, each separate from the plain stat.
+- **More caps shown:** Skillchain bonus, Snapshot, Cure potency, Cure potency II, Cure potency received, Magic burst damage, Subtle Blow and Subtle Blow II now show how close you are to the cap, like Haste, PDT and MDT. Damage taken II has no known cap, so it shows just the total.
+- **Quad Attack** in quotes on an item (e.g. Niqmaddu Ring's `"Quad Attack"+3%`) now counts.
+
+### Treasure pool
+- Under each item, only the people who **lotted** (highest first) and who **passed** are listed. People who haven't lotted yet are left out.
+
+### PC window
+- The **party list** is now the first page of the **Party** tab (before Healer view), like on phones, with everyone in the party, you included. The left side keeps **Player** and **Target**.
+- The left side **scrolls** when it doesn't all fit, for example with a long Stats list on a small screen.
+
+### Bug fixes
+- Stats no longer counts *Magic critical hit rate* or *Enemy critical hit rate* as Critical hit rate.
+- Stats no longer counts *Synergy*, *Critical*, *Absorbs* or *Annuls damage taken* as Damage taken.
+- Stats no longer counts Step, Flourish, Barrage, Magic burst or Ranged accuracy as Accuracy, and now counts the short forms of Magic Accuracy and Magic Evasion.
+
+### Updating
+- The MogWatch addon is now split into files: `mogwatch.lua` plus a `modules` folder next to it, one file per part (battle log, treasure pool, gear stats, Counter...). You won't notice a difference in game.
+- **Updating from 1.3.0** with **Install now** adds the `modules` folder for you: the first time the new MogWatch starts, it puts the files in place and the addon starts by itself a few seconds later. Until then, the addon shows *"MogWatch: finishing the update..."* in your chat log.
+- Installing by hand: copy the whole `mogwatch` folder from `MogWatch-Addon.zip`, `modules` folder included.
+
+---
+
 ## New in 1.3.0
 
 ### Healer view
@@ -30,7 +58,7 @@
 - Shows who is **out of casting range** or in another zone, and suggests **Esuna** when several of you share the same ailment.
 
 ### Treasure pool
-- **[Treasure pool](#treasure-pool)** (Loot → Treasure pool): every item on its own line, in the order it will drop, with a **countdown**. Under each item, a list of names: lots from highest to lowest, then who passed.
+- **[Treasure pool](#treasure-pool)** (Loot → Treasure pool): every item on its own line, in the order it will drop, with a **countdown**. Under each item, a list of names: lots from highest to lowest, then who hasn't lotted yet, then who passed.
 
 ### Inventory
 - **[Inventory](#inventory)** (Loot → Inventory): all your bags and Mog House storage with **free slots** for each, and a **search across every bag**.
@@ -50,7 +78,7 @@
 ### Player stats
 - On the PC, the **Player** panel has a **Stats** switch (off until you turn it on), and phones and tablets have a **Stats** page (Party → Stats). Both show the same numbers:
   - **Totals from the game**, counting gear, job traits, merits, food and buffs: **STR to CHR** (with how much your gear adds), **Accuracy, Attack, Evasion and Defense** (off-hand and ranged too, when you have them) and your **item level**. MogWatch asks the game for these quietly whenever your gear, job or buffs change (the same numbers `/checkparam` shows) and keeps the reply out of your chat log.
-  - **From your gear**: stats the game never gives a total for, added up from the gear you have on, augments included: Magic Accuracy, Magic Evasion, Magic Attack Bonus, Magic Damage, Magic Def. Bonus, Haste, Double/Triple/Quad Attack, Store TP, Dual Wield, Critical hit rate and damage, Weapon skill damage, TP Bonus, Skillchain bonus, Physical damage limit, Regain, Counter, Kick Attacks, Martial Arts, Snapshot, Rapid Shot, PDT and MDT, Damage taken II (and its Physical and Magic versions), Fast Cast, Cure potency and Cure potency II, Cure potency received, Conserve MP, Magic burst damage and Magic burst damage II, Subtle Blow and Subtle Blow II, Enmity, Refresh, Regen and Treasure Hunter. Each II stat has its own line, separate from the plain one. Set bonuses and latent effects aren't counted. Stats with a known cap show how close you are to it (Haste, PDT, MDT, Skillchain bonus, Snapshot, Cure potency, Cure potency II, Cure potency received, Magic burst damage, Subtle Blow, Subtle Blow II).
+  - **From your gear**: stats the game never gives a total for, added up from the gear you have on, augments included: Magic Accuracy, Magic Evasion, Magic Attack Bonus, Haste, Double/Triple/Quad Attack, Store TP, Dual Wield, Critical hit rate, Weapon skill damage, PDT and MDT, Fast Cast, Cure potency, Subtle Blow, Enmity, Refresh, Regen and Treasure Hunter. Set bonuses and latent effects aren't counted. Haste, PDT and MDT show how close you are to the gear cap.
 
 ### Skillchain helper
 - **Trust and pet skillchains work on their own:** you no longer need the separate skillchains addon. MogWatch doesn't need any other addon.
@@ -66,9 +94,6 @@
 - **Each item shows what you got this run, then your total in brackets** (e.g. `5 [25]`). A run is one stay in a zone, such as one Sortie: the count starts over with the first item you get after changing zone, so the last run's numbers stay up until then.
 - **No more Usable Items list.** Usable items (Old Case and the like) are counted like any other drop, with the same run and total numbers. Anything already in that list moves to Personal Drops.
 
-### Downloads
-- **LootPopup is no longer included** in `MogWatch-Addon.zip`: MogWatch never needed it. If you already have it installed, it stays as it is, but MogWatch no longer tells it to show drops and the updater no longer updates it.
-
 ### Bug fixes
 - On login, Counter no longer sends a command meant for itself to a separately installed Counter addon.
 - Party members' status effects with IDs above 255 now show in the party list.
@@ -78,6 +103,9 @@
 - The Battle log no longer shows `?` for some trust moves (e.g. Apururu's Nott) or for the item found in an Old Case.
 - The treasure pool list no longer jumps back to the top every second while you scroll it (PC and phone), and it has a scrollbar on PC.
 - **Stratagems** in Recast timers now shows how many charges are ready (e.g. `Stratagems 2/5`), and the timer and bar count down to the next charge instead of to when all of them are back.
+
+### Downloads
+- **LootPopup is no longer included** in `MogWatch-Addon.zip`: MogWatch never needed it. If you already have it installed, it stays as it is, but MogWatch no longer tells it to show drops and the updater no longer updates it.
 
 ![Healer view](docs/images/healer.png)
 
@@ -274,7 +302,7 @@ Type in mob names you're hunting and they get a **pulsing pink ring** on the map
 <br clear="right">
 
 ### Your party at a glance
-The dashboard sidebar shows each party member's HP, MP and TP bars plus buffs and debuffs. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. (Trusts always stay with you, so this only ever shows for players.) Pop the party out for a full-width view:
+The **Party** tab opens on the **Party list**: each party member's HP, MP and TP bars plus buffs and debuffs, you first. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. (Trusts always stay with you, so this only ever shows for players.) Pop the party out for a full-width view:
 
 ![Party pop-out](docs/images/party.png)
 
@@ -377,7 +405,7 @@ Load MogWatch in each game window and one MogWatch window follows all of them. A
 
 ![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
-Everything lives in one dashboard: **Map**, **Counter** and **Chat** tabs, with you, your target and your party on the left. Any tab, the party list, and the **Player** and **Target** panels can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
+Everything lives in one dashboard: five tabs (**Map**, **Party**, **Battle**, **Loot** and **Chat**), with you and your target on the left. The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
 
 ---
 
@@ -443,7 +471,7 @@ From version 1.1.1 or later, MogWatch **updates itself**. When a new version is 
 2. replaces `Windower\addons\mogwatch\mogwatch.lua` and the files in its `modules` folder, keeping a backup of each next to it (e.g. `mogwatch.lua.bak-v1.3.1`), and adds any new ones;
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
 
-The **Install now** window lists what changed by category (new features first, then how to update, with bug fixes always last).
+The **Install now** window lists what changed by category (new features first, then bug fixes, then how to update).
 
 Nothing is installed unless you click **Install now**, and your maps, settings, watch lists and phone pairing stay as they are. If something gets in the way (it can't find your Windower addon folder, which is easiest with the game running and the addon loaded, or MogWatch can't write to its folder), nothing is changed and you can update by hand from the [releases page](../../releases/latest).
 

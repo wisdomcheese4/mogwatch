@@ -84,6 +84,7 @@ try:
 except ImportError:
     mogwatch_update = None
 import mogwatch_combat as combat
+from mogwatch_sidebar import ScrollingSidebar
 import mogwatch_multi as multi
 import mogwatch_healer as healer
 from mogwatch_stats import GEAR_STAT_ROWS, STAT_NAMES, stats_rows  # noqa: F401
@@ -3051,16 +3052,17 @@ class PartyView(tk.Frame):
     weighted rows/columns throughout, so resizing resizes everything
     proportionally.
 
-    compact=True is the dashboard sidebar version: bars sit under the name
-    instead of beside it, and you're left out (your own panel is right
-    above it). auto_size=True (pop-out only) grows/shrinks the window to
-    fit the party."""
+    compact=True is a narrow version: bars sit under the name instead of
+    beside it, and you're left out (your own panel is right above it).
+    auto_size=True (pop-out only) grows/shrinks the window to fit the
+    party. stretch=False (the Party tab's page) keeps each member's card
+    at its natural height at the top instead of sharing out the space."""
 
     MAX_MEMBERS = 6
     ROW_HEIGHT_ESTIMATE = 80   # rough pixel height of one member's card, for auto-sizing the window
     BASE_HEIGHT = 85           # title label + toggle row + padding, before any member rows
 
-    def __init__(self, master, compact=False, auto_size=False, title='PARTY'):
+    def __init__(self, master, compact=False, auto_size=False, title='PARTY', stretch=True):
         super().__init__(master, bg=BG)
         self.compact = compact
         self.auto_size = auto_size
@@ -3072,8 +3074,11 @@ class PartyView(tk.Frame):
 
         self.body = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER,
                               highlightthickness=1)
-        self.body.pack(fill='both', expand=True, padx=0 if compact else 10,
-                       pady=(0, 0 if compact else 10))
+        if stretch:
+            self.body.pack(fill='both', expand=True, padx=0 if compact else 10,
+                           pady=(0, 0 if compact else 10))
+        else:
+            self.body.pack(fill='x', anchor='n', padx=10, pady=10)
         self.empty_label = tk.Label(self.body, text='Not in a party', bg=PANEL_BG,
                                     fg=MUTED, font=(UI_FONT, 9))
 
@@ -5035,8 +5040,8 @@ class UpdateDialog(tk.Toplevel):
     @staticmethod
     def _note_sections(md):
         """The release notes as categories: [(title, [lines])], with the
-        bug fixes always last. Lines before the first heading get the
-        title None."""
+        bug fixes just before the last category (usually how to update).
+        Lines before the first heading get the title None."""
         sections = [(None, [])]
         for line in md.replace('\r', '').split('\n'):
             if line.strip().startswith(('![', '<sub>', '|---', '> ')):
@@ -5052,7 +5057,9 @@ class UpdateDialog(tk.Toplevel):
         cats = [s for s in sections if s[0] is not None]
         fixes = [s for s in cats if re.search(r'\bfix', s[0], re.IGNORECASE)]
         rest = [s for s in cats if s not in fixes]
-        return lead + rest + fixes
+        if not rest:
+            return lead + fixes
+        return lead + rest[:-1] + fixes + rest[-1:]
 
     def _fill_notes(self, widget, md):
         """Release notes by category: each category's name as a heading,
@@ -5211,26 +5218,17 @@ class ViewerApp:
         body.pack(fill='both', expand=True, padx=12, pady=(8, 12))
         self._body = body
 
-        # -- Left sidebar: you, your target, your party -------------------
-        sidebar = tk.Frame(body, bg=BG, width=330)
-        sidebar.pack(side='left', fill='y')
-        sidebar.pack_propagate(False)
+        # -- Left sidebar: you and your target (scrolls when it's taller
+        # than the window); the party list is the Party tab's first page.
+        self.sidebar = ScrollingSidebar(body, width=330, bg=BG)
+        self.sidebar.pack(side='left', fill='y')
+        sidebar = self.sidebar.inner
         self.content_area = sidebar   # _panel() and the update notice build into this
         # You and your target: each can pop out into its own window.
         self.player_slot = tk.Frame(sidebar, bg=BG)
         self.player_slot.pack(fill='x', pady=(8, 0))
         self.target_slot = tk.Frame(sidebar, bg=BG)
         self.target_slot.pack(fill='x', pady=(8, 0))
-
-        party_head = tk.Frame(sidebar, bg=BG)
-        party_head.pack(fill='x', pady=(8, 2))
-        tk.Label(party_head, text='PARTY', bg=BG, fg=MUTED,
-                 font=(UI_FONT, 9, 'bold')).pack(side='left')
-        self.party_popout_btn = ttk.Button(party_head, text='⇱ Pop out',
-                                           command=lambda: self._toggle_popout('party'))
-        self.party_popout_btn.pack(side='right')
-        self.party_slot = tk.Frame(sidebar, bg=BG)
-        self.party_slot.pack(fill='x')
 
         # -- Main area: Map / Counter / Chat tabs --------------------------
         main = tk.Frame(body, bg=BG)
@@ -5239,8 +5237,8 @@ class ViewerApp:
         self.notebook.pack(fill='both', expand=True)
         # Five groups along the top; a group with more than one page has a
         # row of page buttons under its tab. self.slots holds one frame per
-        # page (and the sidebar's party list), as before.
-        self.slots = {'party': self.party_slot, 'player': self.player_slot, 'target': self.target_slot}
+        # page, plus the sidebar's two.
+        self.slots = {'player': self.player_slot, 'target': self.target_slot}
         self.group_frames, self.sub_buttons = {}, {}
         saved_pages = load_viewer_settings().get('groupPages')
         self._group_page = {}
@@ -5274,8 +5272,9 @@ class ViewerApp:
         self.notebook.bind('<B1-Motion>', self._tab_drag, add='+')
         self.notebook.bind('<ButtonRelease-1>', self._tab_release, add='+')
 
-        for key in ('player', 'target') + self.TAB_KEYS + ('party',):
+        for key in ('player', 'target') + self.TAB_KEYS:
             self._dock(key)
+        self.party_slot = self.slots['party']   # older name
 
         self.thread = threading.Thread(
             target=udp_listener, args=(self.port, self.queue, self.stop_event),
@@ -5611,8 +5610,8 @@ class ViewerApp:
             return ChatView(parent, history=self.chat_history, style=self.chat_style, time_style=self.time_style,
                             names=self.player_names)
         if key == 'party':
-            return PartyView(parent, compact=docked, auto_size=not docked,
-                             title=None if docked else 'PARTY')
+            return PartyView(parent, auto_size=not docked, title=None if docked else 'PARTY',
+                             stretch=not docked)
         if key == 'player':
             return PlayerView(parent, on_popout=(lambda: self._toggle_popout('player')) if docked else None)
         if key == 'target':
@@ -5653,7 +5652,7 @@ class ViewerApp:
         placeholder = tk.Frame(self.slots[key], bg=BG)
         placeholder.pack(fill='both', expand=True, pady=12)
         tk.Label(placeholder, text='%s is in its own window.' % name, bg=BG, fg=MUTED,
-                 font=(UI_FONT, 10)).pack(pady=(8 if key in ('party', 'player', 'target') else 60, 6))
+                 font=(UI_FONT, 10)).pack(pady=(8 if key in ('player', 'target') else 60, 6))
         ttk.Button(placeholder, text='Bring it back here',
                    command=lambda: self._dock(key)).pack()
         self.popouts[key] = PopoutWindow(
@@ -5670,14 +5669,14 @@ class ViewerApp:
         else:
             self._pop_out(key)
 
-    # The same five groups as the phone and tablet page. The party list
-    # itself stays in the sidebar, so Party holds the healer view.
+    # The same five groups as the phone and tablet page. Stats is in the
+    # Player panel on the PC, so Party has the party list and healer view.
     GROUPS = (('map', 'Map', ('map',)),
-              ('party', 'Party', ('healer',)),
+              ('party', 'Party', ('party', 'healer')),
               ('battle', 'Battle', ('battle', 'meter', 'timers')),
               ('loot', 'Loot', ('treasure', 'counter', 'inventory')),
               ('chat', 'Chat', ('chat',)))
-    PAGE_LABELS = {'map': 'Map', 'healer': 'Healer view', 'battle': 'Battle log', 'meter': 'Damage meter',
+    PAGE_LABELS = {'map': 'Map', 'party': 'Party list', 'healer': 'Healer view', 'battle': 'Battle log', 'meter': 'Damage meter',
                    'timers': 'Recast timers', 'treasure': 'Treasure pool', 'counter': 'Counter',
                    'inventory': 'Inventory', 'chat': 'Chat'}
     TAB_KEYS = tuple(k for _g, _l, pages in GROUPS for k in pages)
@@ -5776,9 +5775,8 @@ class ViewerApp:
     def _update_popout_button(self):
         if not hasattr(self, 'popout_btn'):
             return
-        for key, btn in ((self._current_tab(), self.popout_btn), ('party', self.party_popout_btn)):
-            out = self.popouts.get(key) is not None
-            btn.config(text='⇲ Dock' if out else '⇱ Pop out')
+        out = self.popouts.get(self._current_tab()) is not None
+        self.popout_btn.config(text='⇲ Dock' if out else '⇱ Pop out')
 
     def _target(self, key):
         """Whichever copy of a view is live: docked, or in its pop-out."""
