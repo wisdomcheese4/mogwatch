@@ -3,6 +3,17 @@
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
 return { version = '1.3.1', run = function(mw) setfenv(1, mw)
+-- How long each part of the last status frame took, so a slow frame can
+-- say what was slow (see the prerender handler in mainloop.lua).
+send_parts = {}
+local clock = os.clock
+local function timed(name, fn, ...)
+    local t0 = clock()
+    local a, b, c = fn(...)
+    send_parts[name] = (send_parts[name] or 0) + (clock() - t0)
+    return a, b, c
+end
+
 local function build_status()
     if not windower.ffxi.get_info().logged_in then
         player_valid_since = nil
@@ -37,8 +48,8 @@ local function build_status()
             elevation = selfMob.z
             playerHeading = selfMob.heading
         end
-        activeBuffs = build_active_buffs(player)
-        pcall(gearstats.tick, player)
+        activeBuffs = timed('buffs', build_active_buffs, player)
+        pcall(timed, 'gear stats', gearstats.tick, player)
     end
 
     local playerData = {
@@ -63,7 +74,7 @@ local function build_status()
         entityReady = warmed_up,
     }
 
-    local counter_ok, counter_data = pcall(build_counter_status)
+    local counter_ok, counter_data = pcall(timed, 'counter', build_counter_status)
     if not counter_ok then
         counter_data = nil
     end
@@ -74,11 +85,10 @@ local function build_status()
         charId = player.id,
         charName = player.name,
         player = playerData,
-        stats = warmed_up and gearstats.frame() or nil,
+        stats = warmed_up and timed('gear stats', gearstats.frame) or nil,
         partyMembers = { playerData },
-        target = warmed_up and build_target(playerX, playerY) or nil,
-        npcs = warmed_up and build_nearby_npcs(playerX, playerY, elevation) or nil,
-        mapDots = warmed_up and build_map_dots(playerX, playerY) or nil,
+        target = warmed_up and timed('target', build_target, playerX, playerY) or nil,
+        mapDots = warmed_up and timed('map dots', map_dots_for_frame, playerX, playerY, info.zone) or nil,
         widescan = warmed_up and build_widescan() or nil,
         wsTrack = warmed_up and build_widescan_track() or nil,
         partyMarks = warmed_up and build_party_markers(playerX, playerY) or nil,
@@ -87,9 +97,9 @@ local function build_status()
         -- Battle log lines since the last frame, recast timers, and for the
         -- current target: debuffs, what it's casting/readying, skillchain window.
         battle = battle.take_lines(),
-        recasts = warmed_up and battle.recasts() or nil,
+        recasts = warmed_up and timed('recasts', battle.recasts) or nil,
         treasure = treasure.status(),
-        inv = warmed_up and inventory.frame() or nil,
+        inv = warmed_up and timed('inventory', inventory.frame) or nil,
         addonPath = windower.addon_path,
         addonVersion = _addon.version,
         counter = counter_data,
@@ -111,7 +121,7 @@ local function build_status()
     if warmed_up then
         -- get_party() also reads live entity memory for each member -
         -- same reasoning as get_mob_by_target above.
-        local party = windower.ffxi.get_party()
+        local party = timed('party', windower.ffxi.get_party)
         if party then
             for idx = 1, 5 do
                 local memberData = build_party_member(party['p' .. idx])
@@ -139,6 +149,7 @@ function send_status()
         end
     end
 
+    for k in pairs(send_parts) do send_parts[k] = nil end
     local payload = build_status()
     if not payload then
         return
@@ -147,7 +158,7 @@ function send_status()
         send_protocol_hello()
     end
 
-    local encoded = protocol_encode_frame(protocol_type_status, payload)
+    local encoded = timed('encoding', protocol_encode_frame, protocol_type_status, payload)
     if not encoded and json then
         encoded = json.encode(payload)
     end

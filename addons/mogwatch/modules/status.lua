@@ -456,124 +456,8 @@ function build_target(player_x, player_y)
     }
 end
 
--- Simple NPC/mob list for the viewer's NPC panel: everything nearby that
--- Windower currently considers a valid, relevant entity. get_mob_array()
--- also returns a lot of far-away/inactive entries, so this filters down to
--- things actually worth showing and caps the list length to keep frames
--- small. No map involvement -- this is a plain list, sorted by distance.
-npc_list_max_range = 50
-npc_list_max_count = 15
-
-function build_nearby_npcs(player_x, player_y, player_z)
-    if not player_x or not player_y then
-        if npc_debug_enabled then
-            print('MogWatch NPCDEBUG: player_x/player_y not available -- returning empty list.')
-        end
-        return {}
-    end
-
-    local mobs = windower.ffxi.get_mob_array()
-    if not mobs then
-        if npc_debug_enabled then
-            print('MogWatch NPCDEBUG: get_mob_array() returned nil -- returning empty list.')
-        end
-        return {}
-    end
-
-    local total_mobs = 0
-    for _ in pairs(mobs) do
-        total_mobs = total_mobs + 1
-    end
-
-    -- Exclude self and party members -- get_mob_array() returns every
-    -- nearby entity, players included, not just monsters/NPCs. Cross-
-    -- referenced by name against the player's own name and the current
-    -- party roster.
-    local exclude_names = {}
-    local ok_player, self_player = pcall(windower.ffxi.get_player)
-    if ok_player and self_player and self_player.name then
-        exclude_names[self_player.name] = true
-    end
-    local ok_party, party = pcall(windower.ffxi.get_party)
-    if ok_party and party then
-        for _, member in pairs(party) do
-            if type(member) == 'table' and member.name then
-                exclude_names[member.name] = true
-            end
-        end
-    end
-
-    local passed_basic_filter = 0
-    local excluded_by_name = 0
-    local passed_range = 0
-
-    local candidates = {}
-    for _, mob in pairs(mobs) do
-        if mob.valid_target and mob.name and mob.name ~= '' and mob.x and mob.y then
-            if exclude_names[mob.name] then
-                excluded_by_name = excluded_by_name + 1
-            else
-                passed_basic_filter = passed_basic_filter + 1
-                -- mob.distance is the SQUARED distance, not the actual
-                -- distance -- confirmed directly from Windower's own
-                -- official "Distance" addon source (_addon.author =
-                -- 'Windower'), which explicitly does
-                -- "t.distance:sqrt()" before using it. Explains both
-                -- symptoms exactly: the earlier "all NPCs disappeared"
-                -- (squared values compared directly against the 50-yalm
-                -- range threshold, so only would-be-negative-yalm mobs
-                -- could ever pass) and "NPCs only show up within ~7
-                -- yalms" (sqrt(50) = 7.07 -- the exact cutoff observed).
-                local distance = mob.distance
-                if type(distance) == 'number' then
-                    distance = math.sqrt(distance)
-                else
-                    -- Fallback in case this field is ever genuinely
-                    -- absent in some context -- a real 3D calculation
-                    -- (including elevation), not the original 2D-only
-                    -- version of this code.
-                    local dx = mob.x - player_x
-                    local dy = mob.y - player_y
-                    local dz = (mob.z and player_z) and (mob.z - player_z) or 0
-                    distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-                end
-                if distance <= npc_list_max_range then
-                    passed_range = passed_range + 1
-                    table.insert(candidates, {
-                        name = mob.name,
-                        distance = distance,
-                        hpp = mob.hpp,
-                        isNpc = mob.is_npc and true or false,
-                        x = mob.x,
-                        y = mob.y,
-                        z = mob.z,
-                    })
-                end
-            end
-        end
-    end
-
-    if npc_debug_enabled then
-        print(('MogWatch NPCDEBUG: player=(%s,%s,%s) total_in_array=%d '
-            .. 'passed_basic_filter=%d excluded_by_name=%d passed_range=%d '
-            .. 'npc_list_max_range=%s'):format(
-            tostring(player_x), tostring(player_y), tostring(player_z),
-            total_mobs, passed_basic_filter, excluded_by_name, passed_range,
-            tostring(npc_list_max_range)))
-    end
-
-    table.sort(candidates, function(a, b) return a.distance < b.distance end)
-
-    local result = {}
-    for i = 1, math.min(#candidates, npc_list_max_count) do
-        result[i] = candidates[i]
-    end
-    return result
-end
-
--- Everything nearby worth a dot on the viewer's map. Separate from the
--- NPC list above (which is a short, name-focused list): this one is wider
--- and compact, keyed with single letters since it's sent 5x a second.
+-- Everything nearby worth a dot on the viewer's map, keyed with single
+-- letters to keep frames small.
 --   t = kind:  'mob' | 'npc' (NPCs and clickable objects: ???, home points,
 --              doors) | 'pc' (other players) | 'party' (party/alliance/trusts)
 --   c = claim (mobs only): 1 = by you/your party, 2 = by someone else
@@ -664,6 +548,30 @@ function build_map_dots(player_x, player_y)
         result[i] = candidates[i]
     end
     return result
+end
+
+-- get_mob_array() copies every entity in the zone out of game memory into
+-- a fresh Lua table, and it runs on the game's own thread: in a busy town
+-- (hundreds of players and NPCs) one call can take tens of milliseconds,
+-- which the game feels as a hitch. Status frames go out 5x a second, but
+-- the map dots only need refreshing about twice a second (the app glides
+-- them between updates), so frames in between reuse the last list. A
+-- zone change always gets a fresh list.
+map_dots_interval = 0.4
+local dots_cache, dots_cache_at, dots_cache_zone = nil, 0, nil
+
+function map_dots_for_frame(player_x, player_y, zone_id)
+    local now = os.clock()
+    if dots_cache and dots_cache_zone == zone_id and (now - dots_cache_at) < map_dots_interval
+        and now >= dots_cache_at then
+        return dots_cache
+    end
+    dots_cache = build_map_dots(player_x, player_y)
+    dots_cache_at, dots_cache_zone = now, zone_id
+    if npc_debug_enabled then
+        print(('MogWatch NPCDEBUG: %d map dots, built in %.1f ms.'):format(#dots_cache, (os.clock() - now) * 1000))
+    end
+    return dots_cache
 end
 
 end }

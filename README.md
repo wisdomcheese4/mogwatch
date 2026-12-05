@@ -41,6 +41,7 @@
 - The left side **scrolls** when it doesn't all fit, for example with a long Stats list on a small screen.
 
 ### Bug fixes
+- **Less lag in busy areas:** MogWatch does much less work in crowded towns, so walking through them should no longer make the game hitch. It used to read every player and NPC around you twice per update (one of those for a list nothing used anymore); now it's once, and only about twice a second for the map. If an update is ever slow, the chat log says which part took the time, at most once every 30 seconds.
 - Stats no longer counts *Magic critical hit rate* or *Enemy critical hit rate* as Critical hit rate.
 - Stats no longer counts *Synergy*, *Critical*, *Absorbs* or *Annuls damage taken* as Damage taken.
 - Stats no longer counts Step, Flourish, Barrage, Magic burst or Ranged accuracy as Accuracy, and now counts the short forms of Magic Accuracy and Magic Evasion.

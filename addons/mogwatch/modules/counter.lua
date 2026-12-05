@@ -2639,7 +2639,7 @@ windower.register_event('addon command', function(...)
 
     if sub == 'npcdebug' then
         npc_debug_enabled = not npc_debug_enabled
-        print(('MogWatch addon: nearby NPC debug %s.'):format(
+        print(('MogWatch addon: map dots debug %s (how many dots and how long each list took).'):format(
             npc_debug_enabled and 'ON' or 'OFF'))
         return
     end
