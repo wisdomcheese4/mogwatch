@@ -105,7 +105,7 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=chat] #tab-chat,
 body[data-tab=battle] #tab-battle, body[data-tab=meter] #tab-meter, body[data-tab=timers] #tab-timers,
 body[data-tab=treasure] #tab-treasure, body[data-tab=inventory] #tab-inventory, body[data-tab=healer] #tab-healer,
-body[data-tab=stats] #tab-stats,
+body[data-tab=stats] #tab-stats, body[data-tab=tells] #tab-tells, body[data-tab=quickuse] #tab-quickuse, body[data-tab=lockstyle] #tab-lockstyle,
 body[data-tab=party] #tab-party { display: flex; }
 .tabs button { padding: 8px 14px; }
 
@@ -195,15 +195,56 @@ body.show-bts #battle .ts { display: inline; }
 .tr-lot.best { color: #7fd27f; font-weight: bold; border-left-color: #7fd27f; }
 .tr-lot.pass, .tr-lot.wait { color: var(--muted); } .tr-lot.wait .v { font-style: italic; }
 .tr-done { color: var(--muted); font-size: 14px; padding: 3px 2px; }
-#inv-bags { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
-#inv-bags button { font-size: 13px; padding: 6px 9px; text-align: left; line-height: 1.3; }
-#inv-bags button small { display: block; color: var(--muted); font-size: 12px; }
-#inv-bags button.on { border-color: var(--gold); color: var(--gold-l); background: var(--btn); }
-#inv-bags button.full small { color: var(--bad); } #inv-bags button.nearly small { color: #e8995a; }
+/* one line to pick a bag (all bags, or one), with that bag's free slots */
+.bagbar { display: flex; gap: 8px; align-items: center; flex: none; }
+.bagbar select { flex: 1; min-width: 0; background: var(--btn); border: 1px solid var(--inset-b); border-radius: 3px; padding: 7px 4px; }
+#inv-free { font-size: 13px; color: var(--muted); white-space: nowrap; }
+#inv-free.full { color: var(--bad); } #inv-free.nearly { color: #e8995a; }
 #inv-items { flex: 1; overflow-y: auto; }
 .inv-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--inset-b); font-size: 15px; }
 .inv-row .n { flex: 1; } .inv-row .c { font-variant-numeric: tabular-nums; color: var(--gold-l); }
 .inv-row .b { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.inv-row.act { cursor: pointer; } .inv-row.act .n { color: var(--gold-l); }
+/* game commands (chat, equip, use, invites, lockstyle) */
+body:not(.cmd-on) .cmd-only, body.cmd-on .cmd-off { display: none !important; }
+.cmdbar { display: flex; gap: 6px; align-items: center; flex: none; margin: 6px 0 2px; }
+.cmdbar input { flex: 1; min-width: 0; background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; padding: 7px 8px; }
+.cmdbar select { background: var(--btn); border: 1px solid var(--inset-b); border-radius: 3px; padding: 7px 4px; }
+.cmdbar #cc-name { flex: 0 1 110px; } .cmdbar #ls-pick { flex: 1; min-width: 0; }
+/* the Lockstyle page scrolls as a whole */
+#tab-lockstyle { overflow-y: auto; } .ls-pane { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.ls-pane .label { margin: 8px 0 0; } .ls-pane .sub { color: var(--muted); font-size: 12px; }
+.ls-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--inset-b); }
+.ls-row .ls-nm { flex: 1; }
+.ls-new { display: flex; gap: 6px; } .ls-new input { flex: 1; font-size: 15px; letter-spacing: 0; padding: 7px; min-width: 0;
+  background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; }
+.ls-new #lsn-n { flex: 0 0 76px; }
+.cmd-off { font-size: 12px; color: var(--muted); flex: none; margin: 4px 0; }
+.cmd-msg { font-size: 12px; color: var(--muted); min-height: 1em; flex: none; }
+.cmd-msg.good { color: var(--hp); } .cmd-msg.bad { color: var(--bad); }
+#invite { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; border: 1px solid var(--gold); background: var(--panel);
+  border-radius: 4px; padding: 6px 8px; margin: 4px 0 6px; color: var(--gold-l); }
+#invite[hidden] { display: none; } #invite #pi-text { flex: 1; }
+#sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
+#sheet[hidden] { display: none; }
+/* tells, quick use, unread badge, target from Party (mogwatch_web_cmds.js) */
+button[data-group] { position: relative; }
+button[data-group] .badge { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+#tl-people { display: flex; gap: 6px; flex-wrap: wrap; flex: none; }
+#tl-people button { padding: 5px 10px; } #tl-people button.on { background: var(--gold); color: var(--bg); }
+#tl-thread { flex: 1; min-height: 0; overflow-y: auto; background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; padding: 6px 8px; }
+.tl-msg { padding: 3px 0; font-size: 15px; } .tl-msg .tm { color: var(--muted); font-size: 12px; }
+.tl-msg.in .who { color: var(--chat-tell, #ff8cff); } .tl-msg.out .who { color: var(--muted); }
+#quick { flex: 1; min-height: 0; overflow-y: auto; }
+.q-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--inset-b); font-size: 15px; }
+.q-row .n { flex: 1; } .q-row .c { color: var(--gold-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.q-row.low .c { color: var(--bad); } .q-row.none .n { color: var(--muted); }
+body.cmd-on[data-tab=party] #party .member { cursor: pointer; }
+#sheet .box { background: var(--panel); border: 1px solid var(--border); border-radius: 8px 8px 0 0; width: 100%; max-width: 480px;
+  padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+#sheet .title { color: var(--gold-l); font-size: 16px; } #sheet .sub { color: var(--muted); font-size: 12px; }
+#sheet input { background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; padding: 9px; font-size: 18px; letter-spacing: 4px; }
 .trow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 2px; border-bottom: 1px solid rgba(59,77,128,.45); }
 .trow .tn { font-size: 15px; } .trow .tk { color: var(--muted); font-size: 11px; }
 .trow .tt { color: var(--gold-l); text-align: right; font-size: 15px; }
@@ -391,7 +432,10 @@ mark.hit.cur { background: #f0c040; color: #000; }
       </div>
       <div id="party-block">
         <div class="label" style="margin:4px 0 4px">Party</div>
+        <div id="invite" hidden><span id="pi-text"></span><button class="small cmd-only" id="pi-yes">Accept</button><button class="small cmd-only" id="pi-no">Decline</button>
+          <span class="cmd-off" style="width:100%;margin:0">Turn on game commands on the PC (Menu &gt; Game commands) to answer here.</span><span class="cmd-msg" style="width:100%"></span></div>
         <div class="panel" id="party" style="padding:4px 8px 8px"><div class="muted none" style="padding:6px 2px">Not in a party</div></div>
+        <div class="cmd-msg cmd-only"></div>
       </div>
     </aside>
 
@@ -477,7 +521,10 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div class="row"><span class="label" style="margin:0">Inventory</span><span class="muted" id="inv-gil" style="flex:1;text-align:right"></span></div>
           <div class="searchbar"><input id="inv-q" type="search" placeholder="Search all bags" enterkeyhint="search" autocapitalize="off" autocomplete="off">
             <button id="inv-x" aria-label="Clear search">✕</button><span class="cnt" id="inv-count"></span></div>
-          <div id="inv-bags"></div>
+          <div class="bagbar"><select id="inv-bag" aria-label="Bag"></select><span id="inv-free"></span></div>
+          <div class="muted cmd-only" style="font-size:12px;flex:none">Tap gold items to equip or use.</div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to equip and use items from here.</div>
+          <div class="cmd-msg"></div>
           <div id="inv-items"><div class="muted">Waiting for the game…</div></div>
         </section>
 
@@ -486,11 +533,56 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div class="muted" style="font-size:12px">Best-effort relay: a dropped packet means a dropped line.</div>
           <div class="searchbar" id="chat-search"></div>
           <div id="chat"></div>
+          <div class="cmdbar cmd-only" id="cmd-chat"><select id="cc-ch"><option value="say">Say</option><option value="party" selected>Party</option>
+            <option value="linkshell">LS</option><option value="linkshell2">LS2</option><option value="tell">Tell</option>
+            <option value="shout">Shout</option><option value="yell">Yell</option><option value="unity">Unity</option><option value="emote">Emote</option>
+            <option value="assistj">Assist J</option><option value="assiste">Assist E</option></select>
+            <input id="cc-name" placeholder="Name" hidden autocapitalize="words" autocomplete="off" autocorrect="off">
+            <input id="cc-text" placeholder="Message" enterkeyhint="send" autocomplete="off" maxlength="200"><button id="cc-send">Send</button><button id="cc-reply" title="Tell whoever last sent you one">Reply</button></div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to chat from here.</div>
+          <div class="cmd-msg"></div>
           <style id="chat-hide"></style>
+        </section>
+
+        <section class="pane" id="tab-tells">
+          <div class="row"><span class="label" style="margin:0">Tells</span></div>
+          <div id="tl-people"></div>
+          <div id="tl-thread"><div class="muted">No tells yet.</div></div>
+          <div class="cmdbar cmd-only"><input id="tl-text" placeholder="Tell" enterkeyhint="send" autocomplete="off" maxlength="200"><button id="tl-send">Send</button></div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to answer tells from here.</div>
+          <div class="cmd-msg"></div>
+        </section>
+
+        <section class="pane" id="tab-lockstyle">
+          <div class="row"><span class="label" style="margin:0">Lockstyle</span></div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to set a lockstyle from here.</div>
+          <div class="ls-pane cmd-only">
+            <div class="cmdbar"><select id="ls-pick" aria-label="Saved lockstyle"></select><button class="small" id="ls-set">Set</button><button class="small" id="ls-off">Off</button></div>
+            <div class="cmdbar"><button class="small" id="ls-on">Lock current look</button><span class="muted" style="font-size:12px">Locks the look of what you're wearing now.</span></div>
+            <div class="cmd-msg"></div>
+            <div class="label">Save what you’re wearing</div>
+            <div class="sub" id="ls-wearing"></div>
+            <div class="ls-new"><input id="lsl-name" placeholder="Name, e.g. Scholar" maxlength="30" autocomplete="off" enterkeyhint="done"><button class="small" id="lsl-save">Save look</button></div>
+            <div class="sub">Set puts these pieces on one by one, then locks the look (takes a few seconds). If a lockstyle is already on, tap Off first and wait a little.</div>
+            <div class="label">Or name a game equip set</div>
+            <div class="ls-new"><input id="lsn-n" type="number" min="1" max="200" placeholder="Set no." inputmode="numeric"><input id="lsn-name" placeholder="Name" maxlength="30" autocomplete="off" enterkeyhint="done"><button class="small" id="lsn-save">Save</button></div>
+            <div class="sub">The number of a set in Main menu → Equipment → Equip Set.</div>
+            <div class="label">Your lockstyles</div>
+            <div id="ls-list"></div>
+          </div>
+        </section>
+
+        <section class="pane" id="tab-quickuse">
+          <div class="row"><span class="label" style="margin:0">Quick use</span></div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to keep a quick use list and use items from here.</div>
+          <div class="cmd-msg"></div>
+          <div id="quick"></div>
         </section>
       </div>
     </main>
   </div>
+
+  <div id="sheet" hidden><div class="box"></div></div>
 
   <nav id="bottombar">
     <button data-group="map" class="active"><span class="ic">🗺</span>Map</button>
@@ -555,6 +647,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
   </div>
 </div>
 
+<script src="/cmds.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -621,8 +714,8 @@ var GROUPS = [
   ['map', [['map', 'Map']]],
   ['party', [['party', 'Party list'], ['healer', 'Healer view'], ['stats', 'Stats']]],
   ['battle', [['battle', 'Battle log'], ['meter', 'Damage meter'], ['timers', 'Recast timers']]],
-  ['loot', [['treasure', 'Treasure pool'], ['counter', 'Counter'], ['inventory', 'Inventory']]],
-  ['chat', [['chat', 'Chat']]]];
+  ['loot', [['treasure', 'Treasure'], ['counter', 'Counter'], ['inventory', 'Inventory'], ['quickuse', 'Quick use'], ['lockstyle', 'Lockstyle']]],
+  ['chat', [['chat', 'Chat'], ['tells', 'Tells']]]];
 function groupOf(t) {
   for (var i = 0; i < GROUPS.length; i++)
     for (var j = 0; j < GROUPS[i][1].length; j++) if (GROUPS[i][1][j][0] === t) return GROUPS[i];
@@ -669,6 +762,7 @@ function setTab(t) {
   if (t === 'inventory') loadInventory(true);
   if (t === 'map') { resizeMap(); requestAnimationFrame(resizeMap); }
   if (t === 'chat') { var c = $('#chat'); c.scrollTop = c.scrollHeight; }
+  cmdTab(t);
 }
 $$('button[data-group]').forEach(function (b) { b.onclick = function () { setGroup(b.dataset.group); }; });
 window.matchMedia('(max-width: 699px)').addEventListener('change', function () { setTab(document.body.dataset.tab); });
@@ -733,6 +827,7 @@ function applyState(st) {
   S.seq = st.seq;
   if (st.chatReset) clearChat();
   if (st.chat && st.chat.length) addChat(st.chat);
+  tellsFeed(st.chat || []);
   S.chatId = st.chatId;
   if (st.battleReset) clearBattle();
   if (st.battle && st.battle.length) addBattle(st.battle);
@@ -799,6 +894,7 @@ function render() {
   }
   learnNames(p);
   renderParty(p.partyMembers || []);
+  renderCmds();
   renderCounter();
   if (document.body.dataset.tab === 'treasure') renderTreasure();
   if (document.body.dataset.tab === 'healer') renderHealer();
@@ -988,10 +1084,13 @@ function buildSearch(kind) {
   only.onclick = function () { st.only = !st.only; only.classList.toggle('on', st.only); runSearch(kind); };
   bar.appendChild(inp); bar.appendChild(clr); bar.appendChild(up); bar.appendChild(down); bar.appendChild(only);
   bar.appendChild(el('span', 'cnt', ''));
-  // Tap a name in the log to search for it.
+  // Tap a name: in the chat log it starts a tell to them (mogwatch_web_cmds.js),
+  // in the battle log it searches for them.
   logBox(kind).addEventListener('click', function (e) {
     var nm = e.target.closest && e.target.closest('.nm');
-    if (nm) { clearTimeout(timer); setSearch(kind, nm.dataset.n); }
+    if (!nm) return;
+    if (kind === 'chat') startTell(nm.dataset.n);
+    else { clearTimeout(timer); setSearch(kind, nm.dataset.n); }
   });
 }
 buildSearch('chat'); buildSearch('battle');
@@ -1002,7 +1101,7 @@ function searchableBody(kind, row, text) {
   fillBody(row, SEARCH[kind].q);
 }
 
-function clearChat() { $('#chat').textContent = ''; SEARCH.chat.cur = null; updateCount('chat'); }
+function clearChat() { $('#chat').textContent = ''; SEARCH.chat.cur = null; updateCount('chat'); tellsClear(); }
 // Chat types, in the same order and with the same default colors as the PC.
 // Colors follow whatever you picked on the PC; filters and the Timestamps
 // switch are kept per device.
@@ -1335,7 +1434,8 @@ setInterval(function () {
 }, 40);
 
 // ------------------------------------------------------------------ inventory
-// Every bag with its free slots, and a search across all of them. Fetched
+// Pick a bag (or all bags) from one dropdown, with its free slots, and a
+// search across all of them. Fetched
 // from the PC when it changes and the tab is open.
 var INV = { data: null, rev: -1, char: null, bag: null, loading: false, at: 0 };
 function loadInventory(force) {
@@ -1354,26 +1454,44 @@ function loadInventory(force) {
   }).catch(function () { INV.loading = false; });
 }
 function renderInventory() {
-  var j = INV.data, bagsBox = $('#inv-bags'), box = $('#inv-items');
-  bagsBox.textContent = ''; box.textContent = '';
+  var j = INV.data, pick = $('#inv-bag'), free = $('#inv-free'), box = $('#inv-items');
+  box.textContent = '';
   if (!j || !j.bags || !j.bags.length) {
+    pick.textContent = ''; free.textContent = '';
     box.appendChild(el('div', 'muted', 'Waiting for the game… (the inventory needs the 1.3.0 addon; bags arrive one a second)'));
     $('#inv-gil').textContent = ''; $('#inv-count').textContent = ''; return;
   }
   $('#inv-gil').textContent = num(j.gil) ? Math.round(j.gil).toLocaleString('en-US') + ' gil' : '';
-  j.bags.forEach(function (b) {
-    var btn = el('button', (INV.bag === b.b ? 'on ' : '') + (b.free === 0 ? 'full' : b.free !== null && b.free <= 5 ? 'nearly' : ''));
-    btn.appendChild(document.createTextNode(b.n));
-    btn.appendChild(el('small', null, b.it ? b.used + '/' + b.max + ' · ' + b.free + ' free' : 'loading…'));
-    btn.onclick = function () { INV.bag = INV.bag === b.b ? null : b.b; renderInventory(); };
-    bagsBox.appendChild(btn);
-  });
+  if (INV.bag && !j.bags.some(function (b) { return b.b === INV.bag; })) INV.bag = null;
+  // the dropdown: All bags, then each bag with how full it is
+  var opts = [['', 'All bags']].concat(j.bags.map(function (b) {
+    return [b.b, b.n + (b.it ? '  ' + b.used + '/' + b.max + (b.free === 0 ? ' · full' : '') : '  loading…')];
+  }));
+  var osig = JSON.stringify(opts);
+  if (pick.dataset.sig !== osig) {
+    pick.dataset.sig = osig; pick.textContent = '';
+    opts.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; pick.appendChild(op); });
+  }
+  pick.value = INV.bag || '';
+  var cur = j.bags.filter(function (b) { return b.b === INV.bag; })[0], fullBags = j.bags.filter(function (b) { return b.free === 0; }).length;
+  if (cur) {
+    free.textContent = cur.it ? cur.free + ' free' : '';
+    free.className = cur.free === 0 ? 'full' : cur.free !== null && cur.free <= 5 ? 'nearly' : '';
+  } else {
+    free.textContent = fullBags ? fullBags + (fullBags === 1 ? ' bag full' : ' bags full') : '';
+    free.className = fullBags ? 'full' : '';
+  }
   var q = $('#inv-q').value.trim().toLowerCase(), rows = [];
   j.bags.forEach(function (b) {
     if (!b.it || (!q && INV.bag && INV.bag !== b.b)) return;
-    b.it.forEach(function (it) { if (!q || String(it[0]).toLowerCase().indexOf(q) >= 0) rows.push([String(it[0]), it[1], b.n]); });
+    // A 1.4.0 addon sends each bag in the game's own sort order (usable
+    // items first) with item numbers; older ones go by name.
+    var list = b.it.slice();
+    if (!q && !list.every(function (it) { return it.length >= 3; }))
+      list.sort(function (x, y) { x = String(x[0]).toLowerCase(); y = String(y[0]).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; });
+    list.forEach(function (it) { if (!q || String(it[0]).toLowerCase().indexOf(q) >= 0) rows.push([String(it[0]), it[1], b.n, b.b, it]); });
   });
-  rows.sort(function (a, b) { var x = a[0].toLowerCase(), y = b[0].toLowerCase(); return x < y ? -1 : x > y ? 1 : (a[2] < b[2] ? -1 : 1); });
+  if (q) rows.sort(function (a, b) { var x = a[0].toLowerCase(), y = b[0].toLowerCase(); return x < y ? -1 : x > y ? 1 : (a[2] < b[2] ? -1 : 1); });
   var cnt = $('#inv-count');
   if (q) {
     var bagsHit = {}; rows.forEach(function (r) { bagsHit[r[2]] = 1; });
@@ -1382,7 +1500,9 @@ function renderInventory() {
     cnt.className = 'cnt' + (rows.length ? '' : ' none');
   } else { cnt.textContent = ''; cnt.className = 'cnt'; }
   rows.slice(0, 600).forEach(function (r) {
-    var row = el('div', 'inv-row');
+    var acts = itemActs(r[4]);
+    var row = el('div', 'inv-row' + (acts && acts.acts ? ' act' : ''));
+    if (acts && acts.acts) row.onclick = function () { itemSheet(r[0], r[3], acts); };
     row.appendChild(el('span', 'n', r[0])); row.appendChild(el('span', 'c', r[1] > 1 ? '×' + r[1] : ''));
     if (q || !INV.bag) row.appendChild(el('span', 'b', r[2]));
     box.appendChild(row);
@@ -1394,7 +1514,13 @@ function renderInventory() {
   inp.oninput = function () { clearTimeout(timer); timer = setTimeout(renderInventory, 200); };
   inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = ''; renderInventory(); } };
   $('#inv-x').onclick = function () { inp.value = ''; renderInventory(); };
+  $('#inv-bag').onchange = function () { INV.bag = this.value || null; renderInventory(); $('#inv-items').scrollTop = 0; };
 })();
+
+// ------------------------------------------------------------------ game commands
+// Chat, tells, equip, use, quick use, invites, target and lockstyle live in
+// mogwatch_web_cmds.js (/cmds.js, loaded before this script).
+initCmds();
 
 // ------------------------------------------------------------------ healer
 // Rows worked out on the PC (mogwatch_healer.py): HP, distance, and each

@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.3.1'
+MOGWATCH_VERSION = '1.4.0'
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -87,6 +87,11 @@ import mogwatch_combat as combat
 from mogwatch_sidebar import ScrollingSidebar
 import mogwatch_multi as multi
 import mogwatch_healer as healer
+import mogwatch_gamecmd as gamecmd
+import mogwatch_tells as tells
+import mogwatch_quickuse as quickuse
+import mogwatch_partytarget as partytarget
+import mogwatch_lockstyle as lockstyle
 from mogwatch_stats import GEAR_STAT_ROWS, STAT_NAMES, stats_rows  # noqa: F401
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
@@ -205,6 +210,8 @@ GRID = INSET_BG
 # feel of FFXI's menus. FFXI character and mob names are Latin-only, so
 # they're safe in it; chat (which can contain Japanese) keeps CJK_FONT.
 UI_FONT = 'Georgia'
+gamecmd.set_theme(BG=BG, PANEL_BG=PANEL_BG, TEXT=TEXT, MUTED=MUTED, GOLD=GOLD, GOLD_LIGHT=GOLD_LIGHT,
+                  BAD=HP_LOW_COLOR, GOOD=HP_COLOR, FONT=UI_FONT)
 
 # Tkinter's default UI font (Segoe UI) has no Japanese glyphs, so Japanese
 # text (player names, chat) shows up as empty boxes even though the
@@ -2857,7 +2864,12 @@ class LogSearch:
         idx = t.index('@%d,%d' % (event.x, event.y))
         r = t.tag_prevrange('name', idx + '+1c')
         if r and t.compare(r[0], '<=', idx) and t.compare(idx, '<', r[1]):
-            self.set_search(t.get(r[0], r[1]))
+            name = t.get(r[0], r[1])
+            on_name_click = getattr(self, 'on_name_click', None)
+            if on_name_click is not None:
+                on_name_click(name)     # the chat log: start a tell (mogwatch_tells.py)
+            else:
+                self.set_search(name)
         return 'break'
 
     def _search_step(self, direction):
@@ -4658,9 +4670,14 @@ class InventoryView(tk.Frame):
     """Every bag (inventory, Mog Safe, Storage, Locker, Satchel, Sack,
     Case, Wardrobes) with its free slots, and a search across all of them."""
 
-    def __init__(self, master, get_store):
+    def __init__(self, master, get_store, game_cmds=None, current_char=None, open_settings=None, quick_use=None,
+                 lockstyle_names=None):
         super().__init__(master, bg=BG)
         self.get_store = get_store      # returns the inventory of the character on screen
+        self.game_cmds = game_cmds      # equip, use and lockstyle (mogwatch_gamecmd.py)
+        self.quick_use = quick_use      # Add to / Remove from quick use (mogwatch_quickuse.py)
+        self.current_char = current_char or (lambda: None)
+        self._rows = []
         self._rev = None
         head = tk.Frame(self, bg=BG)
         head.pack(fill='x', padx=10, pady=(10, 4))
@@ -4678,6 +4695,10 @@ class InventoryView(tk.Frame):
         self.result_label = tk.Label(bar, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
         self.result_label.pack(side='left', padx=(10, 0))
         self.query.trace_add('write', lambda *a: self._fill_items())
+        if game_cmds is not None:
+            names = lockstyle_names or lockstyle.LockstyleNames(load_viewer_settings, save_viewer_settings)
+            self.lockstyle = lockstyle.LockstyleBar(self, game_cmds, names, self.current_char, open_settings)
+            self.lockstyle.pack(fill='x', padx=10, pady=(0, 6))
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -4711,6 +4732,9 @@ class InventoryView(tk.Frame):
         self.items.configure(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.items.pack(side='left', fill='both', expand=True)
+        self.items.tag_configure('act', foreground=GOLD_LIGHT)
+        self.items.bind('<Button-3>', self._item_menu)
+        self.items.bind('<Double-Button-1>', self._item_menu)
         self.empty = tk.Label(self, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
         self.empty.pack(anchor='w', padx=10, pady=(0, 6))
         self._tick()
@@ -4764,10 +4788,14 @@ class InventoryView(tk.Frame):
         sel = self.bags.selection()
         bag_key = sel[0] if sel and sel[0] != '__all__' else None
         query = self.query.get()
-        rows = multi.inventory_search(store, query, None if query.strip() else bag_key)
+        found = multi.inventory_rows(store, query, None if query.strip() else bag_key)
+        self._rows = found
+        rows = [(r['name'], r['count'], r['bag']) for r in found]
         self.items.delete(*self.items.get_children())
         for i, (name, count, bag) in enumerate(rows):
-            self.items.insert('', 'end', iid=str(i), values=(name, count, bag))
+            info = gamecmd.item_actions(found[i]['entry'])
+            self.items.insert('', 'end', iid=str(i), values=(name, count, bag),
+                              tags=('act',) if info and info[1] else ())
         if query.strip():
             total = sum(c for _n, c, _b in rows)
             self.result_label.config(text='No matches' if not rows else
@@ -4777,6 +4805,31 @@ class InventoryView(tk.Frame):
                                      fg=HP_LOW_COLOR if not rows else MUTED)
         else:
             self.result_label.config(text='', fg=MUTED)
+
+    def _item_menu(self, event):
+        """Right-click (or double-click) an item: Equip to a slot, or Use."""
+        if self.game_cmds is None:
+            return None
+        iid = self.items.identify_row(event.y)
+        if not iid or not iid.isdigit() or int(iid) >= len(self._rows):
+            return None
+        self.items.selection_set(iid)
+        row = self._rows[int(iid)]
+        if not self.game_cmds.enabled():
+            self.lockstyle.result.show('Turn on game commands (Menu > Game commands) to equip or use items.', False)
+            return 'break'
+        menu = gamecmd.item_menu(self, self.game_cmds, self.current_char, row['b'], row['entry'],
+                                 self.lockstyle.result.show)
+        if self.quick_use is not None:
+            menu = quickuse.add_menu_items(self, menu, self.quick_use, self.current_char(), row['entry'],
+                                           self.lockstyle.result.show)
+        if menu is None:
+            return 'break'
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return 'break'
 
 
 class TimersView(tk.Frame):
@@ -5182,6 +5235,24 @@ class ViewerApp:
         self.command_server = CommandServer(self.port, self.queue)
         self.command_target = CommandTarget(
             self.command_server, lambda: self.roster.current.key if self.roster.chars else None)
+        # Chat, equip, use, party invites and lockstyle (mogwatch_gamecmd.py).
+        self.game_cmds = gamecmd.GameCommands(
+            lambda line, char: self.command_server.send_command(line, char=char or self._current_char_key()),
+            load_viewer_settings, save_viewer_settings)
+        self.game_cmds_dialog = None
+        # Quick use list per character (mogwatch_quickuse.py); the phone adds
+        # and removes items through the same PIN-checked requests.
+        self.quick_use = quickuse.QuickUse(load_viewer_settings, save_viewer_settings)
+        for action in ('quickadd', 'quickremove'):
+            self.game_cmds.local_actions[action] = (
+                lambda char, args, a=action: self.quick_use.phone_action(char or self._current_char_key(), a, args))
+        # Named lockstyle sets per character (mogwatch_lockstyle.py), named from the phone too.
+        self.lockstyle_names = lockstyle.LockstyleNames(load_viewer_settings, save_viewer_settings,
+                                                        get_look=self._worn_look)
+        for action in ('lslook', 'lsname', 'lsremove'):
+            self.game_cmds.local_actions[action] = (
+                lambda char, args, a=action: self.lockstyle_names.phone_action(char or self._current_char_key(), a, args))
+        self.tellbooks = {}      # character key -> tells.TellBook (Chat > Tells, the Chat tab's unread count)
 
         # -- Header: title, connection status, stay-on-top ----------------
         header = tk.Frame(root, bg=BG)
@@ -5201,6 +5272,7 @@ class ViewerApp:
         self.app_menu = tk.Menu(root, tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD,
                                 activeforeground=BG, bd=1, relief='solid', font=(UI_FONT, 9))
         self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
+        self.app_menu.add_command(label='Game commands...', command=self._show_game_commands)
         self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
         self.app_menu.add_separator()
         self.app_menu.add_command(label='Report a bug...', command=lambda: self._open_feedback('bug'))
@@ -5269,6 +5341,7 @@ class ViewerApp:
                                      command=lambda: self._toggle_popout(self._current_tab()))
         self.popout_btn.place(in_=self.notebook, relx=1.0, y=0, anchor='ne')
         self.notebook.bind('<<NotebookTabChanged>>', lambda e: self._update_popout_button())
+        self.notebook.bind('<<NotebookTabChanged>>', lambda e: self._update_chat_badge(), add='+')
         # Drag a tab left or right to reorder the tabs; the order is saved.
         self._apply_tab_order()
         self._drag_tab = None
@@ -5350,6 +5423,7 @@ class ViewerApp:
         self.web.battle_colors = dict(self.battle_style.colors)
         self.web.on_meter_reset = lambda char: self.queue.put(('meter_reset', char))
         self.web.get_inventory = self._web_inventory
+        self.web.game_commands = self.game_cmds
         if not self.web.start():
             return False, self.web.error
         # Seed devices with what's already on screen, chat history included.
@@ -5368,8 +5442,12 @@ class ViewerApp:
         if self.web is None or char.payload is None:
             return
         payload = dict(self.roster.map_payload(char), chat=list(chat), battle=list(battle))
+        on = self.game_cmds.enabled()
+        quick = self.quick_use.rows(char.key, char.inventory) if on else []
+        styles = self.lockstyle_names.sets(char.key) if on else []
         self.web.publish(payload, char=char.key, meter=char.meter, chars=self.roster.summary(),
-                         default_char=self.roster.current.key, inv_rev=char.inventory['rev'])
+                         default_char=self.roster.current.key, inv_rev=char.inventory['rev'], quick=quick,
+                         lockstyles=styles)
 
     def _web_inventory(self, char_key):
         """A character's bags for a device (called from a server thread)."""
@@ -5398,6 +5476,44 @@ class ViewerApp:
     def _watch_changed_on_pc(self):
         if self.web is not None:
             self.web.state.bump_watch()
+
+    def _current_char_key(self):
+        return self.roster.current.key if self.roster.chars else None
+
+    def _worn_look(self, char_key=None):
+        """What a character is wearing on head, body, hands, legs and feet
+        (the addon's 'look'), or None."""
+        char = self.roster.chars.get(char_key or self._current_char_key()) if self.roster.chars else None
+        payload = char.payload if char is not None else None
+        return payload.get('look') if isinstance(payload, dict) else None
+
+    def _tellbook(self, char_key=None):
+        """A character's tells (the character on screen by default)."""
+        key = char_key or self._current_char_key() or 'solo'
+        book = self.tellbooks.get(key)
+        if book is None:
+            book = self.tellbooks[key] = tells.TellBook()
+        return book
+
+    def _update_chat_badge(self):
+        """The Chat tab shows how many tells came in that you haven't seen;
+        opening the Chat tab counts as seeing them."""
+        if not hasattr(self, 'group_frames'):
+            return
+        book = self._tellbook()
+        if self._tab_key(self.notebook.select()) == 'chat' and book.unread:
+            book.mark_read()
+        label = next(l for g, l, _p in self.GROUPS if g == 'chat')
+        n = book.unread
+        text = '  %s (%d)  ' % (label, n) if n else '  %s  ' % label
+        if self.notebook.tab(self.group_frames['chat'], 'text') != text:
+            self.notebook.tab(self.group_frames['chat'], text=text)
+
+    def _show_game_commands(self):
+        if self.game_cmds_dialog is not None and self.game_cmds_dialog.winfo_exists():
+            self.game_cmds_dialog.lift()
+            return
+        self.game_cmds_dialog = gamecmd.GameCommandsDialog(self.root, self.game_cmds)
 
     def _show_phone_dialog(self):
         if self.phone_dialog is not None and self.phone_dialog.winfo_exists():
@@ -5600,6 +5716,8 @@ class ViewerApp:
         'healer': ('Healer', '720x420'),
         'treasure': ('Treasure Pool', '460x520'),
         'inventory': ('Inventory', '700x560'),
+        'tells': ('Tells', '600x460'),
+        'quickuse': ('Quick Use', '440x420'),
     }
 
     def _build_view(self, key, parent, docked):
@@ -5611,11 +5729,25 @@ class ViewerApp:
         if key == 'counter':
             return CounterView(parent, self.command_target)
         if key == 'chat':
-            return ChatView(parent, history=self.chat_history, style=self.chat_style, time_style=self.time_style,
+            view = ChatView(parent, history=self.chat_history, style=self.chat_style, time_style=self.time_style,
                             names=self.player_names)
+            bar = gamecmd.ChatSendBar(view, self.game_cmds, self._current_char_key, self._show_game_commands)
+            bar.pack(side='bottom', fill='x', padx=10, pady=(0, 8), before=view.pack_slaves()[0])
+            tells.add_reply(bar, self._tellbook)
+            tells.tell_on_name_click(view, bar)
+            return view
+        if key == 'tells':
+            return tells.TellsView(parent, self._tellbook, self.game_cmds, self._current_char_key,
+                                   self._show_game_commands, on_read=self._update_chat_badge)
+        if key == 'quickuse':
+            return quickuse.QuickUseView(parent, self.quick_use, self.game_cmds, self._current_char_key,
+                                         lambda: self.roster.current.inventory, self._show_game_commands)
         if key == 'party':
-            return PartyView(parent, auto_size=not docked, title=None if docked else 'PARTY',
+            view = PartyView(parent, auto_size=not docked, title=None if docked else 'PARTY',
                              stretch=not docked)
+            gamecmd.attach_invite_banner(view, self.game_cmds, self._current_char_key, self._show_game_commands)
+            partytarget.attach_party_target(view, self.game_cmds, self._current_char_key)
+            return view
         if key == 'player':
             return PlayerView(parent, on_popout=(lambda: self._toggle_popout('player')) if docked else None)
         if key == 'target':
@@ -5631,7 +5763,9 @@ class ViewerApp:
         if key == 'treasure':
             return TreasureView(parent)
         if key == 'inventory':
-            return InventoryView(parent, lambda: self.roster.current.inventory)
+            return InventoryView(parent, lambda: self.roster.current.inventory, game_cmds=self.game_cmds,
+                                 current_char=self._current_char_key, open_settings=self._show_game_commands,
+                                 quick_use=self.quick_use, lockstyle_names=self.lockstyle_names)
         raise KeyError(key)
 
     def _clear_slot(self, key):
@@ -5678,11 +5812,11 @@ class ViewerApp:
     GROUPS = (('map', 'Map', ('map',)),
               ('party', 'Party', ('party', 'healer')),
               ('battle', 'Battle', ('battle', 'meter', 'timers')),
-              ('loot', 'Loot', ('treasure', 'counter', 'inventory')),
-              ('chat', 'Chat', ('chat',)))
+              ('loot', 'Loot', ('treasure', 'counter', 'inventory', 'quickuse')),
+              ('chat', 'Chat', ('chat', 'tells')))
     PAGE_LABELS = {'map': 'Map', 'party': 'Party list', 'healer': 'Healer view', 'battle': 'Battle log', 'meter': 'Damage meter',
                    'timers': 'Recast timers', 'treasure': 'Treasure pool', 'counter': 'Counter',
-                   'inventory': 'Inventory', 'chat': 'Chat'}
+                   'inventory': 'Inventory', 'quickuse': 'Quick use', 'chat': 'Chat', 'tells': 'Tells'}
     TAB_KEYS = tuple(k for _g, _l, pages in GROUPS for k in pages)
     TAB_LABELS = tuple(zip(TAB_KEYS, map(PAGE_LABELS.get, TAB_KEYS)))
     GROUP_KEYS = tuple(g for g, _l, _p in GROUPS)
@@ -5869,6 +6003,9 @@ class ViewerApp:
         character at a time; the others keep collecting in the background."""
         char, new = self.roster.add(payload)
         self._remember_addon_path(payload)
+        self.game_cmds.feed(char.key, payload.get('gameCmd'))
+        if self._tellbook(char.key).feed(payload.get('chat'), count_unread=True):
+            self._update_chat_badge()
         gone = self.roster.prune()
         if gone and self.web is not None:
             self.web.forget(gone)
@@ -5929,8 +6066,10 @@ class ViewerApp:
     def _show_character(self):
         current = self.roster.current
         self.char_var.set(self.roster.selected or '')
-        for key in ('chat', 'battle', 'meter', 'counter', 'party', 'timers', 'healer', 'treasure', 'inventory'):
+        for key in ('chat', 'battle', 'meter', 'counter', 'party', 'timers', 'healer', 'treasure', 'inventory',
+                    'tells', 'quickuse'):
             self._rebuild_view(key)
+        self._update_chat_badge()
         if current.payload is not None:
             self._show_payload(dict(current.payload, chat=[], battle=[]))
 

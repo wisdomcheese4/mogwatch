@@ -334,3 +334,25 @@ def inventory_search(store, query, bag_key=None):
                 rows.append((str(name), count, bag['n']))
     rows.sort(key=lambda r: (r[0].lower(), r[2]))
     return rows
+
+
+def inventory_rows(store, query, bag_key=None):
+    """Like inventory_search, with each item's bag key and its entry
+    ([name, count, id, actions, slots] from a 1.4.0 addon) for equipping and
+    using: [{'name', 'count', 'bag', 'b', 'entry'}]. A search is sorted by
+    name; browsing keeps each bag in the order the addon sent it (the game's
+    own sort), bag by bag. An older addon's bags (no item numbers) go by name."""
+    q = (query or '').strip().lower()
+    rows = []
+    for bag in inventory_bags(store):
+        if bag['it'] is None or (bag_key and bag['b'] != bag_key):
+            continue
+        items = bag['it']
+        if not q and not all(len(i) >= 3 for i in items):
+            items = sorted(items, key=lambda i: str(i[0]).lower())
+        for i in items:
+            if not q or q in str(i[0]).lower():
+                rows.append({'name': str(i[0]), 'count': i[1], 'bag': bag['n'], 'b': bag['b'], 'entry': i})
+    if q:
+        rows.sort(key=lambda r: (r['name'].lower(), r['bag']))
+    return rows

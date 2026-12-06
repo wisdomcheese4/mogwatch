@@ -6,8 +6,9 @@ A small web server inside the MogWatch viewer. When it's switched on
 network can open http://<this PC>:<port>/ and get the MogWatch dashboard
 -- player, target, party, map with pinch-to-zoom, counter and chat.
 
-Nothing here talks to the internet. The page itself is the single file
-mogwatch_web.html, bundled next to the viewer (or inside the .exe).
+Nothing here talks to the internet. The page is mogwatch_web.html plus its
+game commands script mogwatch_web_cmds.js, bundled next to the viewer (or
+inside the .exe).
 
 Security, briefly:
   * A device has to pair once with the 6-digit code shown on the PC (or by
@@ -171,6 +172,7 @@ class WebServer:
         self.battle_colors = {}     # the PC's battle log colors
         self.on_meter_reset = None  # called (from a server thread) with a character key when a device resets its meter
         self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
+        self.game_commands = None   # mogwatch_gamecmd.GameCommands: chat, equip, use, invites, lockstyle, target, quick use
         self._map_paths = {}        # map id -> image path (only files from the Maps folder)
         self._ensure_secrets()
 
@@ -265,7 +267,8 @@ class WebServer:
 
     # -- Data from the viewer ------------------------------------------------
 
-    def publish(self, payload, char='solo', meter=None, chars=None, default_char=None, inv_rev=None):
+    def publish(self, payload, char='solo', meter=None, chars=None, default_char=None, inv_rev=None, quick=None,
+                lockstyles=None):
         """Called on the Tk thread with every status frame: `payload` is
         `char`'s frame as its map shows it (your other characters in the
         zone merged in), `meter` its damage meter."""
@@ -277,6 +280,12 @@ class WebServer:
             self.default_char = default_char
         v = self.viewer
         extra = {}
+        # Whether game commands are on (the PIN never leaves the PC).
+        extra['cmdOn'] = bool(self.game_commands is not None and self.game_commands.enabled())
+        # The quick use list with what's left (mogwatch_quickuse.py), only while commands are on.
+        extra['quick'] = list(quick or []) if extra['cmdOn'] else []
+        # Named lockstyle sets (mogwatch_lockstyle.py), also only while commands are on.
+        extra['lockstyles'] = list(lockstyles or []) if extra['cmdOn'] else []
         player = payload.get('player') or {}
         zone_id = player.get('zoneId')
         zone_id = int(zone_id) if isinstance(zone_id, (int, float)) else None
@@ -548,6 +557,15 @@ class RequestHandler(BaseHTTPRequestHandler):
             except OSError:
                 self._send(500, 'mogwatch_web.html is missing next to MogWatch.', 'text/plain')
             return
+        if url.path == '/cmds.js':
+            # Game commands on the page (mogwatch_web_cmds.js); it does nothing without the PIN.
+            script = os.path.join(owner.viewer.bundled_asset_dir(), 'mogwatch_web_cmds.js')
+            try:
+                with open(script, 'rb') as f:
+                    self._send(200, f.read(), 'text/javascript; charset=utf-8')
+            except OSError:
+                self._send(404, b'', 'text/plain')
+            return
         if url.path == '/icon.png':
             icon = os.path.join(owner.viewer.bundled_asset_dir(), 'mogwatch_icon.png')
             try:
@@ -631,6 +649,14 @@ class RequestHandler(BaseHTTPRequestHandler):
         elif url.path == '/api/watchlists':
             ok, message = owner.watch_lists_edit(body)
             self._send(200 if ok else 400, dict(owner.watch_get(), ok=ok, error=message))
+        elif url.path == '/api/gamecmd':
+            # Checked in mogwatch_gamecmd.py: local network only, the PIN, and
+            # what each command may be; the addon checks it all again.
+            if owner.game_commands is None:
+                self._send(403, {'ok': False, 'error': 'Game commands are off on the PC.'})
+            else:
+                status, reply = owner.game_commands.phone_request(body, self.client_address[0])
+                self._send(status, reply)
         elif url.path == '/api/meter/reset':
             if owner.on_meter_reset is not None:
                 owner.on_meter_reset(body.get('char') if isinstance(body.get('char'), str) else None)

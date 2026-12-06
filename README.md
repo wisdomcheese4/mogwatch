@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-140">New in 1.4.0</a> ·
   <a href="#new-in-131">New in 1.3.1</a> ·
   <a href="#new-in-130">New in 1.3.0</a> ·
   <a href="#new-in-121">New in 1.2.1</a> ·
@@ -21,6 +22,78 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.4.0
+
+### Game commands from MogWatch (PC and phone)
+- **[Game commands](#game-commands)**, **off until you turn them on** with a PIN: chat and answer tells, equip gear, use items (or keep a quick use list), answer party invites, target party members and set a lockstyle from the MogWatch window or your phone.
+- **Chat:** a message box under the chat log sends **Say**, **Party**, **Linkshell**, **Linkshell 2**, **Tell**, **Shout**, **Yell**, **Unity**, **Emote** and both **Assist** channels (J and E).
+- **Equip:** right-click a piece of gear in **Loot → Inventory** (tap it on a phone) and pick the slot, e.g. *Equip: Left ring*. Gear comes from your inventory or a wardrobe.
+- **Use an item:** food, medicine, warp rings and other usable items, the same way. Gear with charges (a Warp Ring) has to be equipped first, as in game.
+- **Party invites:** *"Shantotto invited you to a party."* shows above your party list, with **Accept** and **Decline**.
+- **Saved lockstyles:** wear the head, body, hands, legs and feet you want, press **Edit...** on the Inventory page (on a phone, open **Loot → Lockstyle**) and save the look under a name (*Scholar*, *Town*...). Pick it later and press **Set**: MogWatch puts those pieces on (`/equip`) and then locks the look (`/lockstyle on`), one command a second, so it takes a few seconds. If a lockstyle is already on, press **Off** first and give the game a little while before **Set** (it refuses to turn lockstyle back on right away). If a piece isn't in your inventory or a wardrobe, or your current job can't wear it, nothing is sent and MogWatch tells you which piece. You can also give a game equip set (Main menu → Equipment → Equip Set) a name, and Set uses `/lockstyleset`. Each character has its own list, and you can save looks from your phone too.
+- **Lock current look:** locks the look of whatever you're wearing right now (`/lockstyle on`).
+- Each tap runs the normal slash command once (`/p`, `/equip`, `/item`, `/join`, `/lockstyleset`...), exactly as if you typed it. The one exception is Set on a saved look: that single tap sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart. Nothing repeats, loops or runs on a timer.
+
+![Inventory with game commands: the lockstyle bar and the result of Set](docs/images/inventory-commands.png)
+
+<p align="center">
+  <img src="docs/images/phone-lockstyle.png" width="24%" alt="Phone: the Lockstyle page">
+  &nbsp;
+  <img src="docs/images/phone-inventory-bags.png" width="24%" alt="Phone: inventory with the bag dropdown">
+  &nbsp;
+  <img src="docs/images/phone-item.png" width="24%" alt="Phone: tapping a Warp Ring to equip or use it">
+  &nbsp;
+  <img src="docs/images/phone-invite.png" width="24%" alt="Phone: a party invite with Accept and Decline">
+</p>
+<p align="center"><sub>On a phone: Loot → Lockstyle · Inventory with the bag dropdown · tap an item to equip or use it · a party invite</sub></p>
+
+### Tells and chat
+- **Tells:** a new **Chat → Tells** page groups your tells by player, like text messages. Pick a player to see the whole conversation and answer from the box underneath.
+- **Unread count:** when a tell comes in, the **Chat** tab shows how many you haven't seen, e.g. *Chat (2)*. Opening Chat clears it.
+- **Reply:** the **Reply** button next to **Send** starts a tell to whoever last sent you one.
+- **Click a name to send a tell:** clicking a player's name in the chat log now starts a tell to them, ready to type, instead of searching for the name. (In the battle log, clicking a name still searches.)
+
+![Chat → Tells, one conversation per player](docs/images/tells.png)
+
+<p align="center">
+  <img src="docs/images/phone-chat-send.png" width="31%" alt="Phone: chat with the message box">
+  &nbsp;
+  <img src="docs/images/phone-tells.png" width="31%" alt="Phone: Chat → Tells">
+</p>
+<p align="center"><sub>On a phone: chat with the message box · Tells</sub></p>
+
+### Quick use
+- **Loot → Quick use** is your own list of items to use with one tap: food, medicine, warp rings and so on. Add one by right-clicking it in **Loot → Inventory** (tap it on a phone) and choosing **Add to quick use**.
+- Each item shows **how many you have left**, in red with *low* when you're down to 3 or fewer, and *none left* when you're out.
+- Every character has its own list. The page pops out into its own window like the other pages, and works on your phone too.
+
+![Loot → Quick use](docs/images/quickuse.png)
+
+<p align="center">
+  <img src="docs/images/phone-quickuse.png" width="31%" alt="Phone: Loot → Quick use">
+</p>
+<p align="center"><sub>Quick use on a phone</sub></p>
+
+### Party
+- **Target from the Party page:** click (or tap) a party member on the Party page to target them in game (`/target`).
+
+### Safety
+- Turn it on in game with `//mogwatch commands on <PIN>` (4 to 8 digits), then type the same PIN in **Menu → Game commands** on the PC. Phones ask for it the first time you send something.
+- The game runs nothing without the PIN, and 5 wrong PINs lock commands for a minute. Commands are only taken from your PC or your home network.
+- The addon now runs only MogWatch's own commands (Counter's buttons, reloading the addon) without the PIN. Anything else sent to it is ignored.
+- Everything above is part of game commands: reading tells and the unread count work any time, but sending a tell, using a quick use item and targeting need game commands on and the PIN.
+- Not included: moving items between bags, dropping items, lotting or passing, and widescan.
+
+### Inventory
+- Each bag is listed in the **same order as the game's sort**: usable items (crystals, food, medicine, scrolls) first, then weapons, then armor from head to feet, then everything else. Searching still sorts by name.
+- Items you can equip or use are shown in gold.
+- On a phone the bags are one dropdown above the list (with each bag's used slots, and the picked bag's free slots), so the list gets most of the screen. Lockstyle has its own page there, **Loot → Lockstyle**.
+
+### Updating
+- The addon has three new files, `modules/gamecmd.lua`, `modules/partytarget.lua` and `modules/lookset.lua`. **Install now** adds them, from 1.3.1 or 1.3.0. If you install by hand, copy the whole `mogwatch` folder from `MogWatch-Addon.zip`, `modules` included.
 
 ---
 
@@ -347,9 +420,9 @@ The **Chat** and **Battle** tabs each have a search bar that's always there, und
 - **Type words, a phrase or a name.** Capitals don't matter: `savage blade` finds *Savage Blade*. Every match is highlighted and the count shows next to the box (e.g. *12 matches*, or *3 of 12* once you're stepping through them).
 - **▲ Older / ▼ Newer** jump between matches; the current one is bright yellow. Pressing **Enter** in the box jumps to the newest match (**Shift+Enter** goes the other way), and **Esc** or **✕** clears the search.
 - **Show only matches** hides every line that doesn't match, including new lines as they come in. Untick it (or clear the search) to see everything again.
-- **Click a name to search it:** player names are underlined (your party and alliance, trusts and pets, and anyone who talks in chat). Click one and the search box fills in with that name.
+- **Click a name to search it** (battle log): player names are underlined (your party and alliance, trusts and pets, and anyone who talks). Click one and the search box fills in with that name. In the chat log, clicking a name starts a [tell](#game-commands) to them instead.
 - Searches look at the text of each line, not the timestamps. Chat and the battle log each keep their own search; it's cleared when you restart MogWatch.
-- On your phone or tablet it works the same way with touch: tap a name to search it, **▲** / **▼** to step, **Only matches** to filter, **✕** to clear.
+- On your phone or tablet it works the same way with touch: tap a name to search it (in the battle log; in chat it starts a tell), **▲** / **▼** to step, **Only matches** to filter, **✕** to clear.
 
 ### Damage meter
 
@@ -394,9 +467,38 @@ Under your target's HP bar:
 ![Treasure pool](docs/images/treasure.png)
 
 ### Inventory
-**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one. The bags fill in over a few seconds after you log in, then update as things change.
+**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change.
 
 ![Inventory search](docs/images/inventory.png)
+
+### Game commands
+Chat and tells, equip gear, use items and a quick use list, answer party invites, target party members and set a lockstyle from the MogWatch window or your phone. It's **off** until you turn it on:
+
+1. In game, pick a PIN of 4 to 8 digits and type `//mogwatch commands on <PIN>`.
+2. On the PC, open **Menu → Game commands**, tick **Let MogWatch send commands to the game**, type the same PIN and press **Save**.
+3. On a phone or tablet, the page asks for the PIN the first time you send something, and remembers it until you close the page.
+
+Then:
+- **Chat:** pick Say, Party, Linkshell, Linkshell 2, Tell (with a name), Shout, Yell, Unity, Emote or Assist (J or E) under the chat log, type, and press **Send** or Enter.
+- **Equip and use:** in **Loot → Inventory**, items you can equip or use are gold. Right-click one on the PC (tap it on a phone) and choose a slot to equip it to, or **Use**. Gear is equipped from your inventory or a wardrobe; items are used from your inventory (or temporary items). Gear with charges, like a Warp Ring, has to be equipped before you use it, as in game.
+- **Party invites:** when someone invites you, their name shows above your party list with **Accept** and **Decline**.
+- **Lockstyle:** on the Inventory page, press **Edit...** (on a phone everything is on its own page, **Loot → Lockstyle**). Under *Save what you're wearing* you see your head, body, hands, legs and feet; type a name like *Scholar* and press **Save look**. Later, pick *Scholar* and press **Set**: that one tap puts the pieces on (`/equip`, once each) and then locks the look (`/lockstyle on`). MogWatch never turns lockstyle off for you: if one is already on, press **Off** first and wait a little, because the game refuses to turn lockstyle back on right away (*You must wait longer before repeating that action*). The commands go one a second (the game drops lines typed together), so it takes a few seconds, and other commands wait until it's done. The pieces have to be in your inventory or a wardrobe and wearable on the job you're on; if one isn't, nothing is sent and MogWatch says which piece. Saving again under the same name replaces the look. You can also name a game equip set (Main menu → Equipment → Equip Set, 1 to 200) and Set uses `/lockstyleset`. **Off** turns lockstyle off, and **Lock current look** locks whatever you have on right now (`/lockstyle on`). Each character has its own list.
+- **Tells:** **Chat → Tells** keeps one conversation per player, and you can answer there. **Reply** under the chat log starts a tell to whoever last sent you one, and clicking a name in the chat log starts a tell to that player. A number on the **Chat** tab counts new tells you haven't seen.
+- **Quick use:** right-click a usable item in **Loot → Inventory** and choose **Add to quick use**. **Loot → Quick use** then lists them with **Use** buttons and how many you have left (*low* at 3 or fewer). Each character has its own list; pop it out to keep it on screen.
+- **Target a party member:** click a member on the Party page.
+
+![Chat with the message box: channel, message, Send and Reply](docs/images/chat-send.png)
+
+<img src="docs/images/lockstyle.png" align="right" width="380" alt="Lockstyles window: save what you're wearing, name a game equip set">
+
+The **Edit...** window on the Inventory page saves what you're wearing and lists your lockstyles: pick one in the bar and press **Set**.
+<br clear="right">
+
+![A party invite above the party list](docs/images/party-invite.png)
+
+Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
+
+Safety: the game runs nothing without the PIN; 5 wrong PINs lock commands for a minute; the phone page only takes commands from your home network; and the PIN is never sent to phones (they type it themselves). Turn it off any time with `//mogwatch commands off` or in **Menu → Game commands**.
 
 ### Playing more than one character
 Load MogWatch in each game window and one MogWatch window follows all of them. A **Characters** bar appears with a tab per character; each keeps its own chat, battle log, damage meter, treasure pool and inventory, and Counter commands go to the character on screen. When your characters are in the same zone, the map shows **all of them** (orange dots, with their names), and mobs any of them can see are merged so nothing shows twice. On multi-floor maps you see the floor of the character you've selected. On a phone or tablet, tap **⇄** next to the name to switch. With one character, none of this shows.
@@ -521,6 +623,8 @@ Names must match the zone name exactly, apart from capitals, including apostroph
 | `//mogwatch pair <code>` / `unpair` | Pair with, or forget, a viewer on another device |
 | `//mogwatch chatmode <N> on\|off` | Show or hide a chat mode in the relay |
 | `//mogwatch chatname <N> <label>` | Give a chat mode number a readable name |
+| `//mogwatch commands on <PIN>` | Turn on [game commands](#game-commands) from MogWatch with a PIN (4 to 8 digits) |
+| `//mogwatch commands off` | Turn game commands off |
 
 <details>
 <summary>Troubleshooting commands</summary>
@@ -590,7 +694,7 @@ You can also get to these from inside MogWatch: **Menu → Report a bug...** on 
 
 ## Building from source
 
-The viewer is a Python program using Tkinter, plus Pillow for map images. The phone/tablet server is `mogwatch_web.py` (Python's built-in HTTP server) and the page it serves is the single file `mogwatch_web.html`; the pairing QR code uses the small `qrcode` package.
+The viewer is a Python program using Tkinter, plus Pillow for map images. The phone/tablet server is `mogwatch_web.py` (Python's built-in HTTP server) and the page it serves is `mogwatch_web.html` with its game commands script `mogwatch_web_cmds.js`; the pairing QR code uses the small `qrcode` package.
 
 ```
 python viewer/mogwatch_viewer.py              # run it directly
@@ -626,7 +730,8 @@ MogWatch builds on a lot of community work:
 - **Techniques from other Windower addons** (no code copied): widescantool by **Mujihina** (far-away widescan names), InfoBar by **Kenshi** (entity types), DistancePlus by **Sammeh** (Windower's height axis).
 - **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions).
 - **Data:** the skillchain properties of trust and pet skills come from the skill table of **Ivaar**'s skillchains addon, used under its BSD licence (notice kept in `mogwatch.lua`).
-- **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller.
+- **Inventory sort order:** how the game's sort groups items follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
+- **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code).
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.
 

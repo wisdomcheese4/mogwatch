@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.3.1', run = function(mw) setfenv(1, mw)
+return { version = '1.4.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Commands and lifecycle events
 -- ---------------------------------------------------------------------------
@@ -2648,6 +2648,11 @@ windower.register_event('addon command', function(...)
         if config then
             pcall(function() settings:save() end)
         end
+        return
+    end
+
+    if sub == 'commands' then
+        game_commands.command(args[2], args[3])
         return
     end
 

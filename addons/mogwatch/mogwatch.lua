@@ -60,7 +60,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.3.1'
+_addon.version = '1.4.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 -- ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local MODULES = {
     'text', 'protocol', 'crypto', 'transport', 'bridge', 'connection', 'status', 'widescan',
-    'partymarkers', 'battle', 'treasure', 'inventory', 'gearstats', 'payload', 'counter', 'chat',
+    'partymarkers', 'battle', 'treasure', 'inventory', 'gamecmd', 'partytarget', 'lookset', 'gearstats', 'payload', 'counter', 'chat',
     'mainloop',
 }
 

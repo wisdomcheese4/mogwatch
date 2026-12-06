@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.3.1', run = function(mw) setfenv(1, mw)
+return { version = '1.4.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Connection management (mirrors the Ashita addon's bridge lifecycle)
 -- ---------------------------------------------------------------------------
@@ -262,6 +262,21 @@ local function queue_game_command(command)
 
     command = command:gsub('^%s+', ''):gsub('%s+$', '')
     if command == '' or #command > max_command_length then
+        return
+    end
+
+    -- Chat, equip, use, invites and lockstyle from the app: checked (PIN,
+    -- local network) and turned into a slash command in modules/gamecmd.lua.
+    if game_commands.handle_line(command) then
+        return
+    end
+    -- Anything else runs only if it's one of MogWatch's own commands.
+    if not game_commands.plain_allowed(command) then
+        if command_debug_enabled or not refused_note_shown then
+            refused_note_shown = true
+            print('MogWatch addon: ignored a line from the app that is not a MogWatch command '
+                .. '(game commands go through the PIN-checked path).')
+        end
         return
     end
 

@@ -35,7 +35,8 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 The skillchain properties and window timing of trust and pet skills come from the skill table of the **skillchains** addon by **Ivaar** (Copyright (c) 2017, Ivaar; BSD licence). Only the data is used, built into `mogwatch.lua` with the licence notice; the skillchains addon doesn't need to be installed.
 
 ## Platform and tools
-- **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors).
+- **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code.
+- **Inventory sort order:** how the game's sort groups items (usable items first, then weapons, then armor from head to feet) follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
 - The viewer is written in **Python** with **Tkinter**, uses **Pillow** for map images, and is packaged into `MogWatch.exe` with **PyInstaller**.
 
 ## Disclaimer

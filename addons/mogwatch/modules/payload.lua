@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.3.1', run = function(mw) setfenv(1, mw)
+return { version = '1.4.0', run = function(mw) setfenv(1, mw)
 -- How long each part of the last status frame took, so a slow frame can
 -- say what was slow (see the prerender handler in mainloop.lua).
 send_parts = {}
@@ -100,6 +100,10 @@ local function build_status()
         recasts = warmed_up and timed('recasts', battle.recasts) or nil,
         treasure = treasure.status(),
         inv = warmed_up and timed('inventory', inventory.frame) or nil,
+        -- Game commands from the app: on or off, the last outcome, and a
+        -- party invite waiting for an answer.
+        gameCmd = game_commands.status(),
+        look = game_commands.look_frame(),
         addonPath = windower.addon_path,
         addonVersion = _addon.version,
         counter = counter_data,

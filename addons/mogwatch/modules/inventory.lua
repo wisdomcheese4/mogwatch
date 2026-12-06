@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.3.1', run = function(mw) setfenv(1, mw)
+return { version = '1.4.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Shared bag reader (used by the Inventory tab and Counter)
 -- ---------------------------------------------------------------------------
@@ -102,14 +102,38 @@ inventory = (function()
     local gil, order = 0, {}
 
     local res_items
-    local function item_name(id)
+    local function item_res(id)
         if not res_items then
             local ok, r = pcall(require, 'resources')
             res_items = ok and r and r.items or {}
         end
-        local it = res_items[id]
-        return it and (it.english or it.name) or ('Item #' .. tostring(id))
+        return res_items[id]
     end
+    local function item_name(id, it)
+        return it and (it.english or it.en or it.name) or ('Item #' .. tostring(id))
+    end
+
+    -- Close to the game's own sort: usable items (crystals, food, medicine,
+    -- scrolls) first, then weapons (main, sub, ranged, ammo), then armor in
+    -- the equipment screen's order (head to feet), then everything else;
+    -- by item number within each group.
+    local SLOT_ORDER = { [0] = 0, [1] = 1, [2] = 2, [3] = 3, [4] = 4, [9] = 5, [11] = 6, [12] = 7, [5] = 8,
+                         [6] = 9, [13] = 10, [14] = 11, [15] = 12, [10] = 13, [7] = 14, [8] = 15 }
+    local function sort_key(id, it)
+        local group, sub = 4, 0
+        if it and it.category == 'Usable' then
+            group = 1
+        elseif it and (it.category == 'Weapon' or it.category == 'Armor') then
+            group = it.category == 'Weapon' and 2 or 3
+            sub = 19
+            for slot in pairs(game_commands.slot_set(it)) do
+                local o = SLOT_ORDER[slot]
+                if o and o < sub then sub = o end
+            end
+        end
+        return (group * 20 + sub) * 100000 + id
+    end
+    inventory_sort_key = sort_key
 
     local seen = {}          -- bag key -> the reader's stamp when last looked at
     local bag_info, bag_info_at = nil, -1e9
@@ -142,13 +166,22 @@ inventory = (function()
                     if type(it) == 'table' and it.id and it.id ~= 0 and it.id ~= 65535 then
                         used = used + 1
                         local n = tonumber(it.count) or 1
-                        list[#list + 1] = { item_name(it.id), n }
+                        local r = item_res(it.id)
+                        -- name, count, item number, what the app may offer
+                        -- ('e' equip, 'u' use), the slots it goes in, and
+                        -- where it sorts
+                        local acts = game_commands.item_actions(r)
+                        list[#list + 1] = { item_name(it.id, r), n, it.id, acts,
+                                            acts:find('e', 1, true) and game_commands.item_slots(r) or '',
+                                            k = sort_key(it.id, r) * 100 + i }
                         sig = (sig * 31 + it.id * 7 + n + i) % 2147483647
                     end
                 end
                 order[#order + 1] = key
                 if sigs[key] ~= sig then
                     sigs[key] = sig
+                    table.sort(list, function(a, b) return a.k < b.k end)
+                    for _, entry in ipairs(list) do entry.k = nil end
                     -- encoded once, then reused as is while it rides the frames
                     built[key] = protocol_freeze({ b = key, n = label, max = max, used = used, it = list })
                     queue[#queue + 1] = key
