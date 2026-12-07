@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.4.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- What this does, and what it never does
 --
@@ -27,7 +27,8 @@ local SEP = '\31'
 local MIN_GAP = 0.4           -- seconds between two commands (a double tap runs once)
 local MAX_FAILS, LOCK_FOR = 5, 60
 local fails, locked_until, last_run = 0, -1e9, -1e9
-local busy_until = -1e9       -- os.time() until a saved look's steps are done
+local busy_until = -1e9       -- os.time() until the last command's steps are done
+local busy_why = ''
 local result = { n = 0 }      -- the last request's outcome, for the app
 local frozen_status, status_sig = nil, nil
 local invite = nil            -- { name =, at = } while a party invite waits for an answer
@@ -169,12 +170,18 @@ end
 
 -- For other game-command files (lookset.lua).
 G.SLOT_ID, G.EQUIP_BAGS, G.find_in_bag, G.item_res, G.quoted_name = SLOT_ID, EQUIP_BAGS, find_in_bag, item_res, quoted_name
+G.clean_text = clean_text
 
--- What each action becomes: one command, or (lookset.lua) steps
--- { steps = { commands... }, gap = seconds, last_gap = seconds } -- typed
--- once each, in order, `gap` apart (`last_gap` before the last one). The
--- game takes one typed line per frame, so they must never go in together.
--- Other files add their own (partytarget.lua, lookset.lua).
+-- What each action becomes: one command, or steps
+-- { steps = { ... }, gap = seconds, last_gap = seconds, what = text,
+--   busy = text } -- run once each, in order, `gap` apart (`last_gap`
+-- before the last one). A step is a command to type, or a function that
+-- does one thing in the game (lot an item, move an item to a bag) and
+-- returns true, or false and why. The game takes one line per frame, so
+-- steps never go in together. `what` is what the app is told was done
+-- (else the typed commands); `busy` what other commands are told until
+-- the steps are done. Other files add their own (partytarget.lua,
+-- lookset.lua, lotpass.lua, bagmove.lua, toss.lua, widescancmd.lua).
 local build = {}
 G.actions = build
 
@@ -258,6 +265,12 @@ local function split(line)
 end
 
 local function run(command)
+    if type(command) == 'function' then
+        local ok, done, why = pcall(command)
+        if not ok then return false, done end
+        if done == false then return false, why end
+        return true
+    end
     if text_encoding then
         command = text_encoding.utf8_to_shiftjis(command)
     end
@@ -296,37 +309,47 @@ function G.handle_line(line)
         return finish(n, false, 'one command at a time, please.')
     end
     if os.time() < busy_until then
-        return finish(n, false, 'still putting on a saved look; try again in a few seconds.')
+        return finish(n, false, busy_why ~= '' and busy_why or 'still busy with the last command; try again in a few seconds.')
     end
     local maker = build[p[4]]
     if not maker then
         return finish(n, false, 'unknown game command: ' .. tostring(p[4]))
     end
-    local command, why = maker(p[5], p[6], p[7])
+    local command, why = maker(p[5], p[6], p[7], p[8])
     if not command then
         return finish(n, false, why)
     end
     last_run = now
     if p[4] == 'invite' then invite = nil end
     if type(command) == 'table' then
-        -- put on a saved look, then lock it (lookset.lua): asked for once by
-        -- the player. The first step goes now, each other one on its own
-        -- frame a little later (several typed lines in one frame get dropped
-        -- by the game, and can crash it).
+        -- several steps asked for once by the player (put on a saved look
+        -- and lock it, lot everything, move an item through the inventory).
+        -- The first step goes now, each other one on its own frame a little
+        -- later (several typed lines in one frame get dropped by the game,
+        -- and can crash it).
         local steps = command.steps or {}
         if #steps == 0 then return finish(n, false, 'nothing to do') end
         local ok, err = run(steps[1])
         if not ok then
-            return finish(n, false, 'the game did not take the command: ' .. tostring(err))
+            return finish(n, false, (type(steps[1]) == 'function' and '' or 'the game did not take the command: ')
+                                    .. tostring(err))
         end
         local at, gap = 0, tonumber(command.gap) or 1
         for i = 2, #steps do
             at = at + (i == #steps and (tonumber(command.last_gap) or gap) or gap)
             local c = steps[i]
-            coroutine.schedule(function() run(c) end, at)
+            coroutine.schedule(function()
+                local ok2, err2 = run(c)
+                if not ok2 and type(c) == 'function' then windower.add_to_chat(207, 'MogWatch: ' .. tostring(err2)) end
+            end, at)
         end
-        busy_until = os.time() + math.ceil(at) + 1
-        return finish(n, true, table.concat(steps, ', '))
+        if #steps > 1 then
+            busy_until = os.time() + math.ceil(at) + 1
+            busy_why = command.busy or 'still busy with the last command; try again in a few seconds.'
+        end
+        local typed = {}
+        for _, c in ipairs(steps) do if type(c) == 'string' then typed[#typed + 1] = c end end
+        return finish(n, true, command.what or table.concat(typed, ', '))
     end
     local ok, err = run(command)
     if not ok then

@@ -42,7 +42,9 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.4.0'
+MOGWATCH_VERSION = '1.5.0'
+ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
+ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
 # Fill in once the repo exists -- e.g. 'yourname/mogwatch'. Update checks
 # are skipped entirely (no network call, no error) if this is left as the
@@ -92,6 +94,17 @@ import mogwatch_tells as tells
 import mogwatch_quickuse as quickuse
 import mogwatch_partytarget as partytarget
 import mogwatch_lockstyle as lockstyle
+import mogwatch_dialogs as dialogs
+import mogwatch_icons as icons
+import mogwatch_lotpass as lotpass
+import mogwatch_bagmove as bagmove
+import mogwatch_widescan as widescan
+import mogwatch_autosort as autosort
+import mogwatch_popups as popups
+import mogwatch_layouts as layouts
+import mogwatch_frontpage as frontpage
+import mogwatch_addonfix as addonfix
+import mogwatch_countericons as countericons
 from mogwatch_stats import GEAR_STAT_ROWS, STAT_NAMES, stats_rows  # noqa: F401
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
@@ -352,11 +365,15 @@ def udp_listener(port, out_queue, stop_event):
     out_queue.put(('status_text', 'Listening on UDP %d ...' % port))
     while not stop_event.is_set():
         try:
-            data, _addr = sock.recvfrom(65535)
+            data, addr = sock.recvfrom(65535)
         except socket.timeout:
             continue
         except OSError:
             break
+        if data.startswith(addonfix.WAITING_TAG):
+            # an addon on this PC waiting for its files (mogwatch_addonfix.py)
+            addonfix.note_waiting(addonfix.parse_waiting(data, addr))
+            continue
         try:
             message_type, payload = decode_frame(data)
         except DecodeError as exc:
@@ -969,8 +986,11 @@ CREDITS_TEXT = (
     "Map calibration: the community map.ini, built by the FFXI community "
     "and maintained by KenshiDRK.\n\n"
     "Techniques from the Windower addons widescantool (Mujihina), InfoBar "
-    "(Kenshi), and DistancePlus (Sammeh). Built on Windower, Python, "
-    "Tkinter, Pillow, and PyInstaller.\n\n"
+    "(Kenshi), and DistancePlus (Sammeh). Item icons read from your game "
+    "files, an idea from Equipviewer (Tako and Rubenator). Saved pop-out "
+    "layouts and the front page: ideas from Asura.Hinox (FFXIAH). Auto "
+    "sort: an idea from Treasury (Ihina). Built on "
+    "Windower, Python, Tkinter, Pillow, and PyInstaller.\n\n"
     "FINAL FANTASY XI is a registered trademark of Square Enix Holdings "
     "Co., Ltd. MogWatch is a fan-made tool, not affiliated with Square Enix.")
 
@@ -1407,15 +1427,13 @@ class WatchListWindow(tk.Toplevel):
             self._changed()
 
     def _save_as(self):
-        name = simpledialog.askstring('Save Watch List', 'Name for this list:', parent=self,
-                                      initialvalue=self.list_var.get())
+        name = dialogs.ask_string(self, 'Save Watch List', 'Name for this list:', self.list_var.get())
         if not name or not name.strip():
             return
         lists = load_watch_lists()
         lists[name.strip()] = sorted(self.names, key=str.lower)
         if not save_watch_lists(lists):
-            messagebox.showerror('Save Watch List', 'Could not write %s' % watch_lists_path(),
-                                 parent=self)
+            dialogs.show_error(self, 'Save Watch List', 'Could not write %s' % watch_lists_path())
             return
         self._refresh_lists()
         self.list_var.set(name.strip())
@@ -1423,8 +1441,7 @@ class WatchListWindow(tk.Toplevel):
     def _delete(self):
         name = self.list_var.get()
         lists = load_watch_lists()
-        if name in lists and messagebox.askyesno('Delete List', 'Delete saved list "%s"?' % name,
-                                                 parent=self):
+        if name in lists and dialogs.ask_yes_no(self, 'Delete List', 'Delete saved list "%s"?' % name):
             del lists[name]
             save_watch_lists(lists)
             self._refresh_lists()
@@ -1628,6 +1645,7 @@ class MapView(tk.Frame):
         self._paint_follow()
 
         key_box = overlay(relx=1.0, rely=1.0, x=-8, y=-8, anchor='se')
+        self.key_box = key_box
         for text, color in (('● claimed by others', DOT_CLAIMED_OTHER),
                             ('● your target', DOT_TARGET),
                             ('○ widescan result', MUTED),
@@ -1664,8 +1682,8 @@ class MapView(tk.Frame):
         if not looks_like_maps_folder(folder) and looks_like_maps_folder(os.path.join(folder, 'Maps')):
             folder = os.path.join(folder, 'Maps')
         if not looks_like_maps_folder(folder):
-            if not messagebox.askyesno('Maps folder', 'That folder has no map.ini and hardly any map '
-                                       'images. Use it anyway?', parent=self):
+            if not dialogs.ask_yes_no(self, 'Maps folder', 'That folder has no map.ini and hardly any map '
+                                      'images. Use it anyway?'):
                 return
         set_maps_folder(folder)
         if self.on_maps_folder_change is not None:
@@ -1783,7 +1801,7 @@ class MapView(tk.Frame):
 
     def _show_options_menu(self):
         btn = self.options_btn
-        self.options_menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        popups.popup_under(self.options_menu, btn)
 
     def _update_watch_button(self):
         n = len(self._watch_names)
@@ -1905,9 +1923,8 @@ class MapView(tk.Frame):
         entry = self._current_map_entry()
         if entry is None:
             return
-        if not messagebox.askyesno('Clear Calibration',
-                                   'Remove all calibration points for %s?' % entry['label'],
-                                   parent=self):
+        if not dialogs.ask_yes_no(self, 'Clear Calibration',
+                                  'Remove all calibration points for %s?' % entry['label']):
             return
         self._calibrations[entry['path']] = []
         self._offsets[entry['path']] = (0.0, 0.0)
@@ -3488,8 +3505,8 @@ class CounterView(tk.Frame):
         self._send('counter unfocus')
 
     def _clear_all(self):
-        if messagebox.askyesno(
-                'Clear All Tracking',
+        if dialogs.ask_yes_no(
+                self, 'Clear All Tracking',
                 'This clears Item Drops, Personal Drops and '
                 'Key Items entirely (only Equipped Ammo is unaffected, '
                 'since it auto-tracks from what you have equipped). '
@@ -3635,6 +3652,10 @@ class CounterView(tk.Frame):
             if tracked_value is not None:
                 fg_color = self._check_flash(key, name, tracked_value)
 
+            if key != 'keyItems':      # the item's icon (key items aren't items)
+                countericons.add(row, item, getattr(self, 'icon_for', None), PANEL_BG,
+                                 (lambda e, n=name: self._open_item_menu(e, n, resettable, removable))
+                                 if (removable or resettable) else None)
             label = tk.Label(row, text=text, bg=PANEL_BG, fg=fg_color, font=(UI_FONT, 9),
                               anchor='w', cursor='hand2' if (removable or resettable) else '')
             label.pack(side='left', fill='x', expand=True)
@@ -3686,7 +3707,7 @@ class CounterView(tk.Frame):
         if removable:
             menu.add_command(label='Remove',
                               command=lambda: self._send('counter remove %s' % item_name))
-        menu.tk_popup(event.x_root, event.y_root)
+        popups.popup_at(menu, event.x_root, event.y_root, self)
 
 
 
@@ -4521,6 +4542,14 @@ class TreasureView(tk.Frame):
         self.party = []           # names who can lot (not trusts)
         self.received = time.monotonic()
         self._sig = None
+        # Added by other files: icon_for(item id) -> image or None
+        # (mogwatch_icons.py); row_hook(canvas, entry, y, width) draws Lot /
+        # Pass on each item, keeping right_reserve pixels free at the right
+        # (mogwatch_lotpass.py); extra_sig() redraws when it changes.
+        self.icon_for = None
+        self.row_hook = None
+        self.right_reserve = 0
+        self.extra_sig = None
         self._tick()
 
     def update_payload(self, payload):
@@ -4603,8 +4632,9 @@ class TreasureView(tk.Frame):
         # Everything except the countdowns: the list is only rebuilt when this
         # changes. The countdowns are changed in place each second.
         sig = repr(([(e.get('slot'), e.get('name'), e.get('count'), e.get('hi'), e.get('hilot'), e.get('lots'),
-                      left is not None) for e, left in rows],
-                    [(r.get('name'), r.get('winner')) for r in self.recent], self.party, self.pool is None))
+                      left is not None, e.get('item')) for e, left in rows],
+                    [(r.get('name'), r.get('winner')) for r in self.recent], self.party, self.pool is None,
+                    self.extra_sig() if self.extra_sig else None))
         c = self.canvas
         if sig == self._sig:
             for item, i in self._clocks:
@@ -4622,11 +4652,12 @@ class TreasureView(tk.Frame):
         width = max(self._width or c.winfo_width(), 120)
         y = [8]
 
-        def line(text, style, x_extra=0):
+        def line(text, style, x_extra=0, reserve=0):
             font, color, indent, above = self.STYLES[style]
             y[0] += above
             x = 10 + indent + x_extra
-            item = c.create_text(x, y[0], anchor='nw', text=text, font=font, fill=color, width=max(40, width - x - 10))
+            item = c.create_text(x, y[0], anchor='nw', text=text, font=font, fill=color,
+                                 width=max(40, width - x - 10 - reserve))
             return item
 
         def below(item):
@@ -4638,7 +4669,15 @@ class TreasureView(tk.Frame):
         elif not pool:
             below(line('The treasure pool is empty.', 'empty'))
         for i, (e, left) in enumerate(rows):
-            name = line(e.get('name') or '?', 'item')
+            icon = self.icon_for(e.get('item')) if self.icon_for and e.get('item') else None
+            clock_w = c.tk.call('font', 'measure', (UI_FONT, 12, 'bold'), '00:00') + 20 if left is not None else 0
+            name = line(e.get('name') or '?', 'item', x_extra=38 if icon else 0,
+                        reserve=self.right_reserve + (clock_w if self.right_reserve else 0))
+            row_top = y[0]
+            if icon:
+                c.create_image(10, row_top - 4, anchor='nw', image=icon)
+            if self.row_hook:
+                self.row_hook(c, e, row_top, width)
             if left is not None:
                 x = c.bbox(name)[2] + 14
                 clock = c.create_text(x, y[0], anchor='nw', text=self.countdown(left),
@@ -4646,8 +4685,11 @@ class TreasureView(tk.Frame):
                 self._clocks.append((clock, i))
                 # leave room for the widest time so "until it drops" never moves
                 x2 = x + c.tk.call('font', 'measure', (UI_FONT, 12, 'bold'), '00:00') + 6
-                c.create_text(x2, y[0] + 3, anchor='nw', text='until it drops', font=(UI_FONT, 10), fill=MUTED)
+                if not self.right_reserve or x2 + c.tk.call('font', 'measure', (UI_FONT, 10), 'until it drops')                         <= width - self.right_reserve - 4:
+                    c.create_text(x2, y[0] + 3, anchor='nw', text='until it drops', font=(UI_FONT, 10), fill=MUTED)
             below(name)
+            if icon:
+                y[0] = max(y[0], row_top + 30)
             for text, tag in self.lot_lines(e, self.party):
                 below(line(text, tag))
         if self.recent:
@@ -4671,8 +4713,9 @@ class InventoryView(tk.Frame):
     Case, Wardrobes) with its free slots, and a search across all of them."""
 
     def __init__(self, master, get_store, game_cmds=None, current_char=None, open_settings=None, quick_use=None,
-                 lockstyle_names=None):
+                 lockstyle_names=None, icons=None):
         super().__init__(master, bg=BG)
+        self.icons = icons              # item icons (mogwatch_icons.TkIcons), or None
         self.get_store = get_store      # returns the inventory of the character on screen
         self.game_cmds = game_cmds      # equip, use and lockstyle (mogwatch_gamecmd.py)
         self.quick_use = quick_use      # Add to / Remove from quick use (mogwatch_quickuse.py)
@@ -4699,6 +4742,8 @@ class InventoryView(tk.Frame):
             names = lockstyle_names or lockstyle.LockstyleNames(load_viewer_settings, save_viewer_settings)
             self.lockstyle = lockstyle.LockstyleBar(self, game_cmds, names, self.current_char, open_settings)
             self.lockstyle.pack(fill='x', padx=10, pady=(0, 6))
+            autosort.attach(self, head, game_cmds, self.current_char, open_settings or (lambda: None),
+                            self._picked_bag, self.lockstyle.result.show)
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
@@ -4717,7 +4762,13 @@ class InventoryView(tk.Frame):
         self.bags.bind('<<TreeviewSelect>>', lambda e: self._fill_items())
         right = tk.Frame(body, bg=BG)
         right.pack(side='left', fill='both', expand=True, padx=(10, 0))
-        self.items = ttk.Treeview(right, columns=('count', 'bag'), show='headings', selectmode='browse')
+        if icons is not None:
+            ttk.Style(self).configure('Icons.Treeview', rowheight=24, indent=0)
+        self.items = ttk.Treeview(right, columns=('count', 'bag'), show='tree headings' if icons else 'headings',
+                                  selectmode='browse', style='Icons.Treeview' if icons else 'Treeview')
+        if icons is not None:
+            self.items.heading('#0', text='')
+            self.items.column('#0', width=50, minwidth=50, stretch=False)
         self.items.heading('count', text='Count')
         self.items.heading('bag', text='Bag')
         self.items['columns'] = ('name', 'count', 'bag')
@@ -4783,6 +4834,10 @@ class InventoryView(tk.Frame):
             self.empty.config(text=('Still receiving %d bag%s...' % (missing, '' if missing == 1 else 's'))
                               if missing else '')
 
+    def _picked_bag(self):
+        sel = self.bags.selection()
+        return sel[0] if sel and sel[0] != '__all__' else None
+
     def _fill_items(self):
         store = self.get_store()
         sel = self.bags.selection()
@@ -4794,8 +4849,10 @@ class InventoryView(tk.Frame):
         self.items.delete(*self.items.get_children())
         for i, (name, count, bag) in enumerate(rows):
             info = gamecmd.item_actions(found[i]['entry'])
+            entry = found[i]['entry']
+            image = self.icons.get(entry[2], 22) if self.icons is not None and len(entry) > 2 else None
             self.items.insert('', 'end', iid=str(i), values=(name, count, bag),
-                              tags=('act',) if info and info[1] else ())
+                              tags=('act',) if info and info[1] else (), **({'image': image} if image else {}))
         if query.strip():
             total = sum(c for _n, c, _b in rows)
             self.result_label.config(text='No matches' if not rows else
@@ -4816,17 +4873,21 @@ class InventoryView(tk.Frame):
         self.items.selection_set(iid)
         row = self._rows[int(iid)]
         if not self.game_cmds.enabled():
-            self.lockstyle.result.show('Turn on game commands (Menu > Game commands) to equip or use items.', False)
+            self.lockstyle.result.show('Turn on game commands (Menu > Game commands) to equip, use, move or toss '
+                                       'items.', False)
             return 'break'
         menu = gamecmd.item_menu(self, self.game_cmds, self.current_char, row['b'], row['entry'],
                                  self.lockstyle.result.show)
+        have = {b['b'] for b in multi.inventory_bags(self.get_store()) if b['it'] is not None}
+        menu = bagmove.add_menu_items(self, menu, self.game_cmds, self.current_char, row['b'], row['entry'],
+                                      self.lockstyle.result.show, have)
         if self.quick_use is not None:
             menu = quickuse.add_menu_items(self, menu, self.quick_use, self.current_char(), row['entry'],
                                            self.lockstyle.result.show)
         if menu is None:
             return 'break'
         try:
-            menu.tk_popup(event.x_root, event.y_root)
+            popups.popup_at(menu, event.x_root, event.y_root, self)
         finally:
             menu.grab_release()
         return 'break'
@@ -4952,7 +5013,7 @@ class PhoneDialog(tk.Toplevel):
             ok, error = self.app._start_web()
             if not ok:
                 self.enabled_var.set(False)
-                messagebox.showerror('Phone & tablet', error, parent=self)
+                dialogs.show_error(self, 'Phone & tablet', error)
             settings['webEnabled'] = ok
         else:
             self.app._stop_web()
@@ -4963,8 +5024,8 @@ class PhoneDialog(tk.Toplevel):
     def _new_code(self):
         if self.app.web is None:
             return
-        if messagebox.askyesno('New code', 'Make a new code? Every phone and tablet that is '
-                               'connected now will have to connect again.', parent=self):
+        if dialogs.ask_yes_no(self, 'New code', 'Make a new code? Every phone and tablet that is '
+                              'connected now will have to connect again.'):
             self.app.web.new_code()
             self._render()
 
@@ -5198,8 +5259,7 @@ class UpdateDialog(tk.Toplevel):
             try:
                 mogwatch_update.relaunch(sys.executable, sys.argv[1:])
             except OSError as exc:
-                messagebox.showinfo('MogWatch', 'MogWatch was updated. Please start it again (%s).' % exc,
-                                    parent=self)
+                dialogs.show_info(self, 'MogWatch', 'MogWatch was updated. Please start it again (%s).' % exc)
             self.app.on_close()
         self.after(2500 if not reloaded else 1500, restart)
 
@@ -5253,6 +5313,12 @@ class ViewerApp:
             self.game_cmds.local_actions[action] = (
                 lambda char, args, a=action: self.lockstyle_names.phone_action(char or self._current_char_key(), a, args))
         self.tellbooks = {}      # character key -> tells.TellBook (Chat > Tells, the Chat tab's unread count)
+        # Item icons (mogwatch_icons.py): read from the game's own files once
+        # per item and kept as PNGs in the icons folder next to MogWatch.
+        self._ffxi_path = None
+        self.icon_store = icons.IconStore(os.path.join(app_dir(), 'icons'), lambda: self._ffxi_path,
+                                          lambda: load_viewer_settings().get('addonPath'))
+        self.tk_icons = icons.TkIcons(self.icon_store)
 
         # -- Header: title, connection status, stay-on-top ----------------
         header = tk.Frame(root, bg=BG)
@@ -5269,10 +5335,19 @@ class ViewerApp:
             bg=BG, fg=MUTED, selectcolor=PANEL_BG, activebackground=BG,
             activeforeground=TEXT, font=(UI_FONT, 8),
         ).pack(side='right')
+        # Saved pop-out layouts (mogwatch_layouts.py) and the front page
+        # with four panels (mogwatch_frontpage.py).
+        self.layouts = layouts.PopoutLayouts(self, load_viewer_settings, save_viewer_settings)
+        self.front = frontpage.FrontPage(self, load_viewer_settings, save_viewer_settings)
+        self.layouts_dialog = None
         self.app_menu = tk.Menu(root, tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD,
-                                activeforeground=BG, bd=1, relief='solid', font=(UI_FONT, 9))
+                                activeforeground=BG, bd=1, relief='solid', font=(UI_FONT, 9),
+                                selectcolor=GOLD_LIGHT)
         self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
         self.app_menu.add_command(label='Game commands...', command=self._show_game_commands)
+        self.app_menu.add_checkbutton(label='Front page (Home tab)', variable=self.front.on_var,
+                                      command=self.front.toggle)
+        self.app_menu.add_command(label='Pop-out layouts...', command=self._show_layouts)
         self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
         self.app_menu.add_separator()
         self.app_menu.add_command(label='Report a bug...', command=lambda: self._open_feedback('bug'))
@@ -5352,6 +5427,8 @@ class ViewerApp:
         for key in ('player', 'target') + self.TAB_KEYS:
             self._dock(key)
         self.party_slot = self.slots['party']   # older name
+        self.front.start()
+        self.root.after(300, self.layouts.restore_last)
 
         self.thread = threading.Thread(
             target=udp_listener, args=(self.port, self.queue, self.stop_event),
@@ -5381,17 +5458,23 @@ class ViewerApp:
 
     def _show_app_menu(self):
         btn = self.menu_btn
-        self.app_menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        popups.popup_under(self.app_menu, btn)
+
+    def _show_layouts(self):
+        if self.layouts_dialog is not None and self.layouts_dialog.winfo_exists():
+            self.layouts_dialog.lift()
+            return
+        origin = self._origin()
+        self.layouts_dialog = layouts.LayoutsDialog(self.root, self.layouts)
+        dialogs.place_over(self.layouts_dialog, origin)
 
     def _make_shortcut(self):
         ok, message = create_desktop_shortcut()
-        (messagebox.showinfo if ok else messagebox.showerror)('Desktop shortcut', message,
-                                                             parent=self.root)
+        (dialogs.show_info if ok else dialogs.show_error)(self._origin(), 'Desktop shortcut', message)
 
     def _show_credits(self):
-        messagebox.showinfo('About MogWatch',
-                            'MogWatch %s\n\n%s' % (MOGWATCH_VERSION, CREDITS_TEXT),
-                            parent=self.root)
+        dialogs.show_info(self._origin(), 'About MogWatch',
+                          'MogWatch %s\n\n%s' % (MOGWATCH_VERSION, CREDITS_TEXT))
 
     # -- Phones and tablets ------------------------------------------------
 
@@ -5422,6 +5505,7 @@ class ViewerApp:
         self.web.chat_colors = dict(self.chat_style.colors)
         self.web.battle_colors = dict(self.battle_style.colors)
         self.web.on_meter_reset = lambda char: self.queue.put(('meter_reset', char))
+        self.web.icon_png = self.icon_store.png
         self.web.get_inventory = self._web_inventory
         self.web.game_commands = self.game_cmds
         if not self.web.start():
@@ -5513,13 +5597,26 @@ class ViewerApp:
         if self.game_cmds_dialog is not None and self.game_cmds_dialog.winfo_exists():
             self.game_cmds_dialog.lift()
             return
+        origin = self._origin()
         self.game_cmds_dialog = gamecmd.GameCommandsDialog(self.root, self.game_cmds)
+        dialogs.place_over(self.game_cmds_dialog, origin)
+
+    def _origin(self):
+        """The window the player is using now (where a click came from): a
+        pop-out or the main window. Dialogs open centred over it."""
+        try:
+            w = self.root.focus_get()
+            return w.winfo_toplevel() if w is not None else self.root
+        except (tk.TclError, KeyError):
+            return self.root
 
     def _show_phone_dialog(self):
         if self.phone_dialog is not None and self.phone_dialog.winfo_exists():
             self.phone_dialog.lift()
             return
+        origin = self._origin()
         self.phone_dialog = PhoneDialog(self.root, self)
+        dialogs.place_over(self.phone_dialog, origin)
 
     def _offer_shortcut_once(self):
         """First launch of the .exe on a PC: offer a desktop shortcut, once.
@@ -5533,10 +5630,9 @@ class ViewerApp:
         save_viewer_settings(settings)
         if os.path.exists(desktop_shortcut_path()):
             return
-        if messagebox.askyesno('Desktop shortcut',
-                               'Add a MogWatch shortcut to your desktop?\n\n'
-                               '(You can also do this later from Menu at the top right.)',
-                               parent=self.root):
+        if dialogs.ask_yes_no(self.root, 'Desktop shortcut',
+                              'Add a MogWatch shortcut to your desktop?\n\n'
+                              '(You can also do this later from Menu at the top right.)'):
             self._make_shortcut()
 
     def _start_update_check(self):
@@ -5572,8 +5668,10 @@ class ViewerApp:
         replaced mogwatch.lua: the new mogwatch.lua waits in game until its
         module files are there. This MogWatch carries them and adds them to
         any addon folder whose mogwatch.lua is this version (the addon then
-        reloads by itself). Checks for a few minutes, in case the game
-        starts after MogWatch."""
+        reloads by itself). The folder comes from the waiting addon itself,
+        a search of the drives, or the places MogWatch already knows
+        (mogwatch_addonfix.py). Keeps checking for as long as MogWatch is
+        open, and says so if a file can't be written."""
         if mogwatch_update is None:
             return
         source = self._addon_modules_source()
@@ -5582,21 +5680,50 @@ class ViewerApp:
             return
 
         def worker():
-            deadline = time.time() + 600
+            searched, next_search, told = [], 0.0, set()
             while not self.stop_event.is_set():
-                folders = ([load_viewer_settings().get('addonPath')] + mogwatch_update.windower_addon_dirs()
-                           + self._addon_dir_candidates())
+                known = ([load_viewer_settings().get('addonPath')] + mogwatch_update.windower_addon_dirs()
+                         + self._addon_dir_candidates())
+                if time.monotonic() >= next_search:
+                    # only while no addon folder MogWatch knows is whole and
+                    # up to date (then there's nothing to look for)
+                    whole = any(f and not addonfix.check(f, MOGWATCH_VERSION) for f in known)
+                    if not whole and not addonfix.waiting_folders():
+                        try:
+                            searched = addonfix.search_drives()
+                        except Exception:
+                            pass
+                    next_search = time.monotonic() + ADDON_SEARCH_EVERY
+                folders = addonfix.waiting_folders() + known + searched
+                failed = []
                 try:
-                    fixed = mogwatch_update.repair_addon(folders, MOGWATCH_VERSION, modules)
+                    fixed = mogwatch_update.repair_addon(folders, MOGWATCH_VERSION, modules, failed)
                 except Exception:
                     fixed = []
                 for folder, names in fixed:
                     self.queue.put(('status_text', 'Added the MogWatch addon\'s new files (%d) to %s. '
                                     'The addon starts by itself in a few seconds.' % (len(names), folder)))
-                if time.time() > deadline:
-                    return
-                self.stop_event.wait(10)
+                by_folder = {}
+                for folder, name, why in failed:
+                    by_folder.setdefault(folder, []).append((name, why))
+                for folder, items in by_folder.items():
+                    key = (folder, tuple(items))
+                    if key not in told:      # once per problem, not every few seconds
+                        told.add(key)
+                        self.queue.put(('addon_repair_failed', (folder, items)))
+                self.stop_event.wait(ADDON_REPAIR_EVERY)
         threading.Thread(target=worker, daemon=True).start()
+
+    def _addon_repair_failed(self, value):
+        """A file the waiting addon needs couldn't be written: say which, and
+        what to do."""
+        folder, items = value
+        names = ', '.join('modules/%s (%s)' % (n, why) for n, why in items[:6])
+        dialogs.show_error(self.root, 'MogWatch addon update',
+                           'MogWatch couldn\'t add the addon\'s new files to\n%s\n\n%s\n\n'
+                           'Close MogWatch and start it once with "Run as administrator", or unzip '
+                           'MogWatch-Addon.zip from the MogWatch download page into Windower\'s addons '
+                           'folder.' % (folder, names))
 
     def _remember_addon_path(self, payload):
         """Saves where the addon is, so a later update can find it even
@@ -5631,7 +5758,9 @@ class ViewerApp:
         if getattr(self, 'update_dialog', None) is not None and self.update_dialog.winfo_exists():
             self.update_dialog.lift()
             return
+        origin = self._origin()
         self.update_dialog = UpdateDialog(self.root, self, release)
+        dialogs.place_over(self.update_dialog, origin)
 
     def _show_update_notice(self, release):
         if getattr(self, '_update_notice', None) is not None:
@@ -5677,6 +5806,7 @@ class ViewerApp:
 
     def _setup_style(self):
         apply_theme(self.root)
+        popups.install(self.root)      # lists and menus open by their box (mogwatch_popups.py)
 
     def _panel(self, title):
         outer = tk.Frame(self.content_area, bg=BG)
@@ -5725,9 +5855,12 @@ class ViewerApp:
             view = MapView(parent)
             view.on_watch_change = self._watch_changed_on_pc
             view.on_maps_folder_change = self._maps_folder_changed
+            widescan.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands)
             return view
         if key == 'counter':
-            return CounterView(parent, self.command_target)
+            view = CounterView(parent, self.command_target)
+            view.icon_for = lambda item_id: self.tk_icons.get(item_id, countericons.SIZE)
+            return view
         if key == 'chat':
             view = ChatView(parent, history=self.chat_history, style=self.chat_style, time_style=self.time_style,
                             names=self.player_names)
@@ -5761,11 +5894,16 @@ class ViewerApp:
         if key == 'healer':
             return HealerView(parent)
         if key == 'treasure':
-            return TreasureView(parent)
+            view = TreasureView(parent)
+            view.icon_for = lambda item_id: self.tk_icons.get(item_id, 32)
+            lotpass.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands,
+                           lambda: self.roster.current.name)
+            return view
         if key == 'inventory':
             return InventoryView(parent, lambda: self.roster.current.inventory, game_cmds=self.game_cmds,
                                  current_char=self._current_char_key, open_settings=self._show_game_commands,
-                                 quick_use=self.quick_use, lockstyle_names=self.lockstyle_names)
+                                 quick_use=self.quick_use, lockstyle_names=self.lockstyle_names,
+                                 icons=self.tk_icons if self.icon_store.available() else None)
         raise KeyError(key)
 
     def _clear_slot(self, key):
@@ -5782,6 +5920,7 @@ class ViewerApp:
         self.views[key] = view
         self._feed_latest(key)
         self._update_popout_button()
+        self.layouts.changed()
 
     def _pop_out(self, key):
         self._clear_slot(key)
@@ -5799,6 +5938,7 @@ class ViewerApp:
             on_close=lambda: self._dock(key), scroll=key in ('player', 'target'))
         self._feed_latest(key)
         self._update_popout_button()
+        self.layouts.watch(self.popouts[key])
 
     def _toggle_popout(self, key):
         popout = self.popouts.get(key)
@@ -5887,11 +6027,11 @@ class ViewerApp:
         self._drag_moved = False
 
     def _tab_drag(self, event):
-        if self._drag_tab is None:
-            return
+        if self._drag_tab is None or self._tab_key(self._drag_tab) is None:
+            return   # the Home tab stays where it is
         target = self._tab_under(event.x, event.y)
-        if target is None:
-            return
+        if target is None or self._tab_key(self.notebook.tabs()[target]) is None:
+            return   # and nothing goes in front of it
         if target != self.notebook.index(self._drag_tab):
             self.notebook.insert(target, self._drag_tab)
             self.notebook.config(cursor='fleur')
@@ -5973,6 +6113,8 @@ class ViewerApp:
                         self.apply_payload(value)
                     elif kind == 'update_available':
                         self._on_update_available(value)
+                    elif kind == 'addon_repair_failed':
+                        self._addon_repair_failed(value)
                     elif kind == 'meter_reset':
                         self._reset_meter(value)
                     elif kind == 'watch_names':
@@ -6003,6 +6145,8 @@ class ViewerApp:
         character at a time; the others keep collecting in the background."""
         char, new = self.roster.add(payload)
         self._remember_addon_path(payload)
+        if isinstance(payload.get('ffxiPath'), str) and payload['ffxiPath']:
+            self._ffxi_path = payload['ffxiPath']
         self.game_cmds.feed(char.key, payload.get('gameCmd'))
         if self._tellbook(char.key).feed(payload.get('chat'), count_unread=True):
             self._update_chat_badge()
@@ -6070,6 +6214,7 @@ class ViewerApp:
                     'tells', 'quickuse'):
             self._rebuild_view(key)
         self._update_chat_badge()
+        self.front.rebuild()
         if current.payload is not None:
             self._show_payload(dict(current.payload, chat=[], battle=[]))
 
@@ -6100,6 +6245,7 @@ class ViewerApp:
             self._feed(key, payload)
         map_payload = self.roster.map_payload()
         self._feed('map', dict(map_payload, chat=[], battle=[]) if map_payload is not None else payload)
+        self.front.feed(payload, map_payload)
 
     def on_close(self):
         self.stop_event.set()

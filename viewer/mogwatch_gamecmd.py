@@ -27,8 +27,11 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+import mogwatch_fade as fade
+
 TAG = 'MOGCMD1'
 SEP = '\x1f'
+MAX_ARGS = 4    # the most a command takes from a phone (move: from bag, to bag, item, how many)
 CHANNELS = [('say', 'Say'), ('party', 'Party'), ('linkshell', 'Linkshell'), ('linkshell2', 'Linkshell 2'),
             ('tell', 'Tell'), ('shout', 'Shout'), ('yell', 'Yell'), ('unity', 'Unity'), ('emote', 'Emote'),
             ('assistj', 'Assist (J)'), ('assiste', 'Assist (E)')]
@@ -77,13 +80,19 @@ def clean(value):
 
 
 def item_actions(entry):
-    """For an inventory entry [name, count, id, acts, slots]: (id, acts,
+    """For an inventory entry [name, count, id, acts, slots, bag slot]: (id, acts,
     [slot names]), or None for an older addon's entry (no actions)."""
     if not isinstance(entry, (list, tuple)) or len(entry) < 4 or not isinstance(entry[2], (int, float)):
         return None
     acts = entry[3] if isinstance(entry[3], str) else ''
     slots = entry[4].split() if len(entry) > 4 and isinstance(entry[4], str) else []
     return int(entry[2]), acts, [s for s in slots if s in SLOT_LABELS]
+
+
+# Checks for the actions other files add (mogwatch_lotpass.py,
+# mogwatch_bagmove.py, mogwatch_widescan.py): action -> fn(args) -> None or
+# what's wrong.
+EXTRA_CHECKS = {}
 
 
 def check_request(action, args):
@@ -123,6 +132,8 @@ def check_request(action, args):
         return 'That saved look is not readable.'
     if action == 'target':
         return None if args and PARTY_NAME_RE.match(args[0]) else 'Pick a party member.'
+    if action in EXTRA_CHECKS:
+        return EXTRA_CHECKS[action](args)
     return 'Unknown game command.'
 
 
@@ -269,7 +280,7 @@ class GameCommands:
         if local is not None:
             ok, message = local(char, [str(a) for a in args[:3]])
             return (200 if ok else 400), {'ok': ok, 'error': '' if ok else message, 'msg': message}
-        ok, message = self.request(str(action or ''), *[str(a) for a in args[:3]], char=char)
+        ok, message = self.request(str(action or ''), *[str(a) for a in args[:MAX_ARGS]], char=char)
         return (200 if ok else 400), {'ok': ok, 'error': '' if ok else message}
 
 
@@ -292,7 +303,8 @@ class ResultLabel(tk.Label):
     def show(self, text, ok):
         if text is None:
             return
-        self.config(text=text, fg=THEME['GOOD'] if ok else THEME['BAD'] if ok is False else THEME['MUTED'])
+        fade.show(self, text, THEME['GOOD'] if ok else THEME['BAD'] if ok is False else THEME['MUTED'],
+                  fade.WAIT_MS if ok is None else fade.SHOW_MS)
 
 
 class OffNote(tk.Frame):
@@ -356,10 +368,10 @@ class GameCommandsDialog(tk.Toplevel):
     def _save(self):
         ok, message = self.cmds.configure(self.on_var.get(), self.pin_var.get())
         if not ok:
-            self.msg.config(text=message, fg=THEME['BAD'])
+            fade.show(self.msg, message, THEME['BAD'])
             return
-        self.msg.config(text='Saved. Game commands are %s.' % ('ON' if self.cmds.enabled() else 'OFF'),
-                        fg=THEME['GOOD'])
+        fade.show(self.msg, 'Saved. Game commands are %s.' % ('ON' if self.cmds.enabled() else 'OFF'),
+                  THEME['GOOD'])
         if self.on_change:
             self.on_change()
 
@@ -477,8 +489,8 @@ class InviteBanner(tk.Frame):
 
     def _answer(self, answer):
         ok, message = self.cmds.request('invite', answer, char=self.current_char(), report=lambda text, ok: (
-            self.result.config(text=text, fg=THEME['GOOD'] if ok else THEME['BAD'])))
-        self.result.config(text=message, fg=THEME['MUTED'] if ok else THEME['BAD'])
+            fade.show(self.result, text, THEME['GOOD'] if ok else THEME['BAD'])))
+        fade.show(self.result, message, THEME['MUTED'] if ok else THEME['BAD'], fade.WAIT_MS if ok else fade.SHOW_MS)
 
 
 def item_menu(parent, cmds, current_char, bag_key, entry, show_result):

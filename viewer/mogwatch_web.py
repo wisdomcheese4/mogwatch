@@ -171,6 +171,7 @@ class WebServer:
         self.chat_colors = {}       # the PC's chat colors, passed on to devices
         self.battle_colors = {}     # the PC's battle log colors
         self.on_meter_reset = None  # called (from a server thread) with a character key when a device resets its meter
+        self.icon_png = None        # fn(item id) -> PNG bytes or None: item icons (mogwatch_icons.py)
         self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
         self.game_commands = None   # mogwatch_gamecmd.GameCommands: chat, equip, use, invites, lockstyle, target, quick use
         self._map_paths = {}        # map id -> image path (only files from the Maps folder)
@@ -502,6 +503,12 @@ class WebServer:
             st.bump_watch()
 
 
+SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js',
+           '/scan.js': 'mogwatch_web_scan.js', '/home.js': 'mogwatch_web_home.js', '/count.js': 'mogwatch_web_count.js', '/countericons.js': 'mogwatch_web_countericons.js',
+           '/sort.js': 'mogwatch_web_sort.js'}
+ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
+
+
 class RequestHandler(BaseHTTPRequestHandler):
     owner = None                 # set on a per-server subclass
     server_version = 'MogWatch'
@@ -557,13 +564,25 @@ class RequestHandler(BaseHTTPRequestHandler):
             except OSError:
                 self._send(500, 'mogwatch_web.html is missing next to MogWatch.', 'text/plain')
             return
-        if url.path == '/cmds.js':
-            # Game commands on the page (mogwatch_web_cmds.js); it does nothing without the PIN.
-            script = os.path.join(owner.viewer.bundled_asset_dir(), 'mogwatch_web_cmds.js')
+        if url.path in SCRIPTS:
+            # The page's other scripts: game commands (mogwatch_web_cmds.js; it
+            # does nothing without the PIN), icons / Lot / Pass / Move / Toss,
+            # widescan, and the tablet front page.
+            script = os.path.join(owner.viewer.bundled_asset_dir(), SCRIPTS[url.path])
             try:
                 with open(script, 'rb') as f:
                     self._send(200, f.read(), 'text/javascript; charset=utf-8')
             except OSError:
+                self._send(404, b'', 'text/plain')
+            return
+        m = ICON_PATH.match(url.path)
+        if m:
+            # Item icons, read from the game files on this PC (mogwatch_icons.py).
+            # Not secret, so no key: the page shows them with plain <img> tags.
+            png = owner.icon_png(int(m.group(1))) if owner.icon_png else None
+            if png:
+                self._send(200, png, 'image/png', cache=True)
+            else:
                 self._send(404, b'', 'text/plain')
             return
         if url.path == '/icon.png':

@@ -22,6 +22,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
+import mogwatch_fade as fade
 
 MAX_NAME = 30
 MAX_SETS = 200
@@ -195,7 +196,7 @@ class LockstyleBar(tk.Frame):
             side='left', padx=(12, 0))
         ttk.Button(self.on, text='Lockstyle off', command=lambda: self._send('lockstyle', 'off')).pack(
             side='left', padx=(4, 0))
-        self.hint = tk.Label(self, text='Right-click an item to equip or use it.', bg=th['BG'], fg=th['MUTED'],
+        self.hint = tk.Label(self, text='Right-click an item to equip, use, move or toss it.', bg=th['BG'], fg=th['MUTED'],
                              font=(th['FONT'], 8), anchor='w')
         self.result = gamecmd.ResultLabel(self, cmds)
         self.dialog = None
@@ -261,6 +262,8 @@ class LockstyleBar(tk.Frame):
             self.dialog.lift()
             return
         self.dialog = LockstyleDialog(self.winfo_toplevel(), self.names, self.current_char)
+        import mogwatch_dialogs
+        mogwatch_dialogs.place_over(self.dialog, self)
         self._sig = None
 
 
@@ -363,7 +366,7 @@ class LockstyleDialog(tk.Toplevel):
 
     def _show(self, ok, message):
         th = gamecmd.THEME
-        self.msg.config(text=message, fg=th['GOOD'] if ok else th['BAD'])
+        fade.show(self.msg, message, th['GOOD'] if ok else th['BAD'])
 
     def save_look(self):
         ok, message = self.names.save_look(self.current_char(), self.look_name.get())

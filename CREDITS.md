@@ -30,6 +30,14 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **Checkparam** by **from20020516 and Kigen**: the Player panel's gear stats (adding up stats from the descriptions of the gear you have on).
 - **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). Its trust and pet skill data is built into MogWatch (see Skillchain data below).
 - **targetinfo** by **Arcon**: showing what your target is casting or readying.
+- **Treasury** by **Ihina**: the Auto sort button (asking the game for its own sort, with MogWatch's own code).
+- **Equipviewer** by **Tako and Rubenator**: showing item icons by reading them straight from the game's own files (MogWatch's reader of the item files is its own code).
+
+## Ideas from players
+- **Asura.Hinox** (FFXIAH): saved pop-out layouts, and a front page you lay out yourself.
+
+## Item icons
+- Item icons come from your own FINAL FANTASY XI game files, read on your PC. When those can't be read, MogWatch falls back to the icon set of the **LootPopup** addon by **wisdomcheese4**, if it's installed.
 
 ## Skillchain data
 The skillchain properties and window timing of trust and pet skills come from the skill table of the **skillchains** addon by **Ivaar** (Copyright (c) 2017, Ivaar; BSD licence). Only the data is used, built into `mogwatch.lua` with the licence notice; the skillchains addon doesn't need to be installed.
@@ -37,6 +45,7 @@ The skillchain properties and window timing of trust and pet skills come from th
 ## Platform and tools
 - **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code.
 - **Inventory sort order:** how the game's sort groups items (usable items first, then weapons, then armor from head to feet) follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
+- **LuaSocket** by **Diego Nehab** (MIT licence), which comes with Windower: the addon uses it to send its updates to MogWatch on your PC.
 - The viewer is written in **Python** with **Tkinter**, uses **Pillow** for map images, and is packaged into `MogWatch.exe` with **PyInstaller**.
 
 ## Disclaimer

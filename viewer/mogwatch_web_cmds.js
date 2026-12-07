@@ -23,12 +23,19 @@ function cmdStatus() { return (S.payload && S.payload.gameCmd) || {}; }
 // party list), so a result shows where you pressed, not on every page.
 function paneMsg() {
   var t = document.body.dataset.tab;
+  if (t === 'home') return homePaneMsg();       // the front page panel you tapped in (mogwatch_web_home.js)
   return t === 'party' ? $('#party-block > .cmd-msg') : document.querySelector('#tab-' + t + ' .cmd-msg');
 }
 function cmdShow(text, ok, box) {
   var m = box || paneMsg();
   if (!m) return;
   m.textContent = text; m.className = 'cmd-msg' + (ok === true ? ' good' : ok === false ? ' bad' : '');
+  // Fade out after a few seconds ("Sending…" waits longer for the game's answer).
+  clearTimeout(m._fadeT); clearTimeout(m._clearT);
+  if (text) m._fadeT = setTimeout(function () {
+    m.classList.add('fading');
+    m._clearT = setTimeout(function () { m.textContent = ''; m.classList.remove('fading'); }, 700);
+  }, ok === null || ok === undefined ? 15000 : 5000);
 }
 function closeSheet() { var box = $('#sheet .box'); $('#sheet').hidden = true; box.textContent = ''; delete box.dataset.kind; }
 function askPin(then) {
@@ -71,7 +78,7 @@ function renderCmds() {
   var inv = $('#invite');
   inv.hidden = !st.invite;
   if (st.invite) $('#pi-text').textContent = st.invite + ' invited you to a party.';
-  if (document.body.dataset.tab === 'quickuse') renderQuick();
+  if (paneShown('quickuse')) renderQuick();
   renderLockstyles();
 }
 
@@ -145,8 +152,8 @@ function itemActs(entry) {
 }
 function quickList() { return (S.extra || {}).quick || []; }
 function onQuickList(id) { return quickList().some(function (q) { return q.id === id; }); }
-function itemSheet(name, bag, a) {
-  if (!cmdOn()) { cmdShow('Turn on game commands on the PC (Menu > Game commands) to equip or use items.', false); return; }
+function itemSheet(name, bag, a, entry) {
+  if (!cmdOn()) { cmdShow('Turn on game commands on the PC (Menu > Game commands) to equip, use, move or toss items.', false); return; }
   var box = $('#sheet .box'); box.textContent = ''; delete box.dataset.kind;
   box.appendChild(el('div', 'title', name));
   var any = false;
@@ -163,6 +170,7 @@ function itemSheet(name, bag, a) {
     if (onQuickList(a.id)) add('Remove from quick use', 'quickremove', [String(a.id)]);
     else add('Add to quick use', 'quickadd', [String(a.id), name]);
   }
+  if (lootItemSheet(box, name, bag, entry, closeSheet)) any = true;     // Move to, Toss (mogwatch_web_loot.js)
   if (!any) box.appendChild(el('div', 'sub', 'Nothing to do with this item from this bag.'));
   var c = el('button', null, 'Cancel'); c.onclick = closeSheet; box.appendChild(c);
   $('#sheet').hidden = false;
@@ -226,7 +234,7 @@ function tellsFeed(lines) {
     }
     changed = true;
   });
-  if (changed) { tellsBadge(); if (document.body.dataset.tab === 'tells') renderTells(); }
+  if (changed) { tellsBadge(); if (paneShown('tells')) renderTells(); }
 }
 function tellsUnread() { var n = 0; for (var k in TELLS.unread) n += TELLS.unread[k]; return n; }
 function tellsBadge() {
@@ -266,7 +274,7 @@ function startTell(name) {
   if (!PLAYER_NAME.test(name || '')) return;
   if (!cmdOn()) { cmdShow('Turn on game commands on the PC (Menu > Game commands) to send tells from here.', false); return; }
   name = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
-  if (document.body.dataset.tab !== 'chat') setTab('chat');
+  if (!paneShown('chat')) setTab('chat');
   var ch = $('#cc-ch'), nm = $('#cc-name');
   ch.value = 'tell'; nm.hidden = false; nm.value = name;
   $('#cc-text').focus();
@@ -308,7 +316,7 @@ function initCmds() {
   // Party page: tap a member to target them.
   $('#party').addEventListener('click', function (e) {
     var card = e.target.closest && e.target.closest('.member');
-    if (!card || document.body.dataset.tab !== 'party') return;
+    if (!card || !paneShown('party')) return;
     var n = (card.querySelector('.mname') || {}).textContent || '';
     if (n && n !== '?') sendCmd('target', [n]);
   });

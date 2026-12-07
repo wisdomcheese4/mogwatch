@@ -60,7 +60,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.4.0'
+_addon.version = '1.5.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 -- ---------------------------------------------------------------------------
@@ -82,7 +82,8 @@ _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local MODULES = {
     'text', 'protocol', 'crypto', 'transport', 'bridge', 'connection', 'status', 'widescan',
-    'partymarkers', 'battle', 'treasure', 'inventory', 'gamecmd', 'partytarget', 'lookset', 'gearstats', 'payload', 'counter', 'chat',
+    'partymarkers', 'battle', 'treasure', 'inventory', 'gamecmd', 'partytarget', 'lookset', 'lotpass', 'bagmove',
+    'toss', 'widescancmd', 'autosort', 'gearstats', 'payload', 'counter', 'chat',
     'mainloop',
 }
 
@@ -115,12 +116,47 @@ if problem then
     windower.add_to_chat(207, message)
     print('MogWatch addon: ' .. problem .. ' (in ' .. windower.addon_path .. ')')
     print('MogWatch addon: or unzip MogWatch-Addon.zip from the MogWatch download page into Windower\'s addons folder.')
-    local next_check = os.clock() + 3
+    -- Tell the MogWatch app on this PC where this folder is, so it can add
+    -- the files even when Windower isn't anywhere it would look. A short
+    -- message to 127.0.0.1 only, on the app's port (the one saved in
+    -- data/settings.xml, and the usual 8099), every few seconds while
+    -- waiting. Nothing else is sent, and nothing goes off this PC.
+    local function app_ports()
+        local ports, seen = {}, {}
+        local f = io.open(windower.addon_path .. 'data/settings.xml', 'rb')
+        if f then
+            local text = f:read('*a') or ''
+            f:close()
+            for p in text:gmatch('<port>%s*(%d+)%s*</port>') do
+                p = tonumber(p)
+                if p and p > 0 and p < 65536 and not seen[p] then seen[p] = true; ports[#ports + 1] = p end
+            end
+        end
+        if not seen[8099] then ports[#ports + 1] = 8099 end
+        return ports
+    end
+    local function tell_app()
+        local ok, socket = pcall(require, 'socket')
+        if not ok or type(socket) ~= 'table' or not socket.udp then return end
+        local udp = socket.udp()
+        if not udp then return end
+        local note = 'MOGWATCH-WAITING\31' .. _addon.version .. '\31' .. windower.addon_path
+        for _, port in ipairs(app_ports()) do
+            pcall(udp.sendto, udp, note, '127.0.0.1', port)
+        end
+        pcall(udp.close, udp)
+    end
+    pcall(tell_app)
+    local next_check, next_tell = os.clock() + 3, os.clock() + 9
     windower.register_event('prerender', function()
         if os.clock() < next_check then
             return
         end
         next_check = os.clock() + 3
+        if os.clock() >= next_tell then
+            next_tell = os.clock() + 9
+            pcall(tell_app)
+        end
         if not modules_problem() then
             next_check = math.huge
             windower.send_command('lua reload mogwatch')

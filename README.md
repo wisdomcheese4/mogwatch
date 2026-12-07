@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-150">New in 1.5.0</a> ·
   <a href="#new-in-140">New in 1.4.0</a> ·
   <a href="#new-in-131">New in 1.3.1</a> ·
   <a href="#new-in-130">New in 1.3.0</a> ·
@@ -22,6 +23,95 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.5.0
+
+### Treasure pool: Lot and Pass (PC and phone)
+- **Lot** and **Pass** buttons on every item in **Loot → Treasure pool**, plus **Lot all** and **Pass all** above the list. Lot all and Pass all only go through items you haven't lotted on or passed yet, once each, half a second apart. Pass all never takes back a lot you've made.
+- Each item now shows its **icon** next to its name.
+
+![Treasure pool with Lot and Pass](docs/images/treasure-lotpass.png)
+
+### Inventory: Move to, Toss, Auto sort and icons (PC and phone)
+- **Move to:** right-click an item in **Loot → Inventory** (tap it on a phone) and pick a bag. Items and gear move between your **inventory, Mog Satchel, Mog Sack and Mog Case**; gear also moves to and from **any Mog Wardrobe** (1 to 8), either way.
+- A move that doesn't involve your inventory (Satchel → Sack, Wardrobe → Case...) goes **through your inventory** in two steps from one tap, two seconds apart, as the game needs. If your inventory is full, MogWatch says so and moves nothing. Gear you're wearing can't be moved.
+- **How many:** when you have more than one of an item, MogWatch asks: **Move all**, or type how many to move. It's still one move from one tap.
+- **Toss...:** drops an item from your inventory, always after asking first (*Toss Beehive Chip x47? It's dropped for good and can't be got back.*).
+- **Item icons** next to every item name. The PC reads each icon from your own FFXI game files the first time it's needed and keeps it in the MogWatch folder; phones and tablets get them from the PC.
+- **Counter icons:** items on the **Counter** page (item drops, personal drops and equipped ammo) show their icons too, the same ones as the Inventory and Treasure pool.
+- **Auto sort:** a button on the Inventory page sorts a bag the way the game's own Sort does: the bag picked on the left, or your inventory when *All bags* is picked. One tap, sent once; the game does the sorting.
+
+![Inventory with item icons](docs/images/inventory-icons.png)
+
+<p align="center">
+  <img src="docs/images/phone-treasure-lotpass.png" width="24%" alt="Phone: treasure pool with Lot and Pass">
+  &nbsp;
+  <img src="docs/images/phone-inventory-icons.png" width="24%" alt="Phone: inventory with icons">
+  &nbsp;
+  <img src="docs/images/phone-move.png" width="24%" alt="Phone: Move to and Toss for an item">
+  &nbsp;
+  <img src="docs/images/phone-toss.png" width="24%" alt="Phone: Toss asks first">
+</p>
+<p align="center"><sub>On a phone: Lot and Pass · inventory with icons · Move to and Toss · Toss asks first</sub></p>
+
+<p align="center">
+  <img src="docs/images/move-count.png" width="49%" alt="How many to move">
+  &nbsp;
+  <img src="docs/images/counter.png" width="49%" alt="Counter with item icons">
+</p>
+<p align="center"><sub>Move all, or type how many · Counter with item icons</sub></p>
+
+<p align="center">
+  <img src="docs/images/phone-move-count.png" width="24%" alt="Phone: how many to move">
+  &nbsp;
+  <img src="docs/images/phone-counter-icons.png" width="24%" alt="Phone: Counter with item icons">
+</p>
+<p align="center"><sub>On a phone: how many to move · Counter with item icons</sub></p>
+
+### Widescan button (PC and phone)
+- **Widescan** on the map asks the game for one widescan, like the game's own Widescan menu. The results show on the map, and **List** opens them as a list (Widescan itself doesn't open it): name, level and distance, nearest first, enemies in red, with a search box. The list also shows scans you do in the game yourself.
+
+![Widescan results listed over the map](docs/images/widescan-list.png)
+
+<p align="center">
+  <img src="docs/images/phone-widescan.png" width="31%" alt="Phone: widescan list">
+</p>
+<p align="center"><sub>The widescan list on a phone</sub></p>
+
+### Saved pop-out layouts (PC)
+- MogWatch remembers which pages you've popped out, and each window's size and place, and opens them that way again next time it starts.
+- **Menu → Pop-out layouts...** saves the pop-outs you have open under a name (*Farming*, *Healing*...) to switch to later, and can turn the reopening off.
+- The ideas for saved layouts and the front page come from **Asura.Hinox** on FFXIAH. Thank you!
+
+### Custom front page (PC and tablet)
+- A **Home** tab with **four panels**, each showing the page you pick from the box above it (Map, Party list, Treasure pool, Chat, Inventory...).
+- On the PC it's **on** and opens when MogWatch starts; turn it off with **Menu → Front page** (the other tabs are unchanged). Tablets get a Home tab first in the row. Phones keep their normal layout.
+
+![The PC front page: four panels you pick](docs/images/frontpage.png)
+
+<p align="center">
+  <img src="docs/images/tablet-home.png" width="70%" alt="Tablet: the Home tab">
+</p>
+<p align="center"><sub>The Home tab on a tablet</sub></p>
+
+### Messages
+- Results and status messages (*Done: widescan*, *Not done: ...*, *Saved.*) now **fade out after a few seconds** instead of staying up until your next action, on the PC and on phones.
+
+### Safety
+- Lot, Pass, Move, Toss, Auto sort and Widescan are [game commands](#game-commands) like the others: **off until you turn them on**, they need your PIN, and they only work from your PC or your home network.
+- Every command is **one tap**, and nothing repeats or runs on a timer. Lot all, Pass all and moves through your inventory are the only taps with more than one step, and those steps are spaced apart, never sent together.
+
+### Bug fixes
+- Dropdown lists and menus now open **right under their box, or above it when there isn't room below**, and stay on the screen they're on. Before, a list near the bottom of the screen (like the chat channel list under the chat log in the main window) ran off the screen or under the taskbar, and on some setups a list opened away from its box.
+- Confirmations, warnings and result messages now open **centred over the window they came from** (a pop-out or the main window) and on top of it, instead of over the main window or behind a pop-out that stays on top.
+- **Updating from 1.3.0 when Windower is in a folder MogWatch doesn't usually look in** (like `D:\FINAL FANTASY XI\Windower`) didn't add the addon's `modules` folder, so the addon kept saying a file like `modules/text.lua` was missing. Now the waiting addon tells MogWatch where it is (only to MogWatch on the same PC), MogWatch also looks through your drives for a `Windower\addons\mogwatch` folder, and it keeps trying for as long as it's open. If a file can't be written, MogWatch says which one and what to do.
+
+### Updating
+- Download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch.
+- **Install now** now puts in **every** addon file each time, not just the ones that changed, then checks they're all there and right. If one isn't, it tries again, and if it still isn't, nothing is changed and MogWatch tells you which file. Skipping versions (say from 1.3.0 straight to 1.5.0) gets you everything the new version needs.
+- The addon has five new files, `modules/lotpass.lua`, `modules/bagmove.lua`, `modules/toss.lua`, `modules/widescancmd.lua` and `modules/autosort.lua`. **Install now** adds them. If you install by hand, copy the whole `mogwatch` folder from `MogWatch-Addon.zip`, `modules` included.
 
 ---
 
@@ -385,7 +475,7 @@ The **Party** tab opens on the **Party list**: each party member's HP, MP and TP
 
 ![Counter tab](docs/images/counter.png)
 
-- Tracks item drops and personal drops (this run and your total), gil, equipped ammo and key items.
+- Tracks item drops and personal drops (this run and your total), gil, equipped ammo and key items. Items show their icons.
 - Auto-add toggles per category, saved tracking sets, and a "focus" item pinned to the top.
 - Counts flash when they change. Everything can be controlled from the viewer or with `//counter` commands in game. Counter never writes to the game's chat log: you see the results in the MogWatch app.
 
@@ -462,17 +552,17 @@ Under your target's HP bar:
 ![Healer view](docs/images/healer.png)
 
 ### Treasure pool
-**Loot → Treasure pool** shows every item in the pool on its own line (two of the same item are listed separately), the next to drop at the top, with a **countdown until it drops** (orange under 2 minutes, red under 1). Under each item is a list of names: everyone who lotted, **highest lot first** (in green), then who **passed**, alphabetical. People who haven't lotted yet aren't listed. Items that just left the pool stay listed for a minute with who won them, or that nobody lotted.
+**Loot → Treasure pool** shows every item in the pool on its own line (two of the same item are listed separately), the next to drop at the top, with a **countdown until it drops** (orange under 2 minutes, red under 1). Under each item is a list of names: everyone who lotted, **highest lot first** (in green), then who **passed**, alphabetical. People who haven't lotted yet aren't listed. Items that just left the pool stay listed for a minute with who won them, or that nobody lotted. Each item shows its icon, and with [game commands](#game-commands) on, **Lot** and **Pass** buttons (plus **Lot all** and **Pass all**).
 
 ![Treasure pool](docs/images/treasure.png)
 
 ### Inventory
-**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change.
+**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change. Each item has its icon, read from your own game files.
 
 ![Inventory search](docs/images/inventory.png)
 
 ### Game commands
-Chat and tells, equip gear, use items and a quick use list, answer party invites, target party members and set a lockstyle from the MogWatch window or your phone. It's **off** until you turn it on:
+Chat and tells, equip gear, use items and a quick use list, answer party invites, target party members, set a lockstyle, lot and pass, move, toss and sort items and widescan from the MogWatch window or your phone. It's **off** until you turn it on:
 
 1. In game, pick a PIN of 4 to 8 digits and type `//mogwatch commands on <PIN>`.
 2. On the PC, open **Menu → Game commands**, tick **Let MogWatch send commands to the game**, type the same PIN and press **Save**.
@@ -486,6 +576,11 @@ Then:
 - **Tells:** **Chat → Tells** keeps one conversation per player, and you can answer there. **Reply** under the chat log starts a tell to whoever last sent you one, and clicking a name in the chat log starts a tell to that player. A number on the **Chat** tab counts new tells you haven't seen.
 - **Quick use:** right-click a usable item in **Loot → Inventory** and choose **Add to quick use**. **Loot → Quick use** then lists them with **Use** buttons and how many you have left (*low* at 3 or fewer). Each character has its own list; pop it out to keep it on screen.
 - **Target a party member:** click a member on the Party page.
+- **Lot and Pass:** buttons on each item in **Loot → Treasure pool**, and **Lot all** / **Pass all** above the list for every item you haven't decided on yet (once each, half a second apart; Pass all never takes back a lot).
+- **Move to:** right-click an item in **Loot → Inventory** (tap it on a phone) and pick a bag: inventory, Satchel, Sack and Case for anything, and the Wardrobes for gear. Moves between two bags that aren't your inventory go through it, two steps from one tap; if your inventory is full, nothing moves and MogWatch says so. With more than one of an item, pick **Move all** or type how many.
+- **Toss...:** drops an item from your inventory, after asking first.
+- **Auto sort:** the button on the Inventory page sorts the picked bag (or your inventory) like the game's own Sort.
+- **Widescan:** the button on the map does one widescan; **List** shows the results nearest first.
 
 ![Chat with the message box: channel, message, Send and Reply](docs/images/chat-send.png)
 
@@ -496,7 +591,7 @@ The **Edit...** window on the Inventory page saves what you're wearing and lists
 
 ![A party invite above the party list](docs/images/party-invite.png)
 
-Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
+Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. Lot, Pass, Move, Toss, Auto sort and Widescan, which have no slash command, do what the game's own menus do, once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart; Lot all and Pass all go through the items once each, half a second apart; a move through your inventory is two steps, two seconds apart.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
 
 Safety: the game runs nothing without the PIN; 5 wrong PINs lock commands for a minute; the phone page only takes commands from your home network; and the PIN is never sent to phones (they type it themselves). Turn it off any time with `//mogwatch commands off` or in **Menu → Game commands**.
 
@@ -509,7 +604,7 @@ Load MogWatch in each game window and one MogWatch window follows all of them. A
 
 ![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
-Everything lives in one dashboard: five tabs (**Map**, **Party**, **Battle**, **Loot** and **Chat**), with you and your target on the left. The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen, and so do the Player and Target pop-outs. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it.
+Everything lives in one dashboard: five tabs (**Map**, **Party**, **Battle**, **Loot** and **Chat**), with you and your target on the left. The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen, and so do the Player and Target pop-outs. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it. MogWatch also reopens your pop-outs where they were when it starts, and **Menu → Pop-out layouts...** saves sets of them under a name. The **Home** tab shows four panels with the pages you pick (turn it off in **Menu → Front page**).
 
 ---
 
@@ -572,14 +667,14 @@ That's it. With the game running and the addon loaded, the viewer fills in withi
 ### Updating
 From version 1.1.1 or later, MogWatch **updates itself**. When a new version is out, it asks **"Install now?"** when it starts (or click the gold bar at the top left). Click **Install now** and it:
 1. downloads the new `MogWatch.exe` and addon, and checks both against the checksums GitHub publishes, so a damaged or tampered download is never installed;
-2. replaces `Windower\addons\mogwatch\mogwatch.lua` and the files in its `modules` folder, keeping a backup of each next to it (e.g. `mogwatch.lua.bak-v1.3.1`), and adds any new ones;
+2. replaces `Windower\addons\mogwatch\mogwatch.lua` and the files in its `modules` folder, keeping a backup of each next to it (e.g. `mogwatch.lua.bak-v1.3.1`), and adds any new ones. It puts in every addon file, not just the changed ones, and checks afterwards that they're all there, so skipping versions is fine;
 3. reloads the addon in game for you, then restarts MogWatch as the new version.
 
 The **Install now** window lists what changed by category (new features first, then bug fixes, then how to update).
 
 Nothing is installed unless you click **Install now**, and your maps, settings, watch lists and phone pairing stay as they are. If something gets in the way (it can't find your Windower addon folder, which is easiest with the game running and the addon loaded, or MogWatch can't write to its folder), nothing is changed and you can update by hand from the [releases page](../../releases/latest).
 
-**Updating from 1.3.0** works the same way, with one extra step MogWatch does by itself: the 1.3.0 updater only knows about `mogwatch.lua`, so the new MogWatch adds the addon's `modules` folder when it starts. Until then the addon shows *"MogWatch: finishing the update..."* in the chat log, and it starts by itself a few seconds after the files are in place. If you closed MogWatch in between, just open it again.
+**Updating from 1.3.0** works the same way, with one extra step MogWatch does by itself: the 1.3.0 updater only knows about `mogwatch.lua`, so the new MogWatch adds the addon's `modules` folder when it starts. The waiting addon tells MogWatch where it is (only to MogWatch on the same PC), and MogWatch also looks through your drives for it, so Windower can be in any folder. Until then the addon shows *"MogWatch: finishing the update..."* in the chat log, and it starts by itself a few seconds after the files are in place. If you closed MogWatch in between, just open it again.
 
 On **1.1.0 or older**, MogWatch only shows a "new version available" bar: download the new `MogWatch.exe` and `MogWatch-Addon.zip` by hand that one last time.
 
@@ -731,6 +826,9 @@ MogWatch builds on a lot of community work:
 - **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions).
 - **Data:** the skillchain properties of trust and pet skills come from the skill table of **Ivaar**'s skillchains addon, used under its BSD licence (notice kept in `mogwatch.lua`).
 - **Inventory sort order:** how the game's sort groups items follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
+- **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
+- **Saved pop-out layouts and the front page:** ideas from **Asura.Hinox** on FFXIAH.
+- **Auto sort:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code).
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.

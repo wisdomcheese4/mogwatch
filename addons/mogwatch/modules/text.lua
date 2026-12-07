@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.4.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.0', run = function(mw) setfenv(1, mw)
 function create_text_encoding_converter()
     local ffiOk, ffi = pcall(require, 'ffi')
     if not ffiOk then

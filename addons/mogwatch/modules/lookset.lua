@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.4.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.0', run = function(mw) setfenv(1, mw)
 -- The app can save what you're wearing in these five slots under a name,
 -- and put that look back on with one tap: /equip for each saved piece,
 -- then /lockstyle on to lock it, one command a second. The player asked for that order once; it
@@ -97,7 +97,8 @@ function G.actions.look(ids)
     local steps = {}
     for _, c in ipairs(now) do steps[#steps + 1] = c end
     steps[#steps + 1] = '/lockstyle on'
-    return { steps = steps, gap = STEP_GAP, last_gap = LOCK_DELAY }
+    return { steps = steps, gap = STEP_GAP, last_gap = LOCK_DELAY,
+             busy = 'still putting on a saved look; try again in a few seconds.' }
 end
 
 end }

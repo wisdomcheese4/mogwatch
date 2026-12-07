@@ -207,6 +207,29 @@ body.show-bts #battle .ts { display: inline; }
 .inv-row.act { cursor: pointer; } .inv-row.act .n { color: var(--gold-l); }
 /* game commands (chat, equip, use, invites, lockstyle) */
 body:not(.cmd-on) .cmd-only, body.cmd-on .cmd-off { display: none !important; }
+/* item icons, Lot / Pass, Move / Toss (mogwatch_web_loot.js) */
+img.ico { width: 28px; height: 28px; flex: none; image-rendering: auto; align-self: center; }
+.inv-row { align-items: center; } .inv-row.tap { cursor: pointer; }
+.tr-top { align-items: center; } .tr-top .tr-ico { margin-right: -2px; }
+.tr-top .tr-name { flex: 1; }
+.tr-act { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.tr-act button { min-width: 72px; } .tr-act button.done { color: var(--muted); background: none; }
+.tr-all { gap: 8px; flex: none; } .tr-all button { flex: 1; max-width: 160px; }
+.mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+button.toss { color: #ffb0b0; border-color: #8a3a3a; }
+/* widescan (mogwatch_web_scan.js) */
+.ws-list { max-height: 50vh; overflow-y: auto; background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; }
+.ws-row { display: flex; gap: 10px; padding: 6px 8px; border-bottom: 1px solid rgba(59,77,128,.45); font-size: 15px; }
+.ws-row .n { flex: 1; } .ws-row .l { color: var(--muted); font-size: 13px; } .ws-row .d { color: var(--gold-l); min-width: 46px; text-align: right; }
+.ws-row.enemy .n { color: #ff8080; }
+#sheet input.ws-q { font-size: 15px; letter-spacing: 0; }
+/* the tablet front page (mogwatch_web_home.js) */
+#home { display: none; }
+body[data-tab=home] #home { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; position: absolute; inset: 0; padding: 6px; }
+.home-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--inset-b); border-radius: 3px; }
+.home-head { flex: none; padding: 4px; } .home-head select { width: auto; padding: 4px 28px 4px 8px; font-size: 13px; }
+.home-slot { flex: 1; position: relative; min-height: 0; }
+.home-slot > .pane { display: flex; }
 .cmdbar { display: flex; gap: 6px; align-items: center; flex: none; margin: 6px 0 2px; }
 .cmdbar input { flex: 1; min-width: 0; background: var(--inset); border: 1px solid var(--inset-b); border-radius: 3px; padding: 7px 8px; }
 .cmdbar select { background: var(--btn); border: 1px solid var(--inset-b); border-radius: 3px; padding: 7px 4px; }
@@ -222,6 +245,8 @@ body:not(.cmd-on) .cmd-only, body.cmd-on .cmd-off { display: none !important; }
 .cmd-off { font-size: 12px; color: var(--muted); flex: none; margin: 4px 0; }
 .cmd-msg { font-size: 12px; color: var(--muted); min-height: 1em; flex: none; }
 .cmd-msg.good { color: var(--hp); } .cmd-msg.bad { color: var(--bad); }
+.cmd-msg { transition: opacity .6s; }
+.mv-count { align-items: center; gap: 8px; } .mv-count input { flex: none; width: 5em; font-size: 16px; padding: 6px; } .mv-note { color: var(--bad, #e88); min-height: 1em; } .cmd-msg.fading { opacity: 0; }
 #invite { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; border: 1px solid var(--gold); background: var(--panel);
   border-radius: 4px; padding: 6px 8px; margin: 4px 0 6px; color: var(--gold-l); }
 #invite[hidden] { display: none; } #invite #pi-text { flex: 1; }
@@ -296,6 +321,8 @@ body.cmd-on[data-tab=party] #party .member { cursor: pointer; }
 .item { padding: 7px 4px; border-bottom: 1px solid rgba(59,77,128,.45); font-size: 15px; transition: color .3s; }
 .item .n { flex: 1; }
 .item .head { display: flex; gap: 8px; align-items: baseline; }
+.item .head.has-ico { align-items: center; }
+img.ico.cnt-ico, span.cnt-ico { width: 24px; height: 24px; flex: none; } span.cnt-ico.blank { display: inline-block; }
 .item .c { color: var(--muted); font-size: 13px; }
 .item .acts { display: none; gap: 6px; margin-top: 6px; }
 .item.open .acts { display: flex; }
@@ -514,6 +541,8 @@ mark.hit.cur { background: #f0c040; color: #000; }
 
         <section class="pane" id="tab-treasure">
           <div class="row"><span class="label" style="margin:0">Treasure pool</span><span class="muted" id="tr-count" style="font-size:12px;flex:1"></span></div>
+          <div class="row cmd-only tr-all"><button class="small" id="tr-lotall">Lot all</button><button class="small" id="tr-passall">Pass all</button></div>
+          <div class="cmd-msg"></div>
           <div id="treasure"><div class="muted">Waiting for the game…</div></div>
         </section>
 
@@ -522,8 +551,8 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div class="searchbar"><input id="inv-q" type="search" placeholder="Search all bags" enterkeyhint="search" autocapitalize="off" autocomplete="off">
             <button id="inv-x" aria-label="Clear search">✕</button><span class="cnt" id="inv-count"></span></div>
           <div class="bagbar"><select id="inv-bag" aria-label="Bag"></select><span id="inv-free"></span></div>
-          <div class="muted cmd-only" style="font-size:12px;flex:none">Tap gold items to equip or use.</div>
-          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to equip and use items from here.</div>
+          <div class="muted cmd-only" style="font-size:12px;flex:none">Tap an item to equip, use, move or toss it.</div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to equip, use, move and toss items from here.</div>
           <div class="cmd-msg"></div>
           <div id="inv-items"><div class="muted">Waiting for the game…</div></div>
         </section>
@@ -648,6 +677,12 @@ mark.hit.cur { background: #f0c040; color: #000; }
 </div>
 
 <script src="/cmds.js"></script>
+<script src="/loot.js"></script>
+<script src="/scan.js"></script>
+<script src="/home.js"></script>
+<script src="/sort.js"></script>
+<script src="/count.js"></script>
+<script src="/countericons.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -737,11 +772,12 @@ function placeParty() {
     if (aside.parentNode !== host) host.appendChild(aside);
   } else {
     if (aside.parentNode !== layout) layout.insertBefore(aside, main);
-    if (document.body.dataset.tab === 'party') { if (block.parentNode !== host) host.appendChild(block); }
+    if (paneShown('party')) { if (block.parentNode !== host) host.appendChild(block); }
     else if (block.parentNode !== aside) aside.appendChild(block);
   }
 }
 function setTab(t) {
+  t = homeBefore(t);                     // the tablet front page (mogwatch_web_home.js)
   if (!groupOf(t)) t = 'map';
   var grp = groupOf(t);
   document.body.dataset.tab = t; document.body.dataset.group = grp[0];
@@ -753,7 +789,12 @@ function setTab(t) {
     b.onclick = function () { setTab(pg[0]); };
     bar.appendChild(b);
   });
+  homeAfter(t);
   placeParty();
+  paneOpened(t);
+}
+// A page came on screen (its tab, or a panel of the tablet front page).
+function paneOpened(t) {
   if (t === 'battle') { var bl = $('#battle'); bl.scrollTop = bl.scrollHeight; }
   if (t === 'meter') renderMeter(true);
   if (t === 'treasure') { treasureSig = ''; renderTreasure(); }
@@ -896,10 +937,10 @@ function render() {
   renderParty(p.partyMembers || []);
   renderCmds();
   renderCounter();
-  if (document.body.dataset.tab === 'treasure') renderTreasure();
-  if (document.body.dataset.tab === 'healer') renderHealer();
-  if (document.body.dataset.tab === 'stats') renderStats();
-  if (document.body.dataset.tab === 'inventory') loadInventory(false);
+  if (paneShown('treasure')) renderTreasure();
+  if (paneShown('healer')) renderHealer();
+  if (paneShown('stats')) renderStats();
+  if (paneShown('inventory')) loadInventory(false);
   updateMaps();
 }
 
@@ -1271,7 +1312,7 @@ function renderMeter(force) {
   var sig = JSON.stringify(m.rows);
   $('#m-since').textContent = m.since ? 'since ' + new Date(m.since * 1000).toTimeString().slice(0, 5) : '';
   if (sig === meterSig && !force) return;
-  if (document.body.dataset.tab !== 'meter' && !force) { return; }
+  if (!paneShown('meter') && !force) { return; }
   meterSig = sig;
   var box = $('#meter'); box.textContent = '';
   if (!m.rows.length) { box.appendChild(el('div', 'muted', 'No damage yet.')); return; }
@@ -1426,11 +1467,11 @@ function renderTargetExtras() {
 var slowTick = 0;
 setInterval(function () {
   if (!S.payload) return;
-  var busy = Object.keys(scClock.ends).length || (document.body.dataset.tab === 'timers' && Object.keys(recastClock.ends).length);
+  var busy = Object.keys(scClock.ends).length || (paneShown('timers') && Object.keys(recastClock.ends).length);
   if (!busy && (slowTick++ % 5)) return;
   renderTargetExtras();
-  if (document.body.dataset.tab === 'timers') renderTimers();
-  if (document.body.dataset.tab === 'treasure') renderTreasure();
+  if (paneShown('timers')) renderTimers();
+  if (paneShown('treasure')) renderTreasure();
 }, 40);
 
 // ------------------------------------------------------------------ inventory
@@ -1439,7 +1480,7 @@ setInterval(function () {
 // from the PC when it changes and the tab is open.
 var INV = { data: null, rev: -1, char: null, bag: null, loading: false, at: 0 };
 function loadInventory(force) {
-  if (document.body.dataset.tab !== 'inventory' || INV.loading) return;
+  if (!paneShown('inventory') || INV.loading) return;
   var want = (S.extra || {}).invRev;
   if (!force && INV.char === S.char && want === INV.rev) return;
   if (!force && performance.now() - INV.at < 1500) return;
@@ -1501,8 +1542,9 @@ function renderInventory() {
   } else { cnt.textContent = ''; cnt.className = 'cnt'; }
   rows.slice(0, 600).forEach(function (r) {
     var acts = itemActs(r[4]);
-    var row = el('div', 'inv-row' + (acts && acts.acts ? ' act' : ''));
-    if (acts && acts.acts) row.onclick = function () { itemSheet(r[0], r[3], acts); };
+    var row = el('div', 'inv-row' + (acts && acts.acts ? ' act' : '') + (acts && lootCanAct(r[3], r[4]) ? ' tap' : ''));
+    if (acts && (acts.acts || lootCanAct(r[3], r[4]))) row.onclick = function () { itemSheet(r[0], r[3], acts, r[4]); };
+    var ic = itemIcon(r[4] && r[4][2]); if (ic) row.appendChild(ic);
     row.appendChild(el('span', 'n', r[0])); row.appendChild(el('span', 'c', r[1] > 1 ? '×' + r[1] : ''));
     if (q || !INV.bag) row.appendChild(el('span', 'b', r[2]));
     box.appendChild(row);
@@ -1521,6 +1563,10 @@ function renderInventory() {
 // Chat, tells, equip, use, quick use, invites, target and lockstyle live in
 // mogwatch_web_cmds.js (/cmds.js, loaded before this script).
 initCmds();
+initLoot();     // icons, Lot / Pass, Move / Toss (mogwatch_web_loot.js)
+initScan();     // the Widescan button and list (mogwatch_web_scan.js)
+initHome();     // the tablet front page (mogwatch_web_home.js)
+initSort();     // the Auto sort button (mogwatch_web_sort.js)
 
 // ------------------------------------------------------------------ healer
 // Rows worked out on the PC (mogwatch_healer.py): HP, distance, and each
@@ -1635,8 +1681,8 @@ function fillTreasure() {
     return (num(a.left) ? a.left : 1e9) - (num(b.left) ? b.left : 1e9) || (a.slot || 0) - (b.slot || 0); });
   // Everything except the countdowns: the list is only rebuilt when this
   // changes; the countdowns are changed in place so the list never moves.
-  var sig = JSON.stringify([tr ? 1 : 0, pool.map(function (e) { return [e.slot, e.name, e.count, e.hi, e.hilot, e.lots, num(e.left)]; }),
-    (tr && tr.recent || []).map(function (r) { return [r.name, r.winner]; }), party]);
+  var sig = JSON.stringify([tr ? 1 : 0, pool.map(function (e) { return [e.slot, e.name, e.count, e.hi, e.hilot, e.lots, num(e.left), e.item]; }),
+    (tr && tr.recent || []).map(function (r) { return [r.name, r.winner]; }), party, lootTreasureSig()]);
   if (sig === treasureSig) {
     var spans = box.querySelectorAll('.tr-left'), k = 0;
     pool.forEach(function (e) {
@@ -1672,6 +1718,7 @@ function fillTreasure() {
       lots.appendChild(row);
     });
     if (lots.childNodes.length) card.appendChild(lots);
+    lootTreasureCard(card, top, e);      // icon, Lot / Pass (mogwatch_web_loot.js)
     box.appendChild(card);
   });
   var recent = tr.recent || [];
@@ -1742,6 +1789,7 @@ function renderCounter() {
     items.forEach(function (it) {
       var name = it.name || '?', row = el('div', 'item'), head = el('div', 'head');
       head.appendChild(el('span', 'n', it.displayName || name));
+      addCounterIcon(head, s[0], it);      // the item's icon (mogwatch_web_countericons.js)
       var val = null;
       if (s[2] === 'count') { head.appendChild(el('span', 'c', (it.sessionCount || 0) + ' [' + (it.count || 0) + ']')); val = it.count || 0; }
       else if (s[2] === 'inv') { head.appendChild(el('span', 'c', 'Inv: ' + (it.inventoryCount || 0))); val = it.inventoryCount || 0; }
@@ -2063,7 +2111,7 @@ function diamond(x, y, r, fill, stroke, width) {
 function fmtAge(s) { s = Math.floor(s); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + ('0' + s % 60).slice(-2) + 's'; }
 function draw(now) {
   requestAnimationFrame(draw);
-  if (document.body.dataset.tab !== 'map' || !W) return;
+  if (!paneShown('map') || !W) return;
   var pulsing = S.patterns.length || ((S.payload || {}).wsTrack);
   if (!dirty && !(pulsing && now - (draw.last || 0) > 50)) return;
   draw.last = now; dirty = false;

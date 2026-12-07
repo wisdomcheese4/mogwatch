@@ -16,3 +16,6 @@ mogwatch_viewer_settings.json
 
 # Backups
 *.bak-*
+
+# Item icons the viewer reads from the game files
+icons/

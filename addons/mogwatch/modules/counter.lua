@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.4.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Commands and lifecycle events
 -- ---------------------------------------------------------------------------
@@ -787,6 +787,12 @@ function build_counter_status_now()
     local function gain(_, item_name)
         return session_baselines.run[item_name] or 0
     end
+    -- The item's number, so the app can show its icon (the same icons as
+    -- the Treasure pool and Inventory); nil when the name isn't an item.
+    local function id_of(item_name)
+        build_name_mappings()
+        return item_id_by_name[item_name] or item_id_by_name[normalize_item_name(item_name)]
+    end
 
     local drop_list = {}
     for _, item_name in ipairs(set_to_sorted_array(tracked_items)) do
@@ -794,6 +800,7 @@ function build_counter_status_now()
         table.insert(drop_list, {
             name = item_name,
             displayName = get_display_name(item_name),
+            id = id_of(item_name),
             count = inv_count,
             sessionCount = gain(nil, item_name),
         })
@@ -805,6 +812,7 @@ function build_counter_status_now()
         table.insert(personal_list, {
             name = item_name,
             displayName = get_display_name(item_name),
+            id = id_of(item_name),
             count = inv_count,
             sessionCount = gain(nil, item_name),
         })
@@ -815,6 +823,7 @@ function build_counter_status_now()
         table.insert(usable_list, {
             name = item_name,
             displayName = get_display_name(item_name),
+            id = id_of(item_name),
             inventoryCount = get_inventory_count(item_name),
         })
     end
@@ -824,6 +833,7 @@ function build_counter_status_now()
         table.insert(ammo_list, {
             name = item_name,
             displayName = get_display_name(item_name),
+            id = id_of(item_name),
             inventoryCount = get_inventory_count(item_name),
         })
     end

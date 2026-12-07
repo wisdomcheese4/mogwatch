@@ -5,8 +5,13 @@ Finds a newer release on GitHub, downloads MogWatch.exe and the addon zip,
 checks both against the SHA-256 checksums GitHub publishes for release
 files, then (only once everything is downloaded and checked) installs:
 
-  1. the Windower addon: mogwatch.lua and every file in its modules
-     folder are backed up and replaced (new files are added);
+  1. the Windower addon: every file in the release's addon (mogwatch.lua,
+     every module, CREDITS.md...) is backed up and replaced, new files are
+     added, whatever version you're coming from: never just the files that
+     changed. Afterwards every file the new addon needs is checked
+     (mogwatch_addonfix.py); one that didn't go in right is written again,
+     and if it still isn't right the whole update is undone and MogWatch
+     says which file;
   2. MogWatch.exe: Windows won't let a running program overwrite itself,
      but it can be renamed, so the running copy becomes MogWatch.exe.old,
      the new one takes its place, and MogWatch restarts into it. The .old
@@ -28,6 +33,12 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+
+try:
+    import mogwatch_addonfix as addonfix
+except ImportError:      # loaded by path (tests): its sibling is next to it
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mogwatch_addonfix as addonfix
 
 USER_AGENT = 'MogWatch-Updater'
 EXE_ASSET = 'MogWatch.exe'
@@ -138,11 +149,16 @@ def module_version(data):
     return m.group(1).decode('ascii', 'replace') if m else None
 
 
+OTHER_NAME = re.compile(r'^[A-Za-z0-9_.-]+\.(md|txt|lua)$')
+
+
 def read_addon_zip(zip_path):
-    """{'mogwatch': bytes, 'modules': {'battle.lua': bytes, ...}} from the
-    addon zip. Anything outside mogwatch/ is ignored (older zips also carried
-    other addons). Every module mogwatch.lua loads has to be there."""
-    modules = {}
+    """{'mogwatch': bytes, 'modules': {'battle.lua': bytes, ...},
+    'other': {'CREDITS.md': bytes, ...}} from the addon zip: every file of
+    the addon. Anything outside mogwatch/ is ignored (older zips also carried
+    other addons), and so is mogwatch/data/ (the player's own settings).
+    Every module mogwatch.lua loads has to be there."""
+    modules, other = {}, {}
     try:
         with zipfile.ZipFile(zip_path) as z:
             names = set(z.namelist())
@@ -153,6 +169,9 @@ def read_addon_zip(zip_path):
                     if not MODULE_NAME.match(base):
                         raise UpdateError('The addon download has an unexpected file in it (%s).' % name)
                     modules[base] = z.read(name)
+                elif (name.startswith('mogwatch/') and name.count('/') == 1 and name != 'mogwatch/mogwatch.lua'
+                      and OTHER_NAME.match(name[len('mogwatch/'):])):
+                    other[name[len('mogwatch/'):]] = z.read(name)
     except (OSError, zipfile.BadZipFile):
         raise UpdateError('The addon download is damaged.')
     if not mog or b'_addon.name' not in mog:
@@ -160,7 +179,16 @@ def read_addon_zip(zip_path):
     for name in module_list(mog):
         if name + '.lua' not in modules:
             raise UpdateError('The addon download is missing modules/%s.lua.' % name)
-    return {'mogwatch': mog, 'modules': modules}
+    return {'mogwatch': mog, 'modules': modules, 'other': other}
+
+
+def addon_file_set(addon_files):
+    """{'mogwatch.lua': bytes, 'modules/x.lua': bytes, 'CREDITS.md': bytes...}:
+    every file of the new addon, by its place in the addon folder."""
+    out = {'mogwatch.lua': addon_files['mogwatch']}
+    out.update({'modules/' + n: d for n, d in addon_files.get('modules', {}).items()})
+    out.update(addon_files.get('other', {}))
+    return out
 
 
 def _remove(path):
@@ -204,6 +232,8 @@ def install(exe_path, new_exe, addon_dir, addon_files, old_version):
     modules_dir = os.path.join(addon_dir, 'modules')
     targets = [(os.path.join(modules_dir, name), data, None)
                for name, data in sorted(addon_files.get('modules', {}).items())]
+    targets += [(os.path.join(addon_dir, name), data, None)
+                for name, data in sorted(addon_files.get('other', {}).items())]
     targets.append((os.path.join(addon_dir, 'mogwatch.lua'), addon_files['mogwatch'], 'MogWatch addon'))
     made_dir = False
     if targets[:-1] and not os.path.isdir(modules_dir):
@@ -221,6 +251,7 @@ def install(exe_path, new_exe, addon_dir, addon_files, old_version):
     try:
         for path, data, label in targets:
             done.append((path, _replace_file(path, data, suffix), label))
+        verify_addon(addon_dir, addon_files)
         old = exe_path + '.old'
         _remove(old)
         os.replace(exe_path, old)          # allowed while running
@@ -247,6 +278,28 @@ def install(exe_path, new_exe, addon_dir, addon_files, old_version):
                 pass
         raise UpdateError('The update couldn\'t be installed (%s). Nothing was changed.' % exc)
     return [label for _p, _b, label in done if label] + ['MogWatch']
+
+
+def verify_addon(addon_dir, addon_files):
+    """After the addon's files are written: every file the new addon needs
+    has to be there, from the new version, and every file of the release
+    exactly as downloaded. A file that isn't is written once more; if it's
+    still not right, raises (and install() undoes the whole update)."""
+    expected = addon_file_set(addon_files)
+    version = addonfix.addon_version(addon_files['mogwatch'])
+    problems = addonfix.check(addon_dir, version, expected)
+    for rel, _why in problems:
+        if rel in expected:
+            path = os.path.join(addon_dir, *rel.split('/'))
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'wb') as f:
+                    f.write(expected[rel])
+            except OSError:
+                pass
+    problems = addonfix.check(addon_dir, version, expected) if problems else problems
+    if problems:
+        raise UpdateError("these addon files didn't install properly: %s" % addonfix.describe(problems))
 
 
 def windower_addon_dirs():
@@ -355,24 +408,26 @@ def bundled_modules(folder):
     return found
 
 
-def repair_addon(folders, version, modules):
+def repair_addon(folders, version, modules, failed=None):
     """Adds the addon's module files where they're missing or from another
     version, in every folder whose mogwatch.lua is this version and loads
     modules. That's the second half of an update from MogWatch 1.3.0,
     whose updater only replaced mogwatch.lua: the new mogwatch.lua waits
     for its modules, and this puts them in place (it reloads by itself).
     Returns [(folder, [file names written])] for the folders it fixed.
-    Errors (no permission...) are skipped quietly: the addon keeps telling
-    the player what to do."""
+    A file it can't write (no permission...) is added to `failed` as
+    (folder, file name, why), so MogWatch can say so; the addon keeps
+    telling the player what to do too."""
     fixed = []
     seen = set()
     for folder in folders:
         if not folder:
             continue
-        folder = os.path.normcase(os.path.normpath(folder))
-        if folder in seen:
+        folder = os.path.normpath(folder)
+        key = os.path.normcase(folder)       # compared without case; shown as it is
+        if key in seen:
             continue
-        seen.add(folder)
+        seen.add(key)
         try:
             with open(os.path.join(folder, 'mogwatch.lua'), 'rb') as f:
                 main = f.read()
@@ -402,8 +457,10 @@ def repair_addon(folders, version, modules):
                     f.write(data)
                 os.replace(tmp, path)
                 written.append(name + '.lua')
-            except OSError:
+            except OSError as exc:
                 _remove(path + '.new')
+                if failed is not None:
+                    failed.append((folder, name + '.lua', exc.strerror or str(exc)))
         if written:
             fixed.append((folder, written))
     return fixed
