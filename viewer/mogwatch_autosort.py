@@ -1,4 +1,4 @@
-"""MogWatch viewer: the Auto sort button on the Inventory page.
+"""MogWatch viewer: the Sort Bag button on the Inventory page.
 
 One tap asks the game to sort one bag, exactly like the game's own Sort:
 the bag picked on the left, or your inventory when "All bags" is picked.
@@ -36,7 +36,7 @@ def bag_to_sort(picked):
 
 
 def attach(view, bar, cmds, current_char, open_settings, picked_bag, show_result):
-    """Adds Auto sort to the Inventory page's heading row (bar), left of the
+    """Adds Sort Bag to the Inventory page's heading row (bar), left of the
     gil. picked_bag() gives the bag picked on the left (or None);
     show_result(text, ok) the result line."""
 
@@ -49,7 +49,7 @@ def attach(view, bar, cmds, current_char, open_settings, picked_bag, show_result
                                    report=show_result)
         show_result(message, None if ok else False)
 
-    btn = ttk.Button(bar, text='Auto sort', command=sort)
+    btn = ttk.Button(bar, text='Sort Bag', command=sort)
     btn.pack(side='right', padx=(0, 12))
     view.autosort_button = btn
     return btn

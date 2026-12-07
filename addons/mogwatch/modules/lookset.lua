@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.1', run = function(mw) setfenv(1, mw)
 -- The app can save what you're wearing in these five slots under a name,
 -- and put that look back on with one tap: /equip for each saved piece,
 -- then /lockstyle on to lock it, one command a second. The player asked for that order once; it

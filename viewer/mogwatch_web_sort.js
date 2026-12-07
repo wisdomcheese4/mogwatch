@@ -1,4 +1,4 @@
-// MogWatch phone page: the Auto sort button on Loot > Inventory (loaded by
+// MogWatch phone page: the Sort Bag button on Loot > Inventory (loaded by
 // mogwatch_web.html, served as /sort.js).
 //
 // One tap asks the game to sort one bag, like the game's own Sort: the bag
@@ -14,7 +14,7 @@ var SORTABLE = ['inventory', 'satchel', 'sack', 'case', 'wardrobe', 'wardrobe2',
   'wardrobe5', 'wardrobe6', 'wardrobe7', 'wardrobe8'];
 function sortBag() { return SORTABLE.indexOf(INV.bag) >= 0 ? INV.bag : 'inventory'; }
 function initSort() {
-  var b = el('button', 'small cmd-only', 'Auto sort'); b.id = 'inv-sort';
+  var b = el('button', 'small cmd-only', 'Sort Bag'); b.id = 'inv-sort';
   b.title = 'Sort the picked bag (or your inventory), like the game’s own Sort';
   b.onclick = function () { sendCmd('sort', [sortBag()]); };
   $('#tab-inventory .bagbar').appendChild(b);

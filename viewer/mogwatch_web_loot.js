@@ -93,7 +93,7 @@ function lootItemSheet(box, name, bag, entry, close) {
     if (bag !== 'inventory' && targets.some(function (k) { return k !== 'inventory'; }))
       box.appendChild(el('div', 'sub', '⤳ goes through your inventory (it needs a free slot).'));
   }
-  if (bag === 'inventory') {
+  if (bag === 'inventory' && !isFav(entry[2])) {      // favorites can't be tossed (mogwatch_web_favorites.js)
     var t = el('button', 'toss', 'Toss…'); any = true;
     t.onclick = function () { confirmToss(name, entry, spec); };
     box.appendChild(t);

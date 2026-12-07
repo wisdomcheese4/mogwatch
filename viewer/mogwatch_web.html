@@ -210,6 +210,7 @@ body:not(.cmd-on) .cmd-only, body.cmd-on .cmd-off { display: none !important; }
 /* item icons, Lot / Pass, Move / Toss (mogwatch_web_loot.js) */
 img.ico { width: 28px; height: 28px; flex: none; image-rendering: auto; align-self: center; }
 .inv-row { align-items: center; } .inv-row.tap { cursor: pointer; }
+.inv-row .fav-star { flex: none; width: 16px; margin-right: -6px; color: #e8be4a; font-size: 16px; text-align: center; }
 .tr-top { align-items: center; } .tr-top .tr-ico { margin-right: -2px; }
 .tr-top .tr-name { flex: 1; }
 .tr-act { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
@@ -683,6 +684,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/sort.js"></script>
 <script src="/count.js"></script>
 <script src="/countericons.js"></script>
+<script src="/favorites.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -1544,6 +1546,7 @@ function renderInventory() {
     var acts = itemActs(r[4]);
     var row = el('div', 'inv-row' + (acts && acts.acts ? ' act' : '') + (acts && lootCanAct(r[3], r[4]) ? ' tap' : ''));
     if (acts && (acts.acts || lootCanAct(r[3], r[4]))) row.onclick = function () { itemSheet(r[0], r[3], acts, r[4]); };
+    row.appendChild(favMark(r[4]));      // gold star for a favorite (mogwatch_web_favorites.js)
     var ic = itemIcon(r[4] && r[4][2]); if (ic) row.appendChild(ic);
     row.appendChild(el('span', 'n', r[0])); row.appendChild(el('span', 'c', r[1] > 1 ? '×' + r[1] : ''));
     if (q || !INV.bag) row.appendChild(el('span', 'b', r[2]));
@@ -1566,7 +1569,7 @@ initCmds();
 initLoot();     // icons, Lot / Pass, Move / Toss (mogwatch_web_loot.js)
 initScan();     // the Widescan button and list (mogwatch_web_scan.js)
 initHome();     // the tablet front page (mogwatch_web_home.js)
-initSort();     // the Auto sort button (mogwatch_web_sort.js)
+initSort();     // the Sort Bag button (mogwatch_web_sort.js)
 
 // ------------------------------------------------------------------ healer
 // Rows worked out on the PC (mogwatch_healer.py): HP, distance, and each

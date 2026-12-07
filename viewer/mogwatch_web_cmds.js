@@ -171,6 +171,7 @@ function itemSheet(name, bag, a, entry) {
     else add('Add to quick use', 'quickadd', [String(a.id), name]);
   }
   if (lootItemSheet(box, name, bag, entry, closeSheet)) any = true;     // Move to, Toss (mogwatch_web_loot.js)
+  if (favItemSheet(box, entry)) any = true;      // favorites (mogwatch_web_favorites.js)
   if (!any) box.appendChild(el('div', 'sub', 'Nothing to do with this item from this bag.'));
   var c = el('button', null, 'Cancel'); c.onclick = closeSheet; box.appendChild(c);
   $('#sheet').hidden = false;

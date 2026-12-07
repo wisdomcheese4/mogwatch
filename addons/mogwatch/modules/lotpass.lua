@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.1', run = function(mw) setfenv(1, mw)
 -- The Treasure pool page has Lot and Pass next to each item, and Lot all /
 -- Pass all above the list. One tap lots or passes once, exactly like the
 -- game's own Treasure menu. Lot all and Pass all go through the items one

@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.0', run = function(mw) setfenv(1, mw)
+return { version = '1.5.1', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Commands and lifecycle events
 -- ---------------------------------------------------------------------------
@@ -214,6 +214,20 @@ local function get_display_name(full_name)
     return full_name
 end
 
+-- Can this item go in the ammo slot (slot 3)? Windower's resources give
+-- slots as a set of slot numbers ({[3]=true}); the raw data file as a bit
+-- mask (8). Items with no slots (crystals, food, materials) can't.
+local AMMO_SLOT = 3
+local function fits_ammo_slot(item_resource)
+    local slots = item_resource.slots
+    if type(slots) == 'table' then
+        return slots[AMMO_SLOT] == true or slots[AMMO_SLOT] == AMMO_SLOT
+    elseif type(slots) == 'number' then
+        return math.floor(slots / 2 ^ AMMO_SLOT) % 2 == 1
+    end
+    return false
+end
+
 -- Check equipped ammo and update tracking
 local function check_equipped_ammo()
     -- Just the equipment, not every bag (get_items() with no bag copies them all).
@@ -226,8 +240,11 @@ local function check_equipped_ammo()
         if item and item.id > 0 then
             local item_resource = res.items[item.id]
             if item_resource then
-                -- Check if it's stackable ammo
-                if item_resource.stack and item_resource.stack > 1 then
+                -- Only stackable items that go in the ammo slot (arrows,
+                -- bolts, bullets, shuriken...). The ammo slot's index can
+                -- point at an inventory slot that now holds something else
+                -- (a crystal, food...), so the item itself is checked too.
+                if item_resource.stack and item_resource.stack > 1 and fits_ammo_slot(item_resource) then
                     local full_name = item_resource.name_log or item_resource.name
                     
                     -- If this is different ammo than before, clear old ammo tracking
@@ -1509,14 +1526,27 @@ local function check_for_drops(message, mode)
         if not obtained_item then
             obtained_item = clean_message:match("^Obtained%s+(.+)$")
         end
-        
+        -- Records of Eminence bonus rewards: "As a special bonus for your
+        -- valiant efforts, you have been awarded Plovid Effluvium." Only
+        -- the special-bonus line counts, so sparks, experience and other
+        -- "awarded" lines aren't mistaken for items.
+        local obtained_amount = 1
+        if not obtained_item and lower_message:find("special bonus", 1, true) then
+            obtained_item = clean_message:match("[Yy]ou have been awarded%s+(.+)$")
+            if obtained_item then
+                local n, rest = obtained_item:match("^(%d+)%s+(.+)$")
+                if n then obtained_amount, obtained_item = tonumber(n), rest end
+                obtained_item = obtained_item:gsub("^[Aa]n?%s+", ""):gsub("^[Tt]he%s+", "")
+            end
+        end
+
         if obtained_item then
             -- Clean up the item name
             obtained_item = obtained_item:gsub("%.+$", "")
             obtained_item = obtained_item:gsub("!+$", "")
             obtained_item = obtained_item:gsub("^%s+", "")
             obtained_item = obtained_item:gsub("%s+$", "")
-            
+
             -- Skip if it's empty or just punctuation
             if obtained_item == "" or obtained_item:match("^[%.!%s]+$") then
                 return
@@ -1550,10 +1580,10 @@ local function check_for_drops(message, mode)
                 if not personal_items[item_name] then
                     personal_items[item_name] = true
                 end
-                
-                personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
+
+                personal_counts[item_name] = (personal_counts[item_name] or 0) + obtained_amount
                 personal_drop_times[item_name] = os.time()
-                track_increment(item_name, 1)
+                track_increment(item_name, obtained_amount)
                 announce('Counter: Personal drop - ' .. get_display_name(item_name) .. '! Total: ' .. personal_counts[item_name])
             end
             

@@ -30,7 +30,7 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **Checkparam** by **from20020516 and Kigen**: the Player panel's gear stats (adding up stats from the descriptions of the gear you have on).
 - **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). Its trust and pet skill data is built into MogWatch (see Skillchain data below).
 - **targetinfo** by **Arcon**: showing what your target is casting or readying.
-- **Treasury** by **Ihina**: the Auto sort button (asking the game for its own sort, with MogWatch's own code).
+- **Treasury** by **Ihina**: the Sort Bag button (asking the game for its own sort, with MogWatch's own code).
 - **Equipviewer** by **Tako and Rubenator**: showing item icons by reading them straight from the game's own files (MogWatch's reader of the item files is its own code).
 
 ## Ideas from players

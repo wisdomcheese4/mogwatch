@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.5.0'
+MOGWATCH_VERSION = '1.5.1'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -103,6 +103,8 @@ import mogwatch_autosort as autosort
 import mogwatch_popups as popups
 import mogwatch_layouts as layouts
 import mogwatch_frontpage as frontpage
+import mogwatch_sideparty as sideparty
+import mogwatch_favorites as favorites
 import mogwatch_addonfix as addonfix
 import mogwatch_countericons as countericons
 from mogwatch_stats import GEAR_STAT_ROWS, STAT_NAMES, stats_rows  # noqa: F401
@@ -4768,7 +4770,7 @@ class InventoryView(tk.Frame):
                                   selectmode='browse', style='Icons.Treeview' if icons else 'Treeview')
         if icons is not None:
             self.items.heading('#0', text='')
-            self.items.column('#0', width=50, minwidth=50, stretch=False)
+            self.items.column('#0', width=62, minwidth=62, stretch=False)   # star + icon (mogwatch_favorites.py)
         self.items.heading('count', text='Count')
         self.items.heading('bag', text='Bag')
         self.items['columns'] = ('name', 'count', 'bag')
@@ -4850,7 +4852,10 @@ class InventoryView(tk.Frame):
         for i, (name, count, bag) in enumerate(rows):
             info = gamecmd.item_actions(found[i]['entry'])
             entry = found[i]['entry']
-            image = self.icons.get(entry[2], 22) if self.icons is not None and len(entry) > 2 else None
+            item_id = favorites.entry_id(entry)
+            image = favorites.row_image(self.icons, item_id, 22) if self.icons is not None else None
+            if self.icons is None and favorites.is_favorite(item_id):
+                name = favorites.STAR + ' ' + name          # no pictures: the star goes before the name
             self.items.insert('', 'end', iid=str(i), values=(name, count, bag),
                               tags=('act',) if info and info[1] else (), **({'image': image} if image else {}))
         if query.strip():
@@ -4875,6 +4880,13 @@ class InventoryView(tk.Frame):
         if not self.game_cmds.enabled():
             self.lockstyle.result.show('Turn on game commands (Menu > Game commands) to equip, use, move or toss '
                                        'items.', False)
+            # Favorites aren't game commands: they can still be marked.
+            menu = favorites.add_menu_item(None, self, row['entry'], self._fill_items)
+            if menu is not None:
+                try:
+                    popups.popup_at(menu, event.x_root, event.y_root, self)
+                finally:
+                    menu.grab_release()
             return 'break'
         menu = gamecmd.item_menu(self, self.game_cmds, self.current_char, row['b'], row['entry'],
                                  self.lockstyle.result.show)
@@ -4884,6 +4896,7 @@ class InventoryView(tk.Frame):
         if self.quick_use is not None:
             menu = quickuse.add_menu_items(self, menu, self.quick_use, self.current_char(), row['entry'],
                                            self.lockstyle.result.show)
+        menu = favorites.add_menu_item(menu, self, row['entry'], self._fill_items)
         if menu is None:
             return 'break'
         try:
@@ -5339,6 +5352,7 @@ class ViewerApp:
         # with four panels (mogwatch_frontpage.py).
         self.layouts = layouts.PopoutLayouts(self, load_viewer_settings, save_viewer_settings)
         self.front = frontpage.FrontPage(self, load_viewer_settings, save_viewer_settings)
+        favorites.install(load_viewer_settings, save_viewer_settings)   # no tossing favorites
         self.layouts_dialog = None
         self.app_menu = tk.Menu(root, tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD,
                                 activeforeground=BG, bd=1, relief='solid', font=(UI_FONT, 9),
@@ -5380,6 +5394,9 @@ class ViewerApp:
         self.player_slot.pack(fill='x', pady=(8, 0))
         self.target_slot = tk.Frame(sidebar, bg=BG)
         self.target_slot.pack(fill='x', pady=(8, 0))
+        # Your party under them (show or collapse it), and a party window.
+        self.side_party = sideparty.SideParty(self, sidebar, load_viewer_settings, save_viewer_settings,
+                                              PartyView, PopoutWindow, {'BG': BG, 'MUTED': MUTED, 'FONT': UI_FONT})
 
         # -- Main area: Map / Counter / Chat tabs --------------------------
         main = tk.Frame(body, bg=BG)
@@ -5429,6 +5446,7 @@ class ViewerApp:
         self.party_slot = self.slots['party']   # older name
         self.front.start()
         self.root.after(300, self.layouts.restore_last)
+        self.root.after(350, self.side_party.start)
 
         self.thread = threading.Thread(
             target=udp_listener, args=(self.port, self.queue, self.stop_event),
@@ -6246,8 +6264,10 @@ class ViewerApp:
         map_payload = self.roster.map_payload()
         self._feed('map', dict(map_payload, chat=[], battle=[]) if map_payload is not None else payload)
         self.front.feed(payload, map_payload)
+        self.side_party.feed(payload)
 
     def on_close(self):
+        self.side_party.app_closing()
         self.stop_event.set()
         self.command_server.stop()
         self._stop_web()

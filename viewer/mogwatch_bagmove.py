@@ -16,6 +16,7 @@ import tkinter as tk
 import mogwatch_dialogs as dialogs
 import mogwatch_gamecmd as gamecmd
 import mogwatch_movecount as movecount
+import mogwatch_favorites as favorites
 
 GENERAL = ['inventory', 'satchel', 'sack', 'case']
 WARDROBES = ['wardrobe'] + ['wardrobe%d' % i for i in range(2, 9)]
@@ -94,7 +95,7 @@ def add_menu_items(parent, menu, cmds, current_char, bag_key, entry, show_result
     if where is None:
         return menu
     moves = targets(bag_key, entry, available)
-    toss = bag_key == 'inventory'
+    toss = bag_key == 'inventory' and not favorites.is_favorite(favorites.entry_id(entry))   # favorites can't be tossed
     if not moves and not toss:
         return menu
     th = gamecmd.THEME

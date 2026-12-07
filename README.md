@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-151">New in 1.5.1</a> ·
   <a href="#new-in-150">New in 1.5.0</a> ·
   <a href="#new-in-140">New in 1.4.0</a> ·
   <a href="#new-in-131">New in 1.3.1</a> ·
@@ -23,6 +24,78 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.5.1
+
+### Party on the left (PC)
+- Your **party is back on the left side of the main window**, under your own panel and your target, like earlier versions: name, job, HP/MP/TP and buffs for everyone else in the party.
+- Click **▾ PARTY** to collapse it to its title line (more room for your Player panel), and click it again to show it. MogWatch remembers which.
+
+<p align="center">
+  <img src="docs/images/side-party.png" width="49%" alt="Party on the left of the main window">
+  <img src="docs/images/side-party-collapsed.png" width="49%" alt="The party on the left, collapsed">
+</p>
+<p align="center"><sub>Party showing · collapsed with ▸ PARTY</sub></p>
+
+### Party window (PC)
+- **⇱ Party window**, next to the party's title, opens the party in a **window of its own**, laid out like the Party tab's Party list (you included; with game commands on, click a member to target them). The Party tab stays as it is.
+- MogWatch remembers whether the window was open and where, and opens it there again next time.
+
+![The party window](docs/images/party-window.png)
+
+### Favorites: items that can't be tossed (PC and phone)
+- Right-click an item in **Loot → Inventory** (tap it on a phone) and pick **★ Add to favorites**. A **gold star** shows to the left of its picture, and **Toss** isn't offered for it any more.
+- To toss it after all, pick **Remove from favorites** first.
+- It's not just the menu: MogWatch checks every toss before it goes to the game, from the PC or a phone, and refuses one for a favorite.
+- Favorites are kept on the PC, by item, for all your characters and bags; phones and tablets show the same stars. Marking favorites isn't a game command, so it works with game commands off.
+
+<p align="center">
+  <img src="docs/images/favorites.png" width="62%" alt="Favorites with gold stars on the PC">
+  &nbsp;
+  <img src="docs/images/phone-favorites.png" width="24%" alt="Phone: favorites with gold stars">
+</p>
+<p align="center"><sub>Favorites on the PC · on a phone</sub></p>
+
+<p align="center">
+  <img src="docs/images/favorites-menu.png" width="62%" alt="PC menus: Toss and Add to favorites for an ordinary item; no Toss for a favorite">
+  &nbsp;
+  <img src="docs/images/phone-favorites-menu.png" width="24%" alt="Phone: a favorite's sheet has no Toss">
+</p>
+<p align="center"><sub>PC menus: an ordinary item (Toss, Add to favorites) and a favorite (no Toss) · a favorite on a phone</sub></p>
+
+### Inventory: Sort Bag (PC and phone)
+- The **Auto sort** button is now called **Sort Bag**. It works the same way.
+
+<p align="center">
+  <img src="docs/images/sort-bag.png" width="62%" alt="The Sort Bag button on the PC">
+  &nbsp;
+  <img src="docs/images/phone-sort-bag.png" width="24%" alt="Phone: the Sort Bag button">
+</p>
+<p align="center"><sub>Sort Bag on the PC · on a phone</sub></p>
+
+### Bug fixes
+- **Counter** now counts **Records of Eminence bonus rewards** as personal drops. Lines like *"As a special bonus for your valiant efforts, you have been awarded Plovid Effluvium."* weren't counted before.
+
+<p align="center">
+  <img src="docs/images/counter-roe-bonus.png" width="62%" alt="Counter: Plovid Effluvium and Plovid Flesh under Personal Drops">
+  &nbsp;
+  <img src="docs/images/phone-counter-roe-bonus.png" width="24%" alt="Phone: Records of Eminence bonus items under Personal Drops">
+</p>
+<p align="center"><sub>Records of Eminence bonus items under Personal Drops, on the PC · on a phone</sub></p>
+- **Counter's Equipped ammo** could list something that isn't ammo, like a crystal or food, when the game's ammo slot pointed at an inventory slot that now held that item. Now only items that go in the ammo slot (arrows, bolts, bullets, shuriken...) are listed.
+
+<p align="center">
+  <img src="docs/images/counter.png" width="62%" alt="Counter: real ammo under Equipped Ammo">
+  &nbsp;
+  <img src="docs/images/phone-counter-icons.png" width="24%" alt="Phone: real ammo under Equipped Ammo">
+</p>
+<p align="center"><sub>Equipped Ammo shows only ammo, on the PC · on a phone</sub></p>
+
+### Updating
+- Download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch.
+- The addon changed (Counter), so reload it in game (`//lua reload mogwatch`) if Install now doesn't do it for you.
 
 ---
 
@@ -467,7 +540,7 @@ Type in mob names you're hunting and they get a **pulsing pink ring** on the map
 <br clear="right">
 
 ### Your party at a glance
-The **Party** tab opens on the **Party list**: each party member's HP, MP and TP bars plus buffs and debuffs, you first. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. (Trusts always stay with you, so this only ever shows for players.) Pop the party out for a full-width view:
+Your party is also on the **left side of the main window**, under your own panel (click **▾ PARTY** to collapse or show it), and **⇱ Party window** opens it in a window of its own. The **Party** tab opens on the **Party list**: each party member's HP, MP and TP bars plus buffs and debuffs, you first. HP bars change color as health drops and flash when someone is critical. Anyone who isn't in your zone shows which area they're in, e.g. *in Southern San d'Oria*. (Trusts always stay with you, so this only ever shows for players.) Pop the party out for a full-width view:
 
 ![Party pop-out](docs/images/party.png)
 
@@ -557,7 +630,7 @@ Under your target's HP bar:
 ![Treasure pool](docs/images/treasure.png)
 
 ### Inventory
-**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change. Each item has its icon, read from your own game files.
+**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change. Each item has its icon, read from your own game files. Right-click an item (tap it on a phone) and pick **★ Add to favorites** to mark it: a gold star shows next to its picture and it [can't be tossed](#favorites-items-that-cant-be-tossed-pc-and-phone).
 
 ![Inventory search](docs/images/inventory.png)
 
@@ -578,8 +651,8 @@ Then:
 - **Target a party member:** click a member on the Party page.
 - **Lot and Pass:** buttons on each item in **Loot → Treasure pool**, and **Lot all** / **Pass all** above the list for every item you haven't decided on yet (once each, half a second apart; Pass all never takes back a lot).
 - **Move to:** right-click an item in **Loot → Inventory** (tap it on a phone) and pick a bag: inventory, Satchel, Sack and Case for anything, and the Wardrobes for gear. Moves between two bags that aren't your inventory go through it, two steps from one tap; if your inventory is full, nothing moves and MogWatch says so. With more than one of an item, pick **Move all** or type how many.
-- **Toss...:** drops an item from your inventory, after asking first.
-- **Auto sort:** the button on the Inventory page sorts the picked bag (or your inventory) like the game's own Sort.
+- **Toss...:** drops an item from your inventory, after asking first. Items marked as [favorites](#favorites-items-that-cant-be-tossed-pc-and-phone) can't be tossed.
+- **Sort Bag:** the button on the Inventory page sorts the picked bag (or your inventory) like the game's own Sort.
 - **Widescan:** the button on the map does one widescan; **List** shows the results nearest first.
 
 ![Chat with the message box: channel, message, Send and Reply](docs/images/chat-send.png)
@@ -591,7 +664,7 @@ The **Edit...** window on the Inventory page saves what you're wearing and lists
 
 ![A party invite above the party list](docs/images/party-invite.png)
 
-Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. Lot, Pass, Move, Toss, Auto sort and Widescan, which have no slash command, do what the game's own menus do, once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart; Lot all and Pass all go through the items once each, half a second apart; a move through your inventory is two steps, two seconds apart.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
+Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. Lot, Pass, Move, Toss, Sort Bag and Widescan, which have no slash command, do what the game's own menus do, once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart; Lot all and Pass all go through the items once each, half a second apart; a move through your inventory is two steps, two seconds apart.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
 
 Safety: the game runs nothing without the PIN; 5 wrong PINs lock commands for a minute; the phone page only takes commands from your home network; and the PIN is never sent to phones (they type it themselves). Turn it off any time with `//mogwatch commands off` or in **Menu → Game commands**.
 
@@ -828,7 +901,7 @@ MogWatch builds on a lot of community work:
 - **Inventory sort order:** how the game's sort groups items follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
 - **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
 - **Saved pop-out layouts and the front page:** ideas from **Asura.Hinox** on FFXIAH.
-- **Auto sort:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
+- **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code).
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.

@@ -33,6 +33,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import mogwatch_favorites as favorites
+
 try:
     import mogwatch_healer as healer
 except ImportError:  # pragma: no cover
@@ -505,6 +507,7 @@ class WebServer:
 
 SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js',
            '/scan.js': 'mogwatch_web_scan.js', '/home.js': 'mogwatch_web_home.js', '/count.js': 'mogwatch_web_count.js', '/countericons.js': 'mogwatch_web_countericons.js',
+           '/favorites.js': 'mogwatch_web_favorites.js',
            '/sort.js': 'mogwatch_web_sort.js'}
 ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
 
@@ -646,7 +649,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             if char not in owner.states:
                 char = owner.default_char if owner.default_char in owner.states else next(iter(owner.states), None)
             inv = owner.get_inventory(char) if owner.get_inventory and char else None
-            self._send(200, inv or {'rev': 0, 'gil': None, 'bags': []})
+            self._send(200, dict(inv or {'rev': 0, 'gil': None, 'bags': []}, fav=favorites.ids()))
         else:
             self._send(404, {'error': 'not found'})
 
@@ -676,6 +679,14 @@ class RequestHandler(BaseHTTPRequestHandler):
             else:
                 status, reply = owner.game_commands.phone_request(body, self.client_address[0])
                 self._send(status, reply)
+        elif url.path == '/api/favorite':
+            # Favorites (mogwatch_favorites.py): not a game command, so no PIN;
+            # it only marks which items can't be tossed.
+            item, on = body.get('id'), body.get('on')
+            if not isinstance(item, int) or isinstance(item, bool) or not isinstance(on, bool):
+                self._send(400, {'ok': False, 'error': 'bad favorite'})
+            else:
+                self._send(200, {'ok': True, 'fav': favorites.set_favorite(item, on)})
         elif url.path == '/api/meter/reset':
             if owner.on_meter_reset is not None:
                 owner.on_meter_reset(body.get('char') if isinstance(body.get('char'), str) else None)
