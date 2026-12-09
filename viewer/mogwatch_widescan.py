@@ -39,6 +39,22 @@ def rows(ws, me, query=''):
     return out
 
 
+def message_line(map_view):
+    """The line under the map's buttons where game command answers show
+    (one per map, made the first time it's asked for)."""
+    line = getattr(map_view, 'cmd_result', None)
+    if line is not None:
+        return line
+    top = map_view.options_btn.master
+    row = tk.Frame(top.master, bg=gamecmd.THEME['BG'], height=16)
+    row.pack(fill='x', padx=8, pady=(0, 2), after=top)
+    row.pack_propagate(False)      # the same height empty or not: the map doesn't move either
+    line = gamecmd.ResultLabel(row, None)
+    line.pack(side='right', fill='y')
+    map_view.cmd_result = line
+    return line
+
+
 def attach(map_view, cmds, current_char, open_settings):
     """Adds the Widescan button to the map's top row and the results list
     over the map."""
@@ -103,7 +119,9 @@ def attach(map_view, cmds, current_char, open_settings):
 
     query.trace_add('write', lambda *a: fill())
 
-    result = gamecmd.ResultLabel(top, cmds)
+    # How the request went shows on its own line under the buttons, so the
+    # buttons never move (shared with the Party button, mogwatch_partymap.py).
+    result = message_line(map_view)
 
     def scan():
         if not cmds.enabled():
@@ -118,7 +136,6 @@ def attach(map_view, cmds, current_char, open_settings):
     btn.pack(side='right', padx=(0, 4), before=map_view.options_btn)
     list_btn = ttk.Button(top, text='List', width=5, command=lambda: show(not state['shown']))
     list_btn.pack(side='right', padx=(0, 4), before=btn)
-    result.pack(side='right', padx=(0, 6), before=list_btn)
 
     feed = map_view.update_payload
 

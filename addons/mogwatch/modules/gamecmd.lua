@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.1', run = function(mw) setfenv(1, mw)
+return { version = '1.6.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- What this does, and what it never does
 --
@@ -30,6 +30,9 @@ local fails, locked_until, last_run = 0, -1e9, -1e9
 local busy_until = -1e9       -- os.time() until the last command's steps are done
 local busy_why = ''
 local result = { n = 0 }      -- the last request's outcome, for the app
+-- A later step of that request that went wrong (or put an item back):
+-- { k = the request's number, ok =, m = } so the app can say so too.
+local late_n = 0
 local frozen_status, status_sig = nil, nil
 local invite = nil            -- { name =, at = } while a party invite waits for an answer
 
@@ -340,7 +343,10 @@ function G.handle_line(line)
             local c = steps[i]
             coroutine.schedule(function()
                 local ok2, err2 = run(c)
-                if not ok2 and type(c) == 'function' then windower.add_to_chat(207, 'MogWatch: ' .. tostring(err2)) end
+                if not ok2 and type(c) == 'function' then
+                    windower.add_to_chat(207, 'MogWatch: ' .. tostring(err2))
+                    G.late(false, tostring(err2))
+                end
             end, at)
         end
         if #steps > 1 then
@@ -366,16 +372,24 @@ function G.plain_allowed(line)
         or low == '//lua r mogwatch' or low == '//lua reload mogwatch'
 end
 
+-- What a later step of the last request came to (put back, or why it
+-- stopped), for the app: shown under the button that asked for it.
+function G.late(ok, message)
+    late_n = late_n + 1
+    result.late = { k = result.n, ok = ok and true or false, m = tostring(message or ''), i = late_n }
+end
+
 -- For the status frame: whether commands are on, the last outcome, and a
 -- party invite waiting for an answer.
 function G.status()
     if invite and os.clock() - invite.at > 600 then invite = nil end
     local on = enabled()
     local sig = tostring(on) .. '|' .. result.n .. '|' .. tostring(result.ok) .. '|' .. (invite and invite.name or '')
+                .. '|' .. late_n
     if sig ~= status_sig then
         status_sig = sig
         frozen_status = protocol_freeze({ on = on, n = result.n, ok = result.ok, m = result.m,
-                                          invite = invite and invite.name or nil })
+                                          invite = invite and invite.name or nil, late = result.late })
     end
     return frozen_status
 end

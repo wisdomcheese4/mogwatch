@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.1', run = function(mw) setfenv(1, mw)
+return { version = '1.6.0', run = function(mw) setfenv(1, mw)
 -- Right-click an item (tap it on a phone) and pick "Move to ...":
 --   * any item between your inventory, Mog Satchel, Mog Sack and Mog Case
 --   * gear between any of those and any Mog Wardrobe (and wardrobe to
@@ -11,7 +11,10 @@ return { version = '1.5.1', run = function(mw) setfenv(1, mw)
 -- doesn't touch the inventory goes through it: one tap takes the item out to
 -- your inventory, and two seconds later puts it in the bag you picked. If
 -- your inventory (or the bag you picked) is full, nothing moves and the app
--- says so. When there's more than one, the app asks: move them all, or
+-- says so. If the second step fails (the bag filled up, or won't take that
+-- item), the item goes back where it started (putback.lua). In your Mog
+-- House, Mog Safe, Safe 2, Storage and Locker join in (mhmove.lua).
+-- A move is checked once, a few seconds after; nothing repeats. When there's more than one, the app asks: move them all, or
 -- type how many. A move is asked for once; nothing repeats. Like every game
 -- command, it needs the PIN and the local network (gamecmd.lua).
 
@@ -25,8 +28,23 @@ local LABELS = { inventory = 'your inventory', satchel = 'your Mog Satchel', sac
                  case = 'your Mog Case', wardrobe = 'Mog Wardrobe' }
 for i = 2, 8 do LABELS['wardrobe' .. i] = 'Mog Wardrobe ' .. i end
 
-local function bag_id(key) return GENERAL[key] or WARDROBES[key] end
-G.bag_label = function(key) return LABELS[key] or key end
+-- Other files add bags: G.extra_bags[key] = { id =, label =, reachable = fn }
+-- (the Mog House bags, mhmove.lua).
+G.extra_bags = G.extra_bags or {}
+local function extra(key) return G.extra_bags[key] end
+local function bag_id(key) return GENERAL[key] or WARDROBES[key] or (extra(key) and extra(key).id) or nil end
+G.bag_id = bag_id
+G.bag_label = function(key) return LABELS[key] or (extra(key) and extra(key).label) or key end
+-- nil, or why that bag can't be used right now (a Mog House bag outside it)
+local function unreachable(key)
+    local e = extra(key)
+    if e and e.reachable then
+        local ok, why = e.reachable()
+        if not ok then return why end
+    end
+    return nil
+end
+G.bag_unreachable = unreachable
 
 -- A bag's contents, and whether it has a free slot.
 local function read_bag(id)
@@ -44,13 +62,17 @@ local function free_slots(bag)
     return max - used
 end
 G.free_slots = function(key) return free_slots(read_bag(bag_id(key) or -1)) end
+G.free_slots_id = function(id) return free_slots(read_bag(id)) end
+G.read_bag = read_bag
 
 -- "id:slot" from the app: the item and where it sits in its bag.
 function G.item_at(bag_key, spec)
     local id, slot = tostring(spec or ''):match('^(%d+):(%d+)$')
     id, slot = tonumber(id), tonumber(slot)
-    local b = GENERAL[bag_key] or WARDROBES[bag_key] or (bag_key == 'temporary' and 3) or nil
+    local b = bag_id(bag_key) or (bag_key == 'temporary' and 3) or nil
     if not id or not slot or not b then return nil, 'that item is not readable' end
+    local away = unreachable(bag_key)
+    if away then return nil, away end
     local bag = read_bag(b)
     local it = bag and bag[slot]
     if type(it) ~= 'table' or it.id ~= id or (tonumber(it.count) or 0) < 1 then
@@ -76,13 +98,17 @@ local function stacks_of(id)
     end
     return out
 end
+G.stacks_of = stacks_of
 
 function G.actions.move(from, to, spec, how_many)
     local a, b = bag_id(from), bag_id(to)
     if not a or not b then
-        return nil, 'items can be moved between your inventory, Mog Satchel, Mog Sack, Mog Case and wardrobes'
+        return nil, 'items can be moved between your inventory, Mog Satchel, Mog Sack, Mog Case and wardrobes' ..
+            ' (and, in your Mog House, Mog Safe, Safe 2, Storage and Locker)'
     end
     if from == to then return nil, 'that item is already there' end
+    local away = unreachable(from) or unreachable(to)
+    if away then return nil, away end
     local item, why = G.item_at(from, spec)
     if not item then return nil, why end
     local name = item_name(item.res)
@@ -99,9 +125,9 @@ function G.actions.move(from, to, spec, how_many)
         return nil, 'only gear goes in a wardrobe'
     end
     local target = read_bag(b)
-    if not target or target.enabled == false then return nil, LABELS[to] .. ' is not available to you' end
-    if free_slots(target) < 1 then return nil, LABELS[to] .. ' is full' end
-    local what = ('move %s%s to %s'):format(name, n > 1 and (' x' .. n) or '', LABELS[to])
+    if not target or target.enabled == false then return nil, G.bag_label(to) .. ' is not available to you' end
+    if free_slots(target) < 1 then return nil, G.bag_label(to) .. ' is full' end
+    local what = ('move %s%s to %s'):format(name, n > 1 and (' x' .. n) or '', G.bag_label(to))
     if from == 'inventory' then
         return { steps = { function() windower.ffxi.put_item(b, item.slot, n); return true end }, what = what }
     end
@@ -112,27 +138,31 @@ function G.actions.move(from, to, spec, how_many)
     if to == 'inventory' then
         return { steps = { function() windower.ffxi.get_item(a, item.slot, n); return true end }, what = what }
     end
-    -- through the inventory: out now, on to the other bag once it's arrived
+    -- through the inventory: out now, on to the other bag once it's arrived,
+    -- then one look that it got there (if not, it goes back: putback.lua)
     local before = stacks_of(item.id)
+    local moving = {}      -- { slot =, amount =, had = } once it's in the inventory
     return {
         steps = {
             function() windower.ffxi.get_item(a, item.slot, n); return true end,
             function()
-                local slot, amount
+                local slot, amount, had
                 for i, got in pairs(stacks_of(item.id)) do
                     local was = before[i] or 0
-                    if got > was then slot, amount = i, math.min(got - was, n) end
+                    if got > was then slot, amount, had = i, math.min(got - was, n), got end
                 end
                 if not slot then
                     return false, name .. ' did not reach your inventory in time; it may still be in its bag. ' ..
                         'Check, and move it from where it is.'
                 end
                 if free_slots(read_bag(b)) < 1 then
-                    return false, LABELS[to] .. ' filled up; ' .. name .. ' is in your inventory now.'
+                    return G.put_back(a, from, slot, amount, name, G.bag_label(to) .. ' filled up')
                 end
+                moving.slot, moving.amount, moving.had = slot, amount, had
                 windower.ffxi.put_item(b, slot, amount)
                 return true
             end,
+            G.arrived_check(a, from, to, item.id, name, moving),
         },
         gap = THROUGH_GAP,
         what = what .. ' (through your inventory)',

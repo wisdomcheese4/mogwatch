@@ -31,6 +31,8 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). Its trust and pet skill data is built into MogWatch (see Skillchain data below).
 - **targetinfo** by **Arcon**: showing what your target is casting or readying.
 - **Treasury** by **Ihina**: the Sort Bag button (asking the game for its own sort, with MogWatch's own code).
+- **roe** by **Cair**: Accept and Cancel for Records of Eminence objectives (that addon does it with typed commands; MogWatch's are one tap each, sent once, with its own code).
+- **pointwatch** by **Byrth**: the EXP tracker (experience, limit, merit, capacity, job and exemplar points per hour), and which game messages carry exemplar points.
 - **Equipviewer** by **Tako and Rubenator**: showing item icons by reading them straight from the game's own files (MogWatch's reader of the item files is its own code).
 
 ## Ideas from players
@@ -43,7 +45,8 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 The skillchain properties and window timing of trust and pet skills come from the skill table of the **skillchains** addon by **Ivaar** (Copyright (c) 2017, Ivaar; BSD licence). Only the data is used, built into `mogwatch.lua` with the licence notice; the skillchains addon doesn't need to be installed.
 
 ## Platform and tools
-- **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code.
+- **Windower's resource files** (`res/roe_objectives.lua` and `res/roe_categories.lua`): the names, goals, categories and rewards of Records of Eminence objectives, read by MogWatch on your PC.
+- **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code. The same definitions name the requests behind the map's Party button (Party Marker Request) and the currency lists (Currency Menu).
 - **Inventory sort order:** how the game's sort groups items (usable items first, then weapons, then armor from head to feet) follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
 - **LuaSocket** by **Diego Nehab** (MIT licence), which comes with Windower: the addon uses it to send its updates to MogWatch on your PC.
 - The viewer is written in **Python** with **Tkinter**, uses **Pillow** for map images, and is packaged into `MogWatch.exe` with **PyInstaller**.

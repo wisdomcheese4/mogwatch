@@ -34,7 +34,7 @@ button.small { padding: 4px 9px; font-size: 13px; }
 a.btnlink { display: inline-block; background: var(--btn); border: 1px solid var(--inset-b); border-radius: 3px;
   padding: 4px 9px; font-size: 13px; color: var(--gold-l); text-decoration: none; margin: 0 6px 6px 0; }
 a.btnlink:active { background: var(--btn-h); }
-select, input[type=text], input:not([type]) { background: var(--inset); border: 1px solid var(--inset-b);
+select, input[type=text], input[type=search], input:not([type]) { background: var(--inset); border: 1px solid var(--inset-b);
   border-radius: 3px; padding: 7px 8px; min-width: 0; }
 input:focus, select:focus { outline: none; border-color: var(--gold); }
 select { appearance: none; -webkit-appearance: none; padding-right: 26px;
@@ -106,6 +106,7 @@ body[data-tab=map] #tab-map, body[data-tab=counter] #tab-counter, body[data-tab=
 body[data-tab=battle] #tab-battle, body[data-tab=meter] #tab-meter, body[data-tab=timers] #tab-timers,
 body[data-tab=treasure] #tab-treasure, body[data-tab=inventory] #tab-inventory, body[data-tab=healer] #tab-healer,
 body[data-tab=stats] #tab-stats, body[data-tab=tells] #tab-tells, body[data-tab=quickuse] #tab-quickuse, body[data-tab=lockstyle] #tab-lockstyle,
+body[data-tab=exp] #tab-exp, body[data-tab=roe] #tab-roe, body[data-tab=currency] #tab-currency,
 body[data-tab=party] #tab-party { display: flex; }
 .tabs button { padding: 8px 14px; }
 
@@ -142,6 +143,16 @@ body.show-bts #battle .ts { display: inline; }
 .mrow .stats b { color: var(--text); font-weight: normal; }
 .mrow .ws { display: none; font-size: 12px; margin-top: 5px; color: var(--text); }
 .mrow.open .ws { display: block; }
+/* EXP tracker, Currency, Records of Eminence (mogwatch_web_exp.js, _currency.js, _roe.js) */
+#exp, #currency, #roe { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.xtotals { color: var(--gold-l); font-size: 13px; margin: 4px 2px; }
+.search-row { display: flex; gap: 6px; flex: none; }
+.search-row input { flex: 1; min-width: 0; }
+.roe-h { margin: 10px 0 6px; }
+.roe-row .stats { align-items: center; justify-content: space-between; flex-wrap: nowrap; }
+.roe-row .stats span { flex: 1; min-width: 0; }
+.roe-row .roe-btn { flex: none; margin-left: 8px; }
+.roe-row .roe-btn:disabled { opacity: .45; }
 
 /* timers */
 #timers { flex: 1; overflow-y: auto; }
@@ -263,6 +274,23 @@ button[data-group] .badge { position: absolute; top: 2px; right: 6px; min-width:
 .tl-msg { padding: 3px 0; font-size: 15px; } .tl-msg .tm { color: var(--muted); font-size: 12px; }
 .tl-msg.in .who { color: var(--chat-tell, #ff8cff); } .tl-msg.out .who { color: var(--muted); }
 #quick { flex: 1; min-height: 0; overflow-y: auto; }
+/* the full RoE catalog by category (mogwatch_web_roecat.js) */
+.roe-fold { display: flex; align-items: center; gap: 8px; padding: 10px 6px; border-bottom: 1px solid var(--inset-b); cursor: pointer; }
+.roe-fold .arrow { width: 14px; color: var(--muted); }
+.roe-fold .nm { flex: 1; }
+.roe-fold .c { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.roe-fold.l0 .nm { color: var(--gold-l); font-weight: bold; }
+.roe-fold.l1 { padding-left: 24px; font-size: 14px; }
+/* temporary items, quick use sets and Out of Stock (mogwatch_web_temp.js, _quicksets.js) */
+.inv-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 8px 2px 4px; }
+.inv-row.temp .n, .inv-row.temp .c { color: #f0a04b; }
+.inv-row .temp-use { margin-left: 8px; flex: none; }
+#quick-sets { display: flex; gap: 6px; align-items: center; flex: none; margin-bottom: 6px; }
+#quick-sets select { flex: 1; min-width: 0; }
+#quick-sets .label { margin: 0; }
+.q-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 10px 2px 4px; }
+.q-row.none .n, .q-row.none .c { color: var(--muted); }
+.q-row.none { opacity: .6; }
 .q-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--inset-b); font-size: 15px; }
 .q-row .n { flex: 1; } .q-row .c { color: var(--gold-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .q-row.low .c { color: var(--bad); } .q-row.none .n { color: var(--muted); }
@@ -284,6 +312,7 @@ body.cmd-on[data-tab=party] #party .member { cursor: pointer; }
 .scbox .sct { color: var(--gold-l); font-weight: bold; font-size: 14px; }
 .scbox .scw { color: var(--gold-l); font-size: 12px; }
 .scbox .scb { color: #ff9ee6; font-weight: bold; font-size: 13px; margin-top: 2px; }
+.scbox .scb .el { text-shadow: 0 0 1px #000; }
 .scbox .bar { height: 14px; margin-top: 4px; }
 .scbox .bar span { font-size: 11px; line-height: 12px; }
 .scbox .scc { font-size: 13px; margin-top: 4px; }
@@ -521,6 +550,12 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div id="meter"><div class="muted">No damage yet.</div></div>
         </section>
 
+        <section class="pane" id="tab-exp">
+          <div class="row"><span class="label" style="margin:0">EXP tracker</span><span class="muted" id="x-since" style="font-size:12px;flex:1"></span>
+            <button class="small" id="x-reset">Reset</button></div>
+          <div id="exp"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
         <section class="pane" id="tab-timers">
           <div class="label" style="margin:0">Recast timers</div>
           <div id="timers"><div class="muted">Waiting for the game…</div></div>
@@ -606,7 +641,23 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div class="row"><span class="label" style="margin:0">Quick use</span></div>
           <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to keep a quick use list and use items from here.</div>
           <div class="cmd-msg"></div>
+          <div id="quick-sets"></div>
           <div id="quick"></div>
+        </section>
+
+        <section class="pane" id="tab-roe">
+          <div class="row"><span class="label" style="margin:0">Records of Eminence</span><span class="muted" id="roe-count" style="font-size:12px;flex:1"></span></div>
+          <div class="search-row"><input id="roe-q" type="search" placeholder="Search objectives" autocomplete="off"><button class="small" id="roe-x" aria-label="Clear search">✕</button></div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to undertake and cancel objectives from here.</div>
+          <div class="cmd-msg"></div>
+          <div id="roe"><div class="muted">Waiting for the game…</div></div>
+        </section>
+
+        <section class="pane" id="tab-currency">
+          <div class="row"><span class="label" style="margin:0">Currency</span></div>
+          <div class="search-row"><input id="cur-q" type="search" placeholder="Search currencies" autocomplete="off"><button class="small" id="cur-x" aria-label="Clear search">✕</button></div>
+          <div id="currency"><div class="muted">Waiting for the game…</div></div>
+          <div class="muted" style="font-size:12px;flex:none">Every currency, read from the game’s own Currencies lists when the addon loads and when this page opens; between those, updated from the lines the game prints when you gain one.</div>
         </section>
       </div>
     </main>
@@ -619,6 +670,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
     <button data-group="party"><span class="ic">⚔</span>Party</button>
     <button data-group="battle"><span class="ic">✦</span>Battle</button>
     <button data-group="loot"><span class="ic">◆</span>Loot</button>
+    <button data-group="roe"><span class="ic">✪</span>RoE</button>
     <button data-group="chat"><span class="ic">✉</span>Chat</button>
   </nav>
 </div>
@@ -680,11 +732,21 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/cmds.js"></script>
 <script src="/loot.js"></script>
 <script src="/scan.js"></script>
+<script src="/partymap.js"></script>
+<script src="/burst.js"></script>
 <script src="/home.js"></script>
 <script src="/sort.js"></script>
 <script src="/count.js"></script>
 <script src="/countericons.js"></script>
 <script src="/favorites.js"></script>
+<script src="/exp.js"></script>
+<script src="/currency.js"></script>
+<script src="/roe.js"></script>
+<script src="/roecat.js"></script>
+<script src="/roefiling.js"></script>
+<script src="/temp.js"></script>
+<script src="/mhmove.js"></script>
+<script src="/quicksets.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -745,13 +807,14 @@ $('#pair-code').addEventListener('keydown', function (e) { if (e.key === 'Enter'
 
 // ------------------------------------------------------------------ tabs
 function isPhone() { return window.matchMedia('(max-width: 699px)').matches; }
-// Five groups, each with its own pages (the sub-menu across the top).
+// Six groups, each with its own pages (the sub-menu across the top).
 // Each group remembers the page it was last on.
 var GROUPS = [
   ['map', [['map', 'Map']]],
   ['party', [['party', 'Party list'], ['healer', 'Healer view'], ['stats', 'Stats']]],
-  ['battle', [['battle', 'Battle log'], ['meter', 'Damage meter'], ['timers', 'Recast timers']]],
+  ['battle', [['battle', 'Battle log'], ['meter', 'Damage meter'], ['exp', 'EXP'], ['timers', 'Recast timers']]],
   ['loot', [['treasure', 'Treasure'], ['counter', 'Counter'], ['inventory', 'Inventory'], ['quickuse', 'Quick use'], ['lockstyle', 'Lockstyle']]],
+  ['roe', [['roe', 'Records of Eminence'], ['currency', 'Currency']]],
   ['chat', [['chat', 'Chat'], ['tells', 'Tells']]]];
 function groupOf(t) {
   for (var i = 0; i < GROUPS.length; i++)
@@ -799,6 +862,9 @@ function setTab(t) {
 function paneOpened(t) {
   if (t === 'battle') { var bl = $('#battle'); bl.scrollTop = bl.scrollHeight; }
   if (t === 'meter') renderMeter(true);
+  if (t === 'exp') renderExp(true);
+  if (t === 'currency') renderCurrency(true);
+  if (t === 'roe') renderRoe(true);
   if (t === 'treasure') { treasureSig = ''; renderTreasure(); }
   if (t === 'healer') { healerSig = ''; renderHealer(); }
   if (t === 'stats') { statsSig = ''; renderStats(); }
@@ -938,6 +1004,7 @@ function render() {
   learnNames(p);
   renderParty(p.partyMembers || []);
   renderCmds();
+  renderExp(false); renderCurrency(false); renderRoe(false);   // mogwatch_web_exp.js, _currency.js, _roe.js
   renderCounter();
   if (paneShown('treasure')) renderTreasure();
   if (paneShown('healer')) renderHealer();
@@ -1525,6 +1592,7 @@ function renderInventory() {
     free.className = fullBags ? 'full' : '';
   }
   var q = $('#inv-q').value.trim().toLowerCase(), rows = [];
+  var temps = tempSection(box, q, INV.bag);      // temporary items first, in their own section (mogwatch_web_temp.js)
   j.bags.forEach(function (b) {
     if (!b.it || (!q && INV.bag && INV.bag !== b.b)) return;
     // A 1.4.0 addon sends each bag in the game's own sort order (usable
@@ -1539,9 +1607,11 @@ function renderInventory() {
   if (q) {
     var bagsHit = {}; rows.forEach(function (r) { bagsHit[r[2]] = 1; });
     var nb = Object.keys(bagsHit).length;
-    cnt.textContent = rows.length ? rows.length + ' in ' + nb + (nb === 1 ? ' bag' : ' bags') : 'No matches';
-    cnt.className = 'cnt' + (rows.length ? '' : ' none');
+    cnt.textContent = rows.length ? rows.length + ' in ' + nb + (nb === 1 ? ' bag' : ' bags') + (temps ? ' + ' + temps + ' temporary' : '')
+      : temps ? temps + ' temporary' : 'No matches';
+    cnt.className = 'cnt' + (rows.length || temps ? '' : ' none');
   } else { cnt.textContent = ''; cnt.className = 'cnt'; }
+  if (temps && rows.length) box.appendChild(el('div', 'inv-head', 'In your bags'));
   rows.slice(0, 600).forEach(function (r) {
     var acts = itemActs(r[4]);
     var row = el('div', 'inv-row' + (acts && acts.acts ? ' act' : '') + (acts && lootCanAct(r[3], r[4]) ? ' tap' : ''));
@@ -1568,7 +1638,13 @@ function renderInventory() {
 initCmds();
 initLoot();     // icons, Lot / Pass, Move / Toss (mogwatch_web_loot.js)
 initScan();     // the Widescan button and list (mogwatch_web_scan.js)
+initPartyMap(); // the Party button on the map (mogwatch_web_partymap.js)
+initBurstColors(); // burst elements in their colors (mogwatch_web_burst.js)
 initHome();     // the tablet front page (mogwatch_web_home.js)
+initExp();      // Battle > EXP (mogwatch_web_exp.js)
+initCurrency(); // RoE > Currency (mogwatch_web_currency.js)
+initRoe();      // RoE > Records of Eminence (mogwatch_web_roe.js)
+initRoeFiling(); // ...tidied: limited-time first, Vanabout hidden when off (mogwatch_web_roefiling.js)
 initSort();     // the Sort Bag button (mogwatch_web_sort.js)
 
 // ------------------------------------------------------------------ healer

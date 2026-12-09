@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.5.1'
+MOGWATCH_VERSION = '1.6.0'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -92,13 +92,28 @@ import mogwatch_healer as healer
 import mogwatch_gamecmd as gamecmd
 import mogwatch_tells as tells
 import mogwatch_quickuse as quickuse
+import mogwatch_tempitems as tempitems
+import mogwatch_mhmove as mhmove
+import mogwatch_tossany as tossany
+import mogwatch_quicksets as quicksets
 import mogwatch_partytarget as partytarget
 import mogwatch_lockstyle as lockstyle
 import mogwatch_dialogs as dialogs
 import mogwatch_icons as icons
 import mogwatch_lotpass as lotpass
 import mogwatch_bagmove as bagmove
+import mogwatch_exp as exp_page
+import mogwatch_exemplar  # noqa: F401  (exemplar points in the EXP tracker)
+import mogwatch_sidecollapse as sidecollapse
+import mogwatch_currency as currency
+import mogwatch_roe as roe
+import mogwatch_roecatalog  # noqa: F401  (the full RoE catalog, by category)
+import mogwatch_roefiling  # noqa: F401  (limited-time first, Vanabout hidden when off, the rest filed)
+import mogwatch_currencymenu as currencymenu
 import mogwatch_widescan as widescan
+import mogwatch_partymap as partymap
+import mogwatch_burstcolors as burstcolors
+import mogwatch_charpopouts as charpopouts
 import mogwatch_autosort as autosort
 import mogwatch_popups as popups
 import mogwatch_layouts as layouts
@@ -4489,8 +4504,8 @@ class HealerView(tk.Frame):
                 c.create_rectangle(bar_x, y + 24, bar_x + bar_w * r['mpp'] / 100.0, y + 29, fill=MP_COLOR, outline='')
             # ailments
             ax = bar_x + bar_w + 14
+            line_y = y + 2
             if r['ails']:
-                line_y = y + 2
                 for a in r['ails']:
                     text = a['name'].title() + ('  →  ' + a['spell'] if a['spell'] else '')
                     fg = self.KIND_COLOR.get(a['kind'], MUTED)
@@ -4505,9 +4520,14 @@ class HealerView(tk.Frame):
                                              font=(UI_FONT, 10, 'bold' if a['kind'] == 'na' else 'normal'))
                         bx = c.bbox(item)
                     ax = (bx[2] if bx else ax) + 14
-            y += self.ROW_H
+            # a box grows with the lines its ailments take, so a long list
+            # never runs into the next person's box
+            y += max(self.ROW_H, line_y + 16 - y + 12)
             c.create_line(8, y - 4, width - 8, y - 4, fill='#18254a')
         c.configure(scrollregion=(0, 0, width, y + 4))
+
+
+burstcolors.install(TargetView)    # burst elements in their colors (mogwatch_burstcolors.py)
 
 
 class TreasureView(tk.Frame):
@@ -4773,19 +4793,26 @@ class InventoryView(tk.Frame):
             self.items.column('#0', width=62, minwidth=62, stretch=False)   # star + icon (mogwatch_favorites.py)
         self.items.heading('count', text='Count')
         self.items.heading('bag', text='Bag')
-        self.items['columns'] = ('name', 'count', 'bag')
-        self.items['displaycolumns'] = ('name', 'count', 'bag')
+        self.items['columns'] = ('name', 'count', 'bag', 'use')
+        self.items['displaycolumns'] = ('name', 'count', 'bag', 'use')
+        self.items.heading('use', text='')
+        self.items.column('use', width=56, minwidth=56, stretch=False, anchor='center')
         self.items.heading('name', text='Item')
         self.items.heading('count', text='Count')
         self.items.heading('bag', text='Bag')
-        self.items.column('name', width=240)
-        self.items.column('count', width=60, anchor='e')
-        self.items.column('bag', width=140)
+        self.items.column('name', width=170, minwidth=120, stretch=True)     # gives way so Use stays in view
+        self.items.column('count', width=54, minwidth=40, anchor='e', stretch=False)
+        self.items.column('bag', width=118, minwidth=80, stretch=False)
         scroll = ttk.Scrollbar(right, orient='vertical', command=self.items.yview)
         self.items.configure(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.items.pack(side='left', fill='both', expand=True)
         self.items.tag_configure('act', foreground=GOLD_LIGHT)
+        # temporary items: their own section, in orange (mogwatch_tempitems.py)
+        self.items.tag_configure('temp', foreground=tempitems.COLOR)
+        self.items.tag_configure('head', foreground=MUTED, font=(UI_FONT, 8, 'bold'))
+        self._temp_rows = []
+        self.items.bind('<ButtonRelease-1>', self._use_clicked)
         self.items.bind('<Button-3>', self._item_menu)
         self.items.bind('<Double-Button-1>', self._item_menu)
         self.empty = tk.Label(self, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
@@ -4849,6 +4876,20 @@ class InventoryView(tk.Frame):
         self._rows = found
         rows = [(r['name'], r['count'], r['bag']) for r in found]
         self.items.delete(*self.items.get_children())
+        # temporary items first, in their own section; not in any bag's slots
+        temp = tempitems.rows(store, query) if tempitems.shown_with(bag_key, query) else []
+        self._temp_rows = temp
+        if temp:
+            on = self.game_cmds is not None and self.game_cmds.enabled()
+            self.items.insert('', 'end', iid='head_temp', values=('TEMPORARY ITEMS', '', 'not in bag slots', ''),
+                              tags=('head',))
+            for i, r in enumerate(temp):
+                image = favorites.row_image(self.icons, favorites.entry_id(r['entry']), 22) if self.icons is not None else None
+                self.items.insert('', 'end', iid='t%d' % i, tags=('temp',), **({'image': image} if image else {}),
+                                  values=(r['name'], r['count'], r['bag'],
+                                          '▶ Use' if on and tempitems.can_use(r['entry']) else ''))
+            if rows:
+                self.items.insert('', 'end', iid='head_bags', values=('IN YOUR BAGS', '', '', ''), tags=('head',))
         for i, (name, count, bag) in enumerate(rows):
             info = gamecmd.item_actions(found[i]['entry'])
             entry = found[i]['entry']
@@ -4856,27 +4897,51 @@ class InventoryView(tk.Frame):
             image = favorites.row_image(self.icons, item_id, 22) if self.icons is not None else None
             if self.icons is None and favorites.is_favorite(item_id):
                 name = favorites.STAR + ' ' + name          # no pictures: the star goes before the name
-            self.items.insert('', 'end', iid=str(i), values=(name, count, bag),
+            self.items.insert('', 'end', iid=str(i), values=(name, count, bag, ''),
                               tags=('act',) if info and info[1] else (), **({'image': image} if image else {}))
         if query.strip():
             total = sum(c for _n, c, _b in rows)
-            self.result_label.config(text='No matches' if not rows else
+            self.result_label.config(text=('No matches' if not temp else '%d temporary' % len(temp)) if not rows else
                                      '%d found in %d bag%s (%s in all)' % (
                                          len(rows), len({b for _n, _c, b in rows}),
                                          '' if len({b for _n, _c, b in rows}) == 1 else 's', total),
-                                     fg=HP_LOW_COLOR if not rows else MUTED)
+                                     fg=HP_LOW_COLOR if not rows and not temp else MUTED)
         else:
             self.result_label.config(text='', fg=MUTED)
+
+    def _row_at(self, iid):
+        if iid and iid.isdigit() and int(iid) < len(self._rows):
+            return self._rows[int(iid)]
+        if iid and iid[:1] == 't' and iid[1:].isdigit() and int(iid[1:]) < len(self._temp_rows):
+            return self._temp_rows[int(iid[1:])]
+        return None
+
+    def _use_clicked(self, event):
+        """One click on "▶ Use" next to a temporary item uses it (one /item)."""
+        if self.game_cmds is None or self.items.identify_column(event.x) != '#4':
+            return None
+        iid = self.items.identify_row(event.y)
+        row = self._row_at(iid)
+        if row is None or not row.get('temp') or not tempitems.can_use(row['entry']):
+            return None
+        if not self.game_cmds.enabled():
+            self.lockstyle.result.show('Turn on game commands (Menu > Game commands) to use items.', False)
+            return 'break'
+        name = row['name']
+        ok, message = self.game_cmds.request('use', tempitems.BAG, int(row['entry'][2]), char=self.current_char(),
+                                             what='use %s' % name, report=self.lockstyle.result.show)
+        self.lockstyle.result.show(message, None if ok else False)
+        return 'break'
 
     def _item_menu(self, event):
         """Right-click (or double-click) an item: Equip to a slot, or Use."""
         if self.game_cmds is None:
             return None
         iid = self.items.identify_row(event.y)
-        if not iid or not iid.isdigit() or int(iid) >= len(self._rows):
+        row = self._row_at(iid)
+        if row is None:
             return None
         self.items.selection_set(iid)
-        row = self._rows[int(iid)]
         if not self.game_cmds.enabled():
             self.lockstyle.result.show('Turn on game commands (Menu > Game commands) to equip, use, move or toss '
                                        'items.', False)
@@ -4892,7 +4957,7 @@ class InventoryView(tk.Frame):
                                  self.lockstyle.result.show)
         have = {b['b'] for b in multi.inventory_bags(self.get_store()) if b['it'] is not None}
         menu = bagmove.add_menu_items(self, menu, self.game_cmds, self.current_char, row['b'], row['entry'],
-                                      self.lockstyle.result.show, have)
+                                      self.lockstyle.result.show, have, mhmove.in_mog_house(self.get_store()))
         if self.quick_use is not None:
             menu = quickuse.add_menu_items(self, menu, self.quick_use, self.current_char(), row['entry'],
                                            self.lockstyle.result.show)
@@ -5316,9 +5381,19 @@ class ViewerApp:
         # Quick use list per character (mogwatch_quickuse.py); the phone adds
         # and removes items through the same PIN-checked requests.
         self.quick_use = quickuse.QuickUse(load_viewer_settings, save_viewer_settings)
+        # Currency totals are kept per character in the settings file (mogwatch_currency.py);
+        # the Records of Eminence names come from Windower's res folder (mogwatch_roe.py).
+        currency.configure(load_viewer_settings, save_viewer_settings)
+        currencymenu.install(self)     # every currency on load and when the page opens
+        self.roe_book = roe.ObjectiveBook()
         for action in ('quickadd', 'quickremove'):
             self.game_cmds.local_actions[action] = (
                 lambda char, args, a=action: self.quick_use.phone_action(char or self._current_char_key(), a, args))
+        # Saved quick use sets, switched from the phone too (mogwatch_quicksets.py).
+        self.quick_sets = quicksets.QuickSets(self.quick_use)
+        for action in ('quickset', 'quicksave', 'quickdel'):
+            self.game_cmds.local_actions[action] = (
+                lambda char, args, a=action: self.quick_sets.phone_action(char or self._current_char_key(), a, args))
         # Named lockstyle sets per character (mogwatch_lockstyle.py), named from the phone too.
         self.lockstyle_names = lockstyle.LockstyleNames(load_viewer_settings, save_viewer_settings,
                                                         get_look=self._worn_look)
@@ -5400,7 +5475,13 @@ class ViewerApp:
 
         # -- Main area: Map / Counter / Chat tabs --------------------------
         main = tk.Frame(body, bg=BG)
-        main.pack(side='left', fill='both', expand=True, padx=(12, 0))
+        main.pack(side='left', fill='both', expand=True, padx=(8, 0))
+        # ◀ / ▶ between the left bar and the tabs folds the bar away (mogwatch_sidecollapse.py)
+        self.side_collapse = sidecollapse.install(self, load_viewer_settings, save_viewer_settings,
+                                                  {'BG': BG, 'BUTTON_BG': BUTTON_BG, 'MUTED': MUTED,
+                                                   'GOLD_LIGHT': GOLD_LIGHT, 'FONT': UI_FONT})
+        # multi-boxing: each pop-out tied to one character (mogwatch_charpopouts.py)
+        charpopouts.install(self, PopoutWindow, ViewerApp)
         self.notebook = ttk.Notebook(main)
         self.notebook.pack(fill='both', expand=True)
         # Five groups along the top; a group with more than one page has a
@@ -5523,6 +5604,9 @@ class ViewerApp:
         self.web.chat_colors = dict(self.chat_style.colors)
         self.web.battle_colors = dict(self.battle_style.colors)
         self.web.on_meter_reset = lambda char: self.queue.put(('meter_reset', char))
+        self.web.on_exp_reset = lambda char: self.queue.put(('exp_reset', char))
+        self.web.on_currency_refresh = lambda char: currencymenu.ask(self.command_server.send_command, char)
+        self.web.roe_book = self.roe_book
         self.web.icon_png = self.icon_store.png
         self.web.get_inventory = self._web_inventory
         self.web.game_commands = self.game_cmds
@@ -5546,10 +5630,11 @@ class ViewerApp:
         payload = dict(self.roster.map_payload(char), chat=list(chat), battle=list(battle))
         on = self.game_cmds.enabled()
         quick = self.quick_use.rows(char.key, char.inventory) if on else []
+        quick_sets = self.quick_sets.for_phone(char.key) if on else None
         styles = self.lockstyle_names.sets(char.key) if on else []
         self.web.publish(payload, char=char.key, meter=char.meter, chars=self.roster.summary(),
                          default_char=self.roster.current.key, inv_rev=char.inventory['rev'], quick=quick,
-                         lockstyles=styles)
+                         lockstyles=styles, exp=char.exp, currency=char.currency, quick_sets=quick_sets)
 
     def _web_inventory(self, char_key):
         """A character's bags for a device (called from a server thread)."""
@@ -5557,7 +5642,8 @@ class ViewerApp:
         if char is None:
             return None
         store = char.inventory
-        return {'rev': store['rev'], 'gil': store['gil'], 'bags': multi.inventory_bags(store)}
+        return {'rev': store['rev'], 'gil': store['gil'], 'bags': multi.inventory_bags(store),
+                'temp': tempitems.items(store), 'mh': bool(store.get('mh'))}
 
     def _stop_web(self):
         if self.web is not None:
@@ -5836,6 +5922,16 @@ class ViewerApp:
                   font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=10, pady=(8, 0))
         return card
 
+    def _reset_exp(self, char_key=None):
+        char = self.roster.chars.get(char_key) or self.roster.current
+        if char.exp is not None:
+            char.exp.reset()
+        view = self._target('exp')
+        if view is not None and char is self.roster.current:
+            view.refresh(force=True)
+        if self.web is not None and char.payload is not None:
+            self._web_publish(char)
+
     def _reset_meter(self, char_key=None):
         char = self.roster.chars.get(char_key) or self.roster.current
         char.meter.reset()
@@ -5857,6 +5953,9 @@ class ViewerApp:
         'chat': ('Chat Log', '520x440'),
         'battle': ('Battle Log', '620x520'),
         'meter': ('Damage Meter', '800x360'),
+        'exp': ('EXP Tracker', '520x370'),
+        'roe': ('Records of Eminence', '640x680'),
+        'currency': ('Currency', '540x560'),
         'timers': ('Timers', '480x360'),
         'party': ('Party', '560x240'),
         'player': ('Player', '400x640'),
@@ -5874,6 +5973,7 @@ class ViewerApp:
             view.on_watch_change = self._watch_changed_on_pc
             view.on_maps_folder_change = self._maps_folder_changed
             widescan.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands)
+            partymap.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands)
             return view
         if key == 'counter':
             view = CounterView(parent, self.command_target)
@@ -5909,6 +6009,13 @@ class ViewerApp:
             return MeterView(parent, self.meter, self._reset_meter)
         if key == 'timers':
             return TimersView(parent)
+        if key == 'exp':
+            return exp_page.ExpView(parent, lambda: self.roster.current.exp, self._reset_exp)
+        if key == 'currency':
+            return currency.CurrencyView(parent, lambda: self.roster.current.currency)
+        if key == 'roe':
+            return roe.RoeView(parent, self.game_cmds, self._current_char_key, self._show_game_commands,
+                               lambda: self.roster.current.payload, self.roe_book)
         if key == 'healer':
             return HealerView(parent)
         if key == 'treasure':
@@ -5969,12 +6076,14 @@ class ViewerApp:
     # Player panel on the PC, so Party has the party list and healer view.
     GROUPS = (('map', 'Map', ('map',)),
               ('party', 'Party', ('party', 'healer')),
-              ('battle', 'Battle', ('battle', 'meter', 'timers')),
+              ('battle', 'Battle', ('battle', 'meter', 'exp', 'timers')),
               ('loot', 'Loot', ('treasure', 'counter', 'inventory', 'quickuse')),
+              ('roe', 'RoE', ('roe', 'currency')),
               ('chat', 'Chat', ('chat', 'tells')))
     PAGE_LABELS = {'map': 'Map', 'party': 'Party list', 'healer': 'Healer view', 'battle': 'Battle log', 'meter': 'Damage meter',
                    'timers': 'Recast timers', 'treasure': 'Treasure pool', 'counter': 'Counter',
-                   'inventory': 'Inventory', 'quickuse': 'Quick use', 'chat': 'Chat', 'tells': 'Tells'}
+                   'inventory': 'Inventory', 'quickuse': 'Quick use', 'chat': 'Chat', 'tells': 'Tells',
+                   'exp': 'EXP', 'roe': 'Records of Eminence', 'currency': 'Currency'}
     TAB_KEYS = tuple(k for _g, _l, pages in GROUPS for k in pages)
     TAB_LABELS = tuple(zip(TAB_KEYS, map(PAGE_LABELS.get, TAB_KEYS)))
     GROUP_KEYS = tuple(g for g, _l, _p in GROUPS)
@@ -6135,6 +6244,8 @@ class ViewerApp:
                         self._addon_repair_failed(value)
                     elif kind == 'meter_reset':
                         self._reset_meter(value)
+                    elif kind == 'exp_reset':
+                        self._reset_exp(value)
                     elif kind == 'watch_names':
                         view = self._target('map')
                         if view is not None:
@@ -6229,7 +6340,7 @@ class ViewerApp:
         current = self.roster.current
         self.char_var.set(self.roster.selected or '')
         for key in ('chat', 'battle', 'meter', 'counter', 'party', 'timers', 'healer', 'treasure', 'inventory',
-                    'tells', 'quickuse'):
+                    'tells', 'quickuse', 'exp', 'roe', 'currency'):
             self._rebuild_view(key)
         self._update_chat_badge()
         self.front.rebuild()
@@ -6259,7 +6370,8 @@ class ViewerApp:
         # Counter is merged into mogwatch.lua, so its state rides this same
         # payload; _feed routes each part to whichever copy of each view
         # (docked or popped out) is live.
-        for key in ('player', 'target', 'party', 'counter', 'chat', 'battle', 'meter', 'timers', 'healer', 'treasure'):
+        for key in ('player', 'target', 'party', 'counter', 'chat', 'battle', 'meter', 'timers', 'healer', 'treasure',
+                    'exp', 'roe', 'currency'):
             self._feed(key, payload)
         map_payload = self.roster.map_payload()
         self._feed('map', dict(map_payload, chat=[], battle=[]) if map_payload is not None else payload)

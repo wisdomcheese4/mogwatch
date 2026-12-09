@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.1', run = function(mw) setfenv(1, mw)
+return { version = '1.6.0', run = function(mw) setfenv(1, mw)
 -- One tap asks the game for one widescan, the same request the game's own
 -- Widescan menu sends (outgoing packet 0x0F4, Flags 1). The results come
 -- back the usual way (widescan.lua) and show on the map and in the app's

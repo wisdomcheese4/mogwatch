@@ -34,6 +34,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import mogwatch_favorites as favorites
+try:
+    import mogwatch_roecatalog as roecatalog     # RoE catalog by category (1.6.0)
+    import mogwatch_roefiling  # noqa: F401     # ...tidied: limited-time first, Vanabout, the rest filed
+except ImportError:  # pragma: no cover
+    roecatalog = None
 
 try:
     import mogwatch_healer as healer
@@ -173,6 +178,9 @@ class WebServer:
         self.chat_colors = {}       # the PC's chat colors, passed on to devices
         self.battle_colors = {}     # the PC's battle log colors
         self.on_meter_reset = None  # called (from a server thread) with a character key when a device resets its meter
+        self.on_exp_reset = None    # the same for the EXP tracker's Reset (mogwatch_exp.py)
+        self.on_currency_refresh = None     # a Currency page opened: ask for the lists (mogwatch_currencymenu.py)
+        self.roe_book = None        # Records of Eminence objective names (mogwatch_roe.ObjectiveBook)
         self.icon_png = None        # fn(item id) -> PNG bytes or None: item icons (mogwatch_icons.py)
         self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
         self.game_commands = None   # mogwatch_gamecmd.GameCommands: chat, equip, use, invites, lockstyle, target, quick use
@@ -271,7 +279,7 @@ class WebServer:
     # -- Data from the viewer ------------------------------------------------
 
     def publish(self, payload, char='solo', meter=None, chars=None, default_char=None, inv_rev=None, quick=None,
-                lockstyles=None):
+                lockstyles=None, exp=None, currency=None, quick_sets=None):
         """Called on the Tk thread with every status frame: `payload` is
         `char`'s frame as its map shows it (your other characters in the
         zone merged in), `meter` its damage meter."""
@@ -287,6 +295,8 @@ class WebServer:
         extra['cmdOn'] = bool(self.game_commands is not None and self.game_commands.enabled())
         # The quick use list with what's left (mogwatch_quickuse.py), only while commands are on.
         extra['quick'] = list(quick or []) if extra['cmdOn'] else []
+        # Saved quick use sets and the one picked (mogwatch_quicksets.py).
+        extra['quickSets'] = quick_sets if extra['cmdOn'] and quick_sets else {'sets': [], 'active': None}
         # Named lockstyle sets (mogwatch_lockstyle.py), also only while commands are on.
         extra['lockstyles'] = list(lockstyles or []) if extra['cmdOn'] else []
         player = payload.get('player') or {}
@@ -316,6 +326,9 @@ class WebServer:
         extra['battleColors'] = self.battle_colors
         extra['meter'] = self.meter_summary(meter)
         extra['invRev'] = inv_rev
+        # EXP tracker and currencies (mogwatch_exp.py, mogwatch_currency.py), kept on the PC.
+        extra['exp'] = exp.summary() if exp is not None else None
+        extra['currency'] = currency.rows() if currency is not None else None
         try:
             import mogwatch_stats
             stats = payload.get('stats') or player.get('stats')
@@ -506,9 +519,11 @@ class WebServer:
 
 
 SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js',
-           '/scan.js': 'mogwatch_web_scan.js', '/home.js': 'mogwatch_web_home.js', '/count.js': 'mogwatch_web_count.js', '/countericons.js': 'mogwatch_web_countericons.js',
+           '/scan.js': 'mogwatch_web_scan.js', '/partymap.js': 'mogwatch_web_partymap.js', '/roefiling.js': 'mogwatch_web_roefiling.js', '/burst.js': 'mogwatch_web_burst.js', '/home.js': 'mogwatch_web_home.js', '/count.js': 'mogwatch_web_count.js', '/countericons.js': 'mogwatch_web_countericons.js',
            '/favorites.js': 'mogwatch_web_favorites.js',
-           '/sort.js': 'mogwatch_web_sort.js'}
+           '/exp.js': 'mogwatch_web_exp.js', '/currency.js': 'mogwatch_web_currency.js', '/roe.js': 'mogwatch_web_roe.js',
+           '/sort.js': 'mogwatch_web_sort.js', '/temp.js': 'mogwatch_web_temp.js', '/mhmove.js': 'mogwatch_web_mhmove.js',
+           '/quicksets.js': 'mogwatch_web_quicksets.js', '/roecat.js': 'mogwatch_web_roecat.js'}
 ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
 
 
@@ -644,6 +659,17 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._send(500, {'error': 'could not read map'})
         elif url.path == '/api/watch':
             self._send(200, owner.watch_get())
+        elif url.path == '/api/roe/list':
+            # Records of Eminence objectives (names, goals, rewards) from Windower's res folder
+            # (mogwatch_roe.py); the page asks once.
+            book = owner.roe_book
+            if book is not None and not book.loaded:
+                st = owner.states.get(owner.default_char) if owner.default_char else None
+                book.load_for(st.payload if st is not None and isinstance(getattr(st, 'payload', None), dict) else None)
+            loaded = book is not None and book.loaded
+            # the game's categories for the catalog (mogwatch_roecatalog.py)
+            self._send(200, {'list': book.for_phone() if loaded else [],
+                             'cats': roecatalog.for_phone(book) if loaded and roecatalog is not None else []})
         elif url.path == '/api/inventory':
             char = q.get('char', [None])[0]
             if char not in owner.states:
@@ -687,6 +713,14 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._send(400, {'ok': False, 'error': 'bad favorite'})
             else:
                 self._send(200, {'ok': True, 'fav': favorites.set_favorite(item, on)})
+        elif url.path == '/api/exp/reset':
+            if owner.on_exp_reset is not None:
+                owner.on_exp_reset(body.get('char') if isinstance(body.get('char'), str) else None)
+            self._send(200, {'ok': True})
+        elif url.path == '/api/currency/refresh':
+            if owner.on_currency_refresh is not None:
+                owner.on_currency_refresh(body.get('char') if isinstance(body.get('char'), str) else None)
+            self._send(200, {'ok': True})
         elif url.path == '/api/meter/reset':
             if owner.on_meter_reset is not None:
                 owner.on_meter_reset(body.get('char') if isinstance(body.get('char'), str) else None)

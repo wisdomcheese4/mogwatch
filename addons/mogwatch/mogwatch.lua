@@ -15,7 +15,7 @@
 --                 receiving chat/macro text from a viewer and typing it in.
 --   Not yet built: target frame, cast bar, npc/mob map layer, macro book
 --                 display + remote macro execution, in-game chat log
---                 relay, exp tracking, ctrl+arrow subtarget paging.
+--                 relay, ctrl+arrow subtarget paging.
 --   Each of these needs its own Windower packet/memory work (see the
 --   comments near build_status() in modules/payload.lua for where the
 --   status frame is built). New features go in their own file in the
@@ -60,7 +60,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.5.1'
+_addon.version = '1.6.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 -- ---------------------------------------------------------------------------
@@ -83,7 +83,8 @@ _addon.commands = {'mogwatch', 'counter', 'cnt'}
 local MODULES = {
     'text', 'protocol', 'crypto', 'transport', 'bridge', 'connection', 'status', 'widescan',
     'partymarkers', 'battle', 'treasure', 'inventory', 'gamecmd', 'partytarget', 'lookset', 'lotpass', 'bagmove',
-    'toss', 'widescancmd', 'autosort', 'gearstats', 'payload', 'counter', 'chat',
+    'toss', 'putback', 'mhmove', 'tossany', 'tempitems', 'widescancmd', 'partymapcmd', 'autosort', 'exptrack', 'exemplar', 'currency', 'currencymenu', 'roe', 'roecmd', 'gearstats', 'payload',
+    'counter', 'chat',
     'mainloop',
 }
 

@@ -61,15 +61,16 @@ function entrySpec(entry) {
     ? entry[2] + ':' + entry[5] : null;
 }
 function moveTargets(bag, entry) {
-  if (MOVE_BAGS.indexOf(bag) < 0 || !entrySpec(entry)) return [];
+  var bags = moveBags();       // in your Mog House, its bags too (mogwatch_web_mhmove.js)
+  if (bags.indexOf(bag) < 0 || !entrySpec(entry)) return [];
   var gear = String(entry[3] || '').indexOf('e') >= 0;
   var have = ((INV.data || {}).bags || []).filter(function (b) { return b.it; }).map(function (b) { return b.b; });
-  return MOVE_BAGS.filter(function (k) {
+  return bags.filter(function (k) {
     return k !== bag && have.indexOf(k) >= 0 && (gear || (!isWardrobe(k) && !isWardrobe(bag)));
   });
 }
 // Can this inventory row be tapped for Move or Toss?
-function lootCanAct(bag, entry) { return !!entrySpec(entry) && (bag === 'inventory' || moveTargets(bag, entry).length > 0); }
+function lootCanAct(bag, entry) { return !!entrySpec(entry) && (canTossFrom(bag) || moveTargets(bag, entry).length > 0); }
 // Adds Move to ... and Toss... to an item's sheet (itemSheet in /cmds.js).
 function lootItemSheet(box, name, bag, entry, close) {
   var spec = entrySpec(entry);
@@ -79,34 +80,32 @@ function lootItemSheet(box, name, bag, entry, close) {
     box.appendChild(el('div', 'sub', 'Move to'));
     var grid = el('div', 'mv-grid');
     targets.forEach(function (k) {
-      var through = bag !== 'inventory' && k !== 'inventory';
-      var b = el('button', null, BAG_NAMES[k] + (through ? ' ⤳' : ''));
-      if (through) b.title = 'Goes through your inventory';
+      var b = el('button', null, bagName(k));
       b.onclick = function () {
         var have = typeof entry[1] === 'number' ? entry[1] : 1;
-        if (have > 1) askMoveCount(name, have, BAG_NAMES[k], function (n) { sendCmd('move', [bag, k, spec, n]); });
+        if (have > 1) askMoveCount(name, have, bagName(k), function (n) { sendCmd('move', [bag, k, spec, n]); });
         else { close(); sendCmd('move', [bag, k, spec]); }
       };
       grid.appendChild(b); any = true;
     });
     box.appendChild(grid);
-    if (bag !== 'inventory' && targets.some(function (k) { return k !== 'inventory'; }))
-      box.appendChild(el('div', 'sub', '⤳ goes through your inventory (it needs a free slot).'));
   }
-  if (bag === 'inventory' && !isFav(entry[2])) {      // favorites can't be tossed (mogwatch_web_favorites.js)
+  if (canTossFrom(bag) && !isFav(entry[2])) {      // favorites can't be tossed (mogwatch_web_favorites.js)
     var t = el('button', 'toss', 'Toss…'); any = true;
-    t.onclick = function () { confirmToss(name, entry, spec); };
+    t.onclick = function () { confirmToss(name, entry, spec, bag); };
     box.appendChild(t);
   }
   return any;
 }
-function confirmToss(name, entry, spec) {
+function confirmToss(name, entry, spec, bag) {
+  bag = bag || 'inventory';
   var box = $('#sheet .box'); box.textContent = ''; box.dataset.kind = 'confirm';
   var n = typeof entry[1] === 'number' && entry[1] > 1 ? ' ×' + entry[1] : '';
   box.appendChild(el('div', 'title', 'Toss ' + name + n + '?'));
-  box.appendChild(el('div', 'sub', 'It’s dropped for good and can’t be got back.'));
+  box.appendChild(el('div', 'sub', (bag === 'inventory' ? 'It’s' : 'It goes to your inventory first, then it’s')
+    + ' dropped for good and can’t be got back.'));
   var row = el('div', 'row'), yes = el('button', 'toss', 'Toss'), no = el('button', null, 'Keep it');
-  yes.onclick = function () { closeSheet(); sendCmd('toss', ['inventory', spec]); };
+  yes.onclick = function () { closeSheet(); sendCmd('toss', [bag, spec]); };
   no.onclick = closeSheet;
   row.appendChild(yes); row.appendChild(no); box.appendChild(row);
   $('#sheet').hidden = false; no.focus();

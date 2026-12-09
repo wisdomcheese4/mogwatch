@@ -2,12 +2,13 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.1', run = function(mw) setfenv(1, mw)
+return { version = '1.6.0', run = function(mw) setfenv(1, mw)
 -- Right-click an item in your inventory (tap it on a phone) and pick Toss.
 -- The app always asks "Toss ...? It's gone for good" first; only after you
 -- confirm does the request come here. The whole stack is dropped, once,
--- like the game's own Drop. Only from your inventory (as in the game). Like
--- every game command, it needs the PIN and the local network (gamecmd.lua).
+-- like the game's own Drop. This is the inventory toss; items in other bags
+-- go through your inventory first (tossany.lua). Like every game command,
+-- it needs the PIN and the local network (gamecmd.lua).
 
 local G = game_commands
 

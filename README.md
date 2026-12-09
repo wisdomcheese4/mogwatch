@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-160">New in 1.6.0</a> ·
   <a href="#new-in-151">New in 1.5.1</a> ·
   <a href="#new-in-150">New in 1.5.0</a> ·
   <a href="#new-in-140">New in 1.4.0</a> ·
@@ -24,6 +25,221 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.6.0
+
+### EXP tracker (PC and phone)
+- **Battle → EXP**, next to the damage meter, adds up the **experience, limit, merit, capacity, job and exemplar points** you gain, with **how many per hour**, since MogWatch started.
+- It also shows your merit point and job point totals (after you earn the next one) and your current chain.
+- **Reset** starts it again from now. Resetting on a phone resets the PC too. Each of your characters has its own.
+- It counts the game's own *"gains ... points"* messages, so nothing is guessed.
+
+<p align="center">
+  <img src="docs/images/exp.png" width="62%" alt="The EXP tracker on the PC">
+  &nbsp;
+  <img src="docs/images/phone-exp.png" width="24%" alt="Phone: the EXP tracker">
+</p>
+<p align="center"><sub>The EXP tracker on the PC · on a phone</sub></p>
+
+### Records of Eminence (PC and phone)
+- A new **RoE** tab. **RoE → Records of Eminence** lists the objectives you've undertaken with their **progress** (for example *Subjugation: Rancibus 3/5*) and how many of your 30 slots are in use.
+- With the search box empty, **every objective** is listed under the game's own categories ([more](#full-records-of-eminence-catalog-pc-and-phone)). Type in the **search box** to find objectives by name, category or what they ask (*subjugation*, *vanquish*, *ronfaure*...). On a phone, tap an objective to see what it asks and its rewards.
+- With [game commands](#game-commands) on, each objective has **Accept** or **Cancel**. One tap sends one request, once, like Lot and Pass. **Cancel asks first**, because the objective's progress is lost.
+- Objectives you've already finished that can't be repeated say **Done**, and Accept is greyed out when all 30 slots are in use.
+- Objective names, goals and rewards come from Windower's own `res` folder on your PC. Progress comes from the game when you log in or zone, and whenever an objective moves.
+
+<p align="center">
+  <img src="docs/images/roe.png" width="62%" alt="Records of Eminence on the PC: undertaken objectives with progress and Cancel">
+  &nbsp;
+  <img src="docs/images/phone-roe.png" width="24%" alt="Phone: Records of Eminence">
+</p>
+<p align="center"><sub>Undertaken objectives on the PC · on a phone</sub></p>
+
+<p align="center">
+  <img src="docs/images/roe-search.png" width="62%" alt="Records of Eminence: search and Accept">
+  &nbsp;
+  <img src="docs/images/phone-roe-cancel.png" width="24%" alt="Phone: Cancel asks first">
+</p>
+<p align="center"><sub>Search and Accept on the PC · Cancel asks first on a phone</sub></p>
+
+### Currency (PC and phone)
+- **RoE → Currency** lists **sparks of eminence, Unity accolades** and the game's other currencies, including conquest points, Imperial standing, Allied notes, bayld, cruor, Escha beads and silt, Mweya plasm, hallmarks, Mog segments, Domain points and more.
+- Each one shows its **total**, what you've gained **this session**, and when it last changed.
+- MogWatch updates them from the lines the game prints when you gain them, like *"... you have been awarded 1,000 sparks of eminence"*. Every currency is also read from the game's own Currencies lists when the addon loads and when the page opens ([more](#every-currency-on-load-pc-and-phone)). Totals are kept for each character, so they're there next time.
+- A **search box** filters the list.
+
+<p align="center">
+  <img src="docs/images/currency.png" width="62%" alt="Currency on the PC">
+  &nbsp;
+  <img src="docs/images/phone-currency.png" width="24%" alt="Phone: Currency">
+</p>
+<p align="center"><sub>Currency on the PC · on a phone</sub></p>
+
+### Temporary items (PC and phone)
+- **Loot → Inventory** now lists your **temporary items** (the ones you get in Sortie, Ambuscade, Dynamis and so on) in **their own section at the top, in orange**. Gold still means your own usable and equippable items.
+- They're **not counted in your bag slots**, since the game keeps them apart from your inventory.
+- With [game commands](#game-commands) on, each one you can use has a **Use** button: one tap, one `/item`.
+- Search finds them too. Right-click one (tap it on a phone) to add it to quick use.
+
+<p align="center">
+  <img src="docs/images/inventory-temp.png" width="62%" alt="Temporary items in their own orange section at the top of the inventory, with Use">
+  &nbsp;
+  <img src="docs/images/phone-temp.png" width="24%" alt="Phone: temporary items with Use">
+</p>
+<p align="center"><sub>Temporary items on the PC · on a phone</sub></p>
+
+### Quick use sets (PC and phone)
+- **Loot → Quick use** has a **Set** picker. Save the list on screen under a name with **Save as...** (*Sortie*, *Ambuscade*...), then switch between them, like saved lockstyles.
+- Add to and remove from quick use change only the set you've picked. **(no set)** is your plain list, as before. **Delete set** removes the picked set; the items stay in your bags.
+- Temporary items can go in sets. Each character has its own sets.
+- Switching sets only changes the list; it sends nothing to the game.
+
+### Out of Stock (PC and phone)
+- In quick use, items you have **none of** move to the bottom under an **Out of Stock** heading, grayed out.
+- They move back up as soon as you have some again.
+
+<p align="center">
+  <img src="docs/images/quickuse-sets.png" width="62%" alt="Quick use with the Sortie set picked and Echo Drops under Out of Stock">
+  &nbsp;
+  <img src="docs/images/phone-quick-sets.png" width="24%" alt="Phone: quick use sets and Out of Stock">
+</p>
+<p align="center"><sub>A quick use set with Out of Stock on the PC · on a phone</sub></p>
+
+### Mog House moves (PC and phone)
+- **In your Mog House**, **Move to** also offers **Mog Safe, Mog Safe 2, Storage and Mog Locker**, and items in them can be moved out.
+- One tap goes **through your inventory in two steps**, like the other bags.
+- **If your inventory is full to start, nothing moves**, and MogWatch says so.
+- Outside the Mog House these bags aren't offered (the game only lets you reach them there).
+- **Move to** lists just the bag names. A move between two bags that aren't your inventory still goes through it.
+
+### Put it back (PC and phone)
+- If the **second step** of a move through your inventory fails, because the bag you picked **filled up** or **won't take that item**, MogWatch moves the item **back where it started**.
+- It shows why under the button you pressed, for example *Not done: your Mog Safe didn't take Iron Ore...; Iron Ore was put back in your Mog Satchel*.
+- It tries once. If the first bag has no room by then either, the item stays in your inventory and MogWatch says so.
+
+<p align="center">
+  <img src="docs/images/mh-move.png" width="49%" alt="PC: Move to from the Mog Satchel offers the Mog Safe in the Mog House">
+  <img src="docs/images/toss-any.png" width="49%" alt="PC: Toss from the Mog Satchel asks first">
+</p>
+<p align="center"><sub>On the PC: Mog Safe in Move to · Toss from the Satchel asks first</sub></p>
+
+<p align="center">
+  <img src="docs/images/phone-mh-move.png" width="24%" alt="Phone: Move to with Mog Safe in the Mog House, and Toss">
+  &nbsp;
+  <img src="docs/images/phone-putback.png" width="24%" alt="Phone: the item was put back, and why">
+  &nbsp;
+  <img src="docs/images/phone-toss-any.png" width="24%" alt="Phone: Toss from the Mog Satchel asks first">
+</p>
+<p align="center"><sub>Mog Safe in Move to · put back, and why · Toss from the Satchel asks first</sub></p>
+
+### Toss from any bag (PC and phone)
+- **Toss...** now works for items **outside your inventory** too: Satchel, Sack, Case and the Wardrobes anywhere, and the Mog House bags in your Mog House.
+- It **still asks first**. When you confirm, the item goes to your inventory, then it's dropped: two steps from one tap.
+- **If your inventory is full, nothing moves** and nothing is tossed. [Favorites](#favorites-items-that-cant-be-tossed-pc-and-phone) are never tossed, from any bag.
+
+### Exemplar points per hour (PC and phone)
+- The EXP tracker has an **Exemplar points** row: what you've gained and **how many per hour**, next to EXP, CP, merits and job points.
+- Master chains show as the current chain, like EXP and capacity chains. **Reset** and the per-hour rate work the same as for the others.
+- Only your own exemplar points count, read from the game's own *"gains ... exemplar points"* messages.
+
+<p align="center">
+  <img src="docs/images/exp-exemplar.png" width="62%" alt="The EXP tracker with an Exemplar points row, gained and per hour">
+</p>
+<p align="center"><sub>Exemplar points in the EXP tracker</sub></p>
+
+### Collapsible left bar (PC)
+- The left bar (you, your target and your party) **collapses to the left**: click **◀** on the thin strip between it and the tabs. The tabs then get the whole window.
+- Click **▶** to bring it back. MogWatch remembers which way you left it.
+- The bar keeps up to date while it's hidden. Pop-outs aren't affected.
+
+<p align="center">
+  <img src="docs/images/left-bar-collapsed.png" width="62%" alt="The main window with the left bar collapsed and ▶ to show it again">
+</p>
+<p align="center"><sub>The left bar collapsed: ▶ brings it back</sub></p>
+
+### Every currency on load (PC and phone)
+- **RoE → Currency** now shows **every currency** you hold as soon as the addon loads, without gaining any first: everything in the game's own **Currencies** and **Currencies 2** menus (conquest points for each nation, guild points, Infamy, Escha silt, Gallimaufry, Domain points, Temenos and Apollyon units and the rest).
+- MogWatch asks the game for the same two lists its Currencies menu gets: a few seconds after the addon loads or you log in, and again when you open a Currency page on the PC or a phone (at most once every 30 seconds). It only asks for the lists; nothing in the game changes.
+- Currencies you have are listed first, then the ones you have none of. The search box finds any of them. Between those reads, the lines the game prints when you gain a currency keep the totals up to date.
+- The lists are read with Windower's own packet definitions (`libs/packets`).
+
+<p align="center">
+  <img src="docs/images/currency-all.png" width="62%" alt="Currency on the PC: every currency, read on load">
+  &nbsp;
+  <img src="docs/images/phone-currency-all.png" width="24%" alt="Phone: every currency">
+</p>
+<p align="center"><sub>Every currency on the PC · on a phone</sub></p>
+
+### Full Records of Eminence catalog (PC and phone)
+- With the search box empty, **RoE → Records of Eminence** lists **every objective**, not just the ones you've undertaken. They're grouped by the **same categories the game uses** (Tutorial, Combat (Wide Area), Combat (Region), Fishing, Crafting, Harvesting, Content, Achievements, Unity, Vana'versary, Trust Ascension, Other), each with its groups in the game's order and how many objectives it has.
+- Click (tap) a category to open it, then a group. Each objective has **Accept**: one tap, one request. One you've already undertaken shows its progress, and one you've finished that can't be repeated says **Done**.
+- The **search box** still finds objectives across every category.
+- **Limited-time challenges come first.** The game rotates these and undertakes them for you, so they're at the top of the catalog (and of Undertaken), with **Auto** in place of Accept.
+- **Vanabout objectives are hidden while Vanabout isn't on.** They're the ones the game marks *(VB)* or *(VBD)*, with plaudits as the reward. MogWatch counts Vanabout as on while you have one of them undertaken (the game only offers them then); they then show in their own **Vanabout** category and in search.
+- The objectives and categories come from Windower's own `res` folder (`roe_objectives.lua` and `roe_categories.lua`). The objectives that file doesn't put in a category are filed where they belong: the Limbus chips and Proto-Ultima/Proto-Omega under **Content → Limbus**, the Escutcheon records under their craft, Lu Shang's rod under Fishing, and the scenario and unlock records under **Other**. Anything new that MogWatch doesn't know yet goes under *Not in a category*.
+
+<p align="center">
+  <img src="docs/images/roe-catalog-open.png" width="62%" alt="Records of Eminence: the Tutorial category open at Basics, with Accept and Done">
+  &nbsp;
+  <img src="docs/images/phone-roe-catalog.png" width="24%" alt="Phone: Records of Eminence categories">
+</p>
+<p align="center"><sub>A category opened on the PC · the categories on a phone</sub></p>
+
+<p align="center">
+  <img src="docs/images/roe-limited.png" width="62%" alt="Records of Eminence: the limited-time challenges first, each with Auto">
+  &nbsp;
+  <img src="docs/images/phone-roe-limited.png" width="24%" alt="Phone: the limited-time challenges first">
+</p>
+<p align="center"><sub>Limited-time challenges first, on the PC and a phone</sub></p>
+
+### Party positions on the map (PC and phone)
+- A new **Party** button on the map, next to **Widescan**. One tap asks the game where your faraway party and alliance members are: the same request the game sends when you open its own map. They show as the light-blue diamonds ◆ (as when you open the in-game map), so you don't have to open the map in game.
+- The game only answers for members more than about 50 yalms away; anyone closer already shows live. It asks once per tap and never again on its own.
+- Like Widescan, it's a [game command](#game-commands): off until you turn game commands on, and it needs your PIN.
+
+<p align="center">
+  <img src="docs/images/map-party.png" width="62%" alt="The map's buttons: Options, Party, Widescan, List, with the answer on the line below">
+  &nbsp;
+  <img src="docs/images/phone-map-party.png" width="24%" alt="Phone: the Party button on the map">
+</p>
+<p align="center"><sub>Party beside Widescan, on the PC and a phone</sub></p>
+
+### Magic burst elements in color (PC and phone)
+- The skillchain helper's **Burst:** line shows each element in its own color: fire red, ice light blue, wind green, earth yellow, lightning violet, water blue, light white and dark grey-violet. *Burst: Fire, Light* after Fusion, for example.
+
+<p align="center">
+  <img src="docs/images/burst-colors.png" width="62%" alt="The Target panel after a Light skillchain: Burst: Fire, Wind, Lightning, Light, each in its color">
+  &nbsp;
+  <img src="docs/images/phone-burst-colors.png" width="24%" alt="Phone: the burst elements in color">
+</p>
+<p align="center"><sub>Burst elements in color on the PC · on a phone</sub></p>
+
+### A pop-out for each character (PC)
+- When you play more than one character, **Pop out** opens the page in its own window **for the character on screen**, and that window stays with them. Switch the dashboard to another character and pop out the same page again to get a second window for them: **two Counters, two Inventories or two Maps side by side**, one per character.
+- Each window's title says whose it is (*MogWatch - Counter - Kaelynn*), and its buttons act for that character.
+- Pop out again on a page that already has a window for that character brings it to the front. Close a window with its close button. With one character, Pop out works as before, and the window's title shows your character's name too.
+- **Saved pop-out layouts include them**, with each window's size and place: the layout MogWatch reopens at start, and the ones you save by name (Menu → Pop-out layouts...). When MogWatch starts, each character's windows come back as soon as that character logs in (or reloads the addon), where they were.
+
+<p align="center">
+  <img src="docs/images/popouts-per-character.png" width="80%" alt="Two Counter pop-outs side by side, one for Kaelynn and one for Pippaporo">
+</p>
+<p align="center"><sub>Two Counters, one per character</sub></p>
+
+### Bug fixes
+- **Widescan:** *Sent...*, *Done: widescan* and other answers now show on their own line under the map's buttons, so the buttons no longer move when a message appears.
+- **Healer view (PC):** someone with a lot of status ailments gets a taller box, so their list no longer runs into the next person's box.
+
+<p align="center">
+  <img src="docs/images/widescan-message.png" width="49%" alt="Done: widescan on its own line under the map's buttons">
+  <img src="docs/images/healer-many.png" width="49%" alt="Healer view: a tall box for someone with many ailments, clear of the next person">
+</p>
+<p align="center"><sub>The Widescan answer under the buttons · a taller Healer box</sub></p>
+
+### Updating
+- Download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch.
+- The addon changed (eleven new files in its `modules` folder), so reload it in game (`//lua reload mogwatch`) if Install now doesn't do it for you.
 
 ---
 
@@ -515,7 +731,7 @@ Everything within about 50 yalms (the game's own live-update range) shows as a c
 Each type can be shown or hidden with the **Show** checkboxes. In multi-floor zones you only see dots on the floor you're viewing.
 
 ### Party members further away (party map markers)
-Past 50 yalms, party and alliance members drop off the live dots, as they do in game. When you open the **in-game map**, the game sends the position of each faraway party or alliance member, and MogWatch shows it as a **light-blue diamond ◆**. A party marker stays up to **10 minutes**, or until that person is back in live range and their normal dot takes over. Hover or tap a diamond to see who it is and how old the position is. (This is separate from widescan, below.)
+Past 50 yalms, party and alliance members drop off the live dots, as they do in game. When you open the **in-game map**, or press **Party** on MogWatch's map, the game sends the position of each faraway party or alliance member, and MogWatch shows it as a **light-blue diamond ◆**. A party marker stays up to **10 minutes**, or until that person is back in live range and their normal dot takes over. Hover or tap a diamond to see who it is and how old the position is. (This is separate from widescan, below.)
 
 ### Widescan on the map
 
@@ -593,6 +809,10 @@ The **Chat** and **Battle** tabs each have a search bar that's always there, und
 
 The **Meter** tab adds up the battle log: each party and alliance member's total damage and share, melee/ranged **accuracy**, critical hit rate, **weapon skill** count, average, best and accuracy, skillchain and magic damage. Click a name to see each of their weapon skills. **Reset** starts it over.
 
+### EXP tracker
+
+**Battle → EXP** adds up the experience, limit, merit, capacity, job and exemplar points you gain and how many per hour, from the game's own messages. **Reset** starts it over. [More](#exp-tracker-pc-and-phone)
+
 ### Recast timers
 
 ![Timers tab](docs/images/timers.png)
@@ -630,12 +850,15 @@ Under your target's HP bar:
 ![Treasure pool](docs/images/treasure.png)
 
 ### Inventory
-**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change. Each item has its icon, read from your own game files. Right-click an item (tap it on a phone) and pick **★ Add to favorites** to mark it: a gold star shows next to its picture and it [can't be tossed](#favorites-items-that-cant-be-tossed-pc-and-phone).
+**Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change. Each item has its icon, read from your own game files. Temporary items are listed apart at the top in orange, with a **Use** button, and don't count toward your bag slots. Right-click an item (tap it on a phone) and pick **★ Add to favorites** to mark it: a gold star shows next to its picture and it [can't be tossed](#favorites-items-that-cant-be-tossed-pc-and-phone).
 
 ![Inventory search](docs/images/inventory.png)
 
+### Records of Eminence and currencies
+**RoE → Records of Eminence** shows the objectives you've undertaken with their progress, every objective by the game's own categories, a search box, and (with game commands on) **Accept** and **Cancel**. **RoE → Currency** shows every currency you hold, read from the game's own Currencies lists. [More](#records-of-eminence-pc-and-phone)
+
 ### Game commands
-Chat and tells, equip gear, use items and a quick use list, answer party invites, target party members, set a lockstyle, lot and pass, move, toss and sort items and widescan from the MogWatch window or your phone. It's **off** until you turn it on:
+Chat and tells, equip gear, use items and a quick use list, answer party invites, target party members, set a lockstyle, lot and pass, move, toss and sort items, undertake and cancel Records of Eminence objectives and widescan from the MogWatch window or your phone. It's **off** until you turn it on:
 
 1. In game, pick a PIN of 4 to 8 digits and type `//mogwatch commands on <PIN>`.
 2. On the PC, open **Menu → Game commands**, tick **Let MogWatch send commands to the game**, type the same PIN and press **Save**.
@@ -647,13 +870,15 @@ Then:
 - **Party invites:** when someone invites you, their name shows above your party list with **Accept** and **Decline**.
 - **Lockstyle:** on the Inventory page, press **Edit...** (on a phone everything is on its own page, **Loot → Lockstyle**). Under *Save what you're wearing* you see your head, body, hands, legs and feet; type a name like *Scholar* and press **Save look**. Later, pick *Scholar* and press **Set**: that one tap puts the pieces on (`/equip`, once each) and then locks the look (`/lockstyle on`). MogWatch never turns lockstyle off for you: if one is already on, press **Off** first and wait a little, because the game refuses to turn lockstyle back on right away (*You must wait longer before repeating that action*). The commands go one a second (the game drops lines typed together), so it takes a few seconds, and other commands wait until it's done. The pieces have to be in your inventory or a wardrobe and wearable on the job you're on; if one isn't, nothing is sent and MogWatch says which piece. Saving again under the same name replaces the look. You can also name a game equip set (Main menu → Equipment → Equip Set, 1 to 200) and Set uses `/lockstyleset`. **Off** turns lockstyle off, and **Lock current look** locks whatever you have on right now (`/lockstyle on`). Each character has its own list.
 - **Tells:** **Chat → Tells** keeps one conversation per player, and you can answer there. **Reply** under the chat log starts a tell to whoever last sent you one, and clicking a name in the chat log starts a tell to that player. A number on the **Chat** tab counts new tells you haven't seen.
-- **Quick use:** right-click a usable item in **Loot → Inventory** and choose **Add to quick use**. **Loot → Quick use** then lists them with **Use** buttons and how many you have left (*low* at 3 or fewer). Each character has its own list; pop it out to keep it on screen.
+- **Quick use:** right-click a usable item in **Loot → Inventory** and choose **Add to quick use**. **Loot → Quick use** then lists them with **Use** buttons and how many you have left (*low* at 3 or fewer). Each character has its own list; pop it out to keep it on screen. Save the list as a named **set** (*Sortie*, *Ambuscade*...) and switch between sets with the **Set** picker. Items you have none of move to the bottom under **Out of Stock**, grayed out.
 - **Target a party member:** click a member on the Party page.
 - **Lot and Pass:** buttons on each item in **Loot → Treasure pool**, and **Lot all** / **Pass all** above the list for every item you haven't decided on yet (once each, half a second apart; Pass all never takes back a lot).
-- **Move to:** right-click an item in **Loot → Inventory** (tap it on a phone) and pick a bag: inventory, Satchel, Sack and Case for anything, and the Wardrobes for gear. Moves between two bags that aren't your inventory go through it, two steps from one tap; if your inventory is full, nothing moves and MogWatch says so. With more than one of an item, pick **Move all** or type how many.
-- **Toss...:** drops an item from your inventory, after asking first. Items marked as [favorites](#favorites-items-that-cant-be-tossed-pc-and-phone) can't be tossed.
+- **Move to:** right-click an item in **Loot → Inventory** (tap it on a phone) and pick a bag: inventory, Satchel, Sack and Case for anything, and the Wardrobes for gear, plus Mog Safe, Safe 2, Storage and Locker when you're in your Mog House. Moves between two bags that aren't your inventory go through it, two steps from one tap; if your inventory is full, nothing moves and MogWatch says so. If the second step fails (that bag filled up or won't take the item), the item is put back where it started and MogWatch says why. With more than one of an item, pick **Move all** or type how many.
+- **Toss...:** drops an item, after asking first. From another bag it goes to your inventory first, then it's dropped; if your inventory is full, nothing moves. Items marked as [favorites](#favorites-items-that-cant-be-tossed-pc-and-phone) can't be tossed.
 - **Sort Bag:** the button on the Inventory page sorts the picked bag (or your inventory) like the game's own Sort.
+- **Records of Eminence:** **Accept** on an objective you found in the search box undertakes it; **Cancel** on one you've undertaken cancels it, after asking first.
 - **Widescan:** the button on the map does one widescan; **List** shows the results nearest first.
+- **Party:** the button on the map asks the game once where your faraway party and alliance members are.
 
 ![Chat with the message box: channel, message, Send and Reply](docs/images/chat-send.png)
 
@@ -664,7 +889,7 @@ The **Edit...** window on the Inventory page saves what you're wearing and lists
 
 ![A party invite above the party list](docs/images/party-invite.png)
 
-Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. Lot, Pass, Move, Toss, Sort Bag and Widescan, which have no slash command, do what the game's own menus do, once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart; Lot all and Pass all go through the items once each, half a second apart; a move through your inventory is two steps, two seconds apart.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
+Each tap is the normal slash command a player would type (`/p`, `/t`, `/sh`, `/em`, `/equip`, `/item`, `/join`, `/decline`, `/target`, `/lockstyleset`), run once. Lot, Pass, Move, Toss, Sort Bag, Records of Eminence Accept and Cancel, and Widescan, which have no slash command, do what the game's own menus do, once. (Set on a saved look is one tap that sends an `/equip` for each piece and then `/lockstyle on`, once each, a second apart; Lot all and Pass all go through the items once each, half a second apart; a move through your inventory, or a toss from another bag, is two steps, two seconds apart, and a move whose second step failed is put back once.) MogWatch never repeats a command, loops or does anything on a timer. Whether it worked shows under the controls (*Done: /equip ring2 "Warp Ring"*, or why not). If something is refused, the game's chat log says so too.
 
 Safety: the game runs nothing without the PIN; 5 wrong PINs lock commands for a minute; the phone page only takes commands from your home network; and the PIN is never sent to phones (they type it themselves). Turn it off any time with `//mogwatch commands off` or in **Menu → Game commands**.
 
@@ -677,7 +902,7 @@ Load MogWatch in each game window and one MogWatch window follows all of them. A
 
 ![Map popped out into its own window, next to the dashboard](docs/images/popout.png)
 
-Everything lives in one dashboard: five tabs (**Map**, **Party**, **Battle**, **Loot** and **Chat**), with you and your target on the left. The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen, and so do the Player and Target pop-outs. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it. MogWatch also reopens your pop-outs where they were when it starts, and **Menu → Pop-out layouts...** saves sets of them under a name. The **Home** tab shows four panels with the pages you pick (turn it off in **Menu → Front page**).
+Everything lives in one dashboard: six tabs (**Map**, **Party**, **Battle**, **Loot**, **RoE** and **Chat**), with you and your target on the left. Click **◀** next to it to collapse it and give the tabs the whole window (**▶** brings it back). The left side scrolls when it doesn't all fit, for example with a long Stats list on a small screen, and so do the Player and Target pop-outs. Any page, and the **Player** and **Target** panels, can **pop out** into their own windows, for example the map on a second monitor or pinned over the game with **Stay on top**. Close the pop-out, or click **Dock**, to bring it back. **Drag the tabs** left or right to put them in the order you like; MogWatch remembers it. MogWatch also reopens your pop-outs where they were when it starts, and **Menu → Pop-out layouts...** saves sets of them under a name. The **Home** tab shows four panels with the pages you pick (turn it off in **Menu → Front page**).
 
 ---
 
@@ -896,13 +1121,13 @@ MogWatch builds on a lot of community work:
 - **Maps:** Brehanin's community map pack, drawn and contributed by many Japanese, North American and European players, with many maps from **FFXIAtlas.com (Vana'diel Atlas)**.
 - **Map calibration:** the community `map.ini`, refined by the FFXI community over many years (Japanese players, the Windower forums' "map.ini community edition", Themanii) and maintained by **KenshiDRK** in [mappy (Kenshi Version)](https://github.com/KenshiDRK/mappy--Kenshi-Version).
 - **Techniques from other Windower addons** (no code copied): widescantool by **Mujihina** (far-away widescan names), InfoBar by **Kenshi** (entity types), DistancePlus by **Sammeh** (Windower's height axis).
-- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions).
+- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions), roe by **Cair** (Records of Eminence Accept and Cancel), pointwatch by **Byrth** (the EXP tracker, and which game messages carry exemplar points).
 - **Data:** the skillchain properties of trust and pet skills come from the skill table of **Ivaar**'s skillchains addon, used under its BSD licence (notice kept in `mogwatch.lua`).
 - **Inventory sort order:** how the game's sort groups items follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
 - **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
 - **Saved pop-out layouts and the front page:** ideas from **Asura.Hinox** on FFXIAH.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
-- **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code).
+- **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code); the same definitions name the requests behind the map's Party button and the currency lists.
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.
 

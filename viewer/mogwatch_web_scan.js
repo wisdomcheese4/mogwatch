@@ -60,7 +60,7 @@ function initScan() {
   var scan = el('button', 'small cmd-only', 'Widescan'); scan.id = 'm-scan';
   var list = el('button', 'small', 'List'); list.id = 'm-wslist';
   tools.insertBefore(scan, watch); tools.insertBefore(list, watch);
-  var msg = el('div', 'cmd-msg'); tools.parentNode.insertBefore(msg, tools.nextSibling);
+  var msg = el('div', 'cmd-msg'); msg.id = 'm-cmdmsg'; tools.parentNode.insertBefore(msg, tools.nextSibling);
   scan.onclick = function () {
     prefs.show.ws = true; savePrefs();
     var cb = document.querySelector('[data-show=ws]'); if (cb) cb.checked = true;

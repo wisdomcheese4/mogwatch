@@ -151,6 +151,8 @@ class GameCommands:
         self._seq = itertools.count(int(time.time()) % 100000 * 10 + 1)
         self._lock = threading.Lock()
         self._pending = {}          # seq -> (sent at, char, what it was)
+        self._answered = {}         # seq -> (answered at, report): for what a later step comes to
+        self._late_seen = {}        # char -> the addon's last late report shown
         self._status = {}           # char key -> the addon's last gameCmd status
         self._listeners = []
         self._phone_fails = {}      # device address -> [times of wrong PINs]
@@ -211,6 +213,10 @@ class GameCommands:
             for k in [k for k, v in self._pending.items() if now - v[0] > 30]:
                 del self._pending[k]
         if sent is not None:
+            with self._lock:
+                self._answered[n] = (now, sent[3])
+                for k in [k for k, v in self._answered.items() if now - v[0] > 60]:
+                    del self._answered[k]
             if status.get('ok'):
                 text, ok = 'Done: %s' % (status.get('m') or sent[2]), True
             else:
@@ -222,6 +228,33 @@ class GameCommands:
                     report(text, ok)
                 except tk.TclError:
                     pass
+
+        self._feed_late(char, status)
+
+    def _feed_late(self, char, status):
+        """A later step of a request we already answered (an item put back
+        because the other bag filled up, say): its outcome, shown where the
+        player pressed the button (the addon's gameCmd.late)."""
+        late = status.get('late')
+        if not isinstance(late, dict) or late.get('i') is None:
+            return
+        if self._late_seen.get(char) == late.get('i'):
+            return
+        first = char not in self._late_seen
+        self._late_seen[char] = late.get('i')
+        with self._lock:
+            answered = self._answered.get(late.get('k'))
+        if first and answered is None:
+            return          # from before MogWatch was watching
+        text = str(late.get('m') or '')
+        ok = bool(late.get('ok'))
+        text = ('Done: ' if ok else 'Not done: ') + text
+        self._notify(text, ok)
+        if answered is not None and answered[1] is not None:
+            try:
+                answered[1](text, ok)
+            except tk.TclError:
+                pass
 
     def status_for(self, char):
         """The addon's last status for a character: {'on', 'invite', ...} or {}."""

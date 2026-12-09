@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.1', run = function(mw) setfenv(1, mw)
+return { version = '1.6.0', run = function(mw) setfenv(1, mw)
 -- Party map markers. When the in-game map is open, the server sends 0x0A0
 -- with the position of each party/alliance member who is more than 50'
 -- away (it isn't sent for anyone closer). Each marker is kept for

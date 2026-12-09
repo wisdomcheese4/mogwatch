@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.5.1', run = function(mw) setfenv(1, mw)
+return { version = '1.6.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Connection management (mirrors the Ashita addon's bridge lifecycle)
 -- ---------------------------------------------------------------------------
@@ -268,6 +268,10 @@ local function queue_game_command(command)
     -- Chat, equip, use, invites and lockstyle from the app: checked (PIN,
     -- local network) and turned into a slash command in modules/gamecmd.lua.
     if game_commands.handle_line(command) then
+        return
+    end
+    -- The app asking for the currency lists (modules/currencymenu.lua): read only.
+    if currency_menu and currency_menu.handle_line(command) then
         return
     end
     -- Anything else runs only if it's one of MogWatch's own commands.

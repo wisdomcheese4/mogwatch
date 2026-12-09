@@ -8,7 +8,9 @@ turned on with a PIN, and each tap is one /item command. Nothing is used by
 itself, repeated or timed.
 
 The lists are kept in the app's settings file: {'quickUse': {character: [
-{'id', 'name'}, ...]}}.
+{'id', 'name'}, ...]}}. Named sets to switch between, and the Out of Stock
+section, are in mogwatch_quicksets.py; temporary items count like the
+inventory (mogwatch_tempitems.py).
 """
 
 import tkinter as tk
@@ -16,6 +18,8 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_multi as multi
+import mogwatch_quicksets as quicksets
+import mogwatch_tempitems as tempitems
 
 LOW_AT = 3          # this many or fewer left counts as "only a few"
 MAX_ITEMS = 40
@@ -30,9 +34,11 @@ class QuickUse:
         self.rev = 0
 
     def items(self, char):
-        lists = self.load_settings().get('quickUse') or {}
+        s = self.load_settings()
+        picked = quicksets.items_for(s, char)       # the set picked, if any
+        lists = s.get('quickUse') or {}
         out = []
-        for it in lists.get(char or 'solo') or []:
+        for it in (picked if picked is not None else lists.get(char or 'solo') or []):
             if isinstance(it, dict) and isinstance(it.get('id'), int):
                 out.append({'id': it['id'], 'name': str(it.get('name') or 'Item #%d' % it['id'])})
         return out
@@ -42,6 +48,10 @@ class QuickUse:
 
     def _store(self, char, items):
         s = self.load_settings()
+        if quicksets.store_items(s, char, items):     # into the set picked
+            self.save_settings(s)
+            self.rev += 1
+            return
         lists = dict(s.get('quickUse') or {})
         lists[char or 'solo'] = items
         s['quickUse'] = lists
@@ -88,7 +98,11 @@ class QuickUse:
         older than 1.4.0); bag is where it would be used from."""
         found = {}      # id -> [count, bag to use from, acts]
         known = False
-        for bag in multi.inventory_bags(store):
+        bags = multi.inventory_bags(store)
+        temp = tempitems.items(store)
+        if temp or store.get('temp') is not None:
+            bags = bags + [{'b': tempitems.BAG, 'it': temp}]
+        for bag in bags:
             if bag['it'] is None:
                 continue
             for entry in bag['it']:
@@ -174,8 +188,11 @@ class QuickUseView(tk.Frame):
         tk.Label(head, text='Add items from Loot → Inventory (right-click an item).', bg=th['BG'], fg=th['MUTED'],
                  font=(th['FONT'], 8)).pack(side='left', padx=(10, 0))
         self.off = gamecmd.OffNote(self, open_settings, 'use items from here')
-        self.list = tk.Frame(self, bg=th['BG'])
         self.result = gamecmd.ResultLabel(self, cmds)
+        self.sets = quicksets.QuickSets(quick)
+        self.set_bar = quicksets.SetBar(self, self.sets, self.current_char, self.result.show, self._list_changed)
+        self.set_bar.pack(fill='x', padx=10, pady=(0, 6))
+        self.list = tk.Frame(self, bg=th['BG'])
         cmds.listen(self._settings_changed)
         self.bind('<Destroy>', lambda e: cmds.unlisten(self._settings_changed) if e.widget is self else None)
         self._refresh_controls()
@@ -196,6 +213,9 @@ class QuickUseView(tk.Frame):
             self.off.pack(fill='x', padx=10, pady=(6, 8))
             self.list.pack(fill='both', expand=True, padx=10)
 
+    def _list_changed(self):
+        self._sig = None
+
     def update_payload(self, payload):
         pass        # redrawn from the inventory in _tick
 
@@ -204,7 +224,8 @@ class QuickUseView(tk.Frame):
             if not self.winfo_exists():
                 return
             rows = self.quick.rows(self.current_char(), self.get_store())
-            sig = (tuple((r['id'], r['count']) for r in rows), self.cmds.enabled())
+            self.set_bar.refresh()
+            sig = (tuple((r['id'], r['count']) for r in rows), self.cmds.enabled(), self.quick.rev)
             if sig != self._sig:
                 self._sig = sig
                 self._fill(rows)
@@ -222,15 +243,21 @@ class QuickUseView(tk.Frame):
                      font=(th['FONT'], 9), wraplength=420, justify='left').pack(anchor='w', pady=6)
             return
         on = self.cmds.enabled()
-        for i, r in enumerate(rows):
+        have, out = quicksets.split_stock(rows)      # none left: at the bottom, grayed (Out of Stock)
+        for i, r in enumerate(have + out):
+            if r is (out[0] if out else None):
+                tk.Label(self.list, text=quicksets.OUT_OF_STOCK.upper(), bg=th['BG'], fg=th['MUTED'],
+                         font=(th['FONT'], 8, 'bold')).pack(anchor='w', pady=(8, 2))
+            gray = r['count'] == 0
             line = tk.Frame(self.list, bg=th['PANEL_BG'])
             line.pack(fill='x', pady=2)
             use = ttk.Button(line, text='Use', width=6, command=lambda r=r: self.use(r))
             use.pack(side='left', padx=(6, 8), pady=4)
             if not on or not r['bag'] or not r['count'] or 'u' not in r['acts']:
                 use.state(['disabled'])
-            tk.Label(line, text=r['name'], bg=th['PANEL_BG'], fg=th['TEXT'], font=(th['FONT'], 10)).pack(side='left')
-            color = th['BAD'] if r['low'] else th['GOLD_LIGHT']
+            tk.Label(line, text=r['name'], bg=th['PANEL_BG'], fg=th['MUTED'] if gray else th['TEXT'],
+                     font=(th['FONT'], 10)).pack(side='left')
+            color = th['MUTED'] if gray else th['BAD'] if r['low'] else th['GOLD_LIGHT']
             tk.Label(line, text=count_text(r), bg=th['PANEL_BG'], fg=color, font=(th['FONT'], 10)).pack(
                 side='left', padx=(10, 0))
             ttk.Button(line, text='✕', width=3, command=lambda r=r: self.remove(r)).pack(side='right', padx=(0, 6))

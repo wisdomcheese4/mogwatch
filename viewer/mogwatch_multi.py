@@ -21,6 +21,26 @@ try:
     import mogwatch_combat as combat
 except ImportError:  # pragma: no cover - only when run from elsewhere
     combat = None
+try:
+    import mogwatch_exp as exp_tracker          # EXP tracker (1.6.0)
+except ImportError:  # pragma: no cover
+    exp_tracker = None
+try:
+    import mogwatch_exemplar  # noqa: F401      # exemplar points in the EXP tracker (1.6.0)
+except ImportError:  # pragma: no cover
+    pass
+try:
+    import mogwatch_currency as currency        # Currency page (1.6.0)
+except ImportError:  # pragma: no cover
+    currency = None
+try:
+    import mogwatch_currencymenu  # noqa: F401  # every currency from the game's lists (1.6.0)
+except ImportError:  # pragma: no cover
+    pass
+try:
+    import mogwatch_tempitems as tempitems      # temporary items (1.6.0)
+except ImportError:  # pragma: no cover
+    tempitems = None
 
 STALE_SECONDS = 120        # a character not heard from for this long is dropped
 MAP_FRESH_SECONDS = 10     # another character's map data older than this isn't merged
@@ -63,6 +83,8 @@ class Character:
         self.chat_history = []
         self.battle_history = []
         self.meter = combat.DamageMeter() if combat else None
+        self.exp = exp_tracker.ExpTracker() if exp_tracker else None
+        self.currency = currency.CurrencyBook() if currency else None
         # bags arrive one per frame; put back together here
         self.inventory = {'bags': {}, 'order': [], 'gil': None, 'rev': 0}
 
@@ -93,6 +115,20 @@ class Character:
         inv = payload.get('inv')
         if isinstance(inv, dict):
             merge_inventory(self.inventory, inv)
+        if tempitems is not None:
+            tempitems.merge(self.inventory, payload.get('tmp'))
+        # in your Mog House: Mog Safe, Storage and Locker moves (mogwatch_mhmove.py)
+        mh = payload.get('mh') is True
+        if self.inventory.get('mh', False) != mh:
+            self.inventory['mh'] = mh
+            self.inventory['rev'] += 1
+        if self.exp is not None:
+            self.exp.feed(payload.get('xp'))
+        if self.currency is not None:
+            self.currency.set_name(self.name)
+            self.currency.feed(payload.get('cur'))
+            if hasattr(self.currency, 'feed_menu'):     # every currency, from the game's lists (mogwatch_currencymenu.py)
+                self.currency.feed_menu(payload.get('curm'))
         chat = [l for l in (payload.get('chat') or []) if isinstance(l, dict)]
         for line in chat:
             line.setdefault('rt', now_wall)   # older addons send no time: record when it arrived

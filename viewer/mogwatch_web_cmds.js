@@ -10,7 +10,7 @@
 // Only functions and plain values at load time: the page calls initCmds()
 // once its own helpers ($, el, api, S, setTab...) exist.
 
-var CMD = { pin: sessionStorage.getItem('mwPin') || '', waitN: null, box: null };
+var CMD = { pin: sessionStorage.getItem('mwPin') || '', waitN: null, box: null, lastN: null, lateSeen: undefined };
 var SLOTS = { main: 'Main', sub: 'Sub', range: 'Ranged', ammo: 'Ammo', head: 'Head', neck: 'Neck', ear1: 'Left ear',
   ear2: 'Right ear', body: 'Body', hands: 'Hands', ring1: 'Left ring', ring2: 'Right ring', back: 'Back', waist: 'Waist',
   legs: 'Legs', feet: 'Feet' };
@@ -73,7 +73,19 @@ function renderCmds() {
   document.body.classList.toggle('cmd-on', cmdOn());
   if (CMD.waitN !== null && st.n !== undefined && st.n !== CMD.waitN) {
     CMD.waitN = null;
-    cmdShow(st.ok ? 'Done: ' + (st.m || '') : 'Not done: ' + (st.m || 'the game refused it'), !!st.ok, CMD.box);
+    var m = typeof roeNames === 'function' ? roeNames(st.m) : st.m;      // objective names (mogwatch_web_roe.js)
+    cmdShow(st.ok ? 'Done: ' + (m || '') : 'Not done: ' + (m || 'the game refused it'), !!st.ok, CMD.box);
+    CMD.lastN = st.n;
+  }
+  // A later step of that request (an item put back because the other bag
+  // filled up, say): shown where you pressed, under the first answer.
+  var late = st.late;
+  if (!late && CMD.lateSeen === undefined && st.n !== undefined) CMD.lateSeen = null;     // none yet: the next one is new
+  if (late && late.i !== CMD.lateSeen) {
+    var first = CMD.lateSeen === undefined;
+    CMD.lateSeen = late.i;
+    if (!first && late.k === CMD.lastN && CMD.lastN !== null)
+      cmdShow((late.ok ? 'Done: ' : 'Not done: ') + (late.m || ''), !!late.ok, CMD.box);
   }
   var inv = $('#invite');
   inv.hidden = !st.invite;
@@ -180,6 +192,7 @@ function itemSheet(name, bag, a, entry) {
 // what's left. One tap on Use is one /item.
 var quickSig = '';
 function renderQuick() {
+  if (typeof renderQuickSets === 'function') renderQuickSets();     // saved sets (mogwatch_web_quicksets.js)
   var list = quickList(), box = $('#quick');
   var sig = JSON.stringify([cmdOn(), list]);
   if (sig === quickSig) return;
@@ -188,7 +201,10 @@ function renderQuick() {
     box.appendChild(el('div', 'muted', cmdOn() ? 'Your quick use list is empty. In Loot → Inventory, tap food, medicine or a warp ring and choose "Add to quick use".' : ''));
     return;
   }
-  list.forEach(function (q) {
+  // none left: at the bottom under Out of Stock, grayed (mogwatch_web_quicksets.js)
+  var parts = typeof quickSplit === 'function' ? quickSplit(list) : [list, []];
+  parts[0].concat(parts[1]).forEach(function (q) {
+    if (parts[1].length && q === parts[1][0]) box.appendChild(el('div', 'q-head', 'Out of Stock'));
     var row = el('div', 'q-row' + (q.low ? ' low' : '') + (q.count === 0 ? ' none' : ''));
     var use = el('button', 'small', 'Use');
     use.disabled = !q.bag || !q.count || String(q.acts || '').indexOf('u') < 0;
