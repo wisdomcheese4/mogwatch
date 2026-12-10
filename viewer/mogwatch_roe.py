@@ -295,7 +295,10 @@ class RoeView(tk.Frame):
         self.query = tk.StringVar()
         ttk.Entry(bar, textvariable=self.query, width=32).pack(side='left', padx=(6, 0))
         ttk.Button(bar, text='✕', width=3, command=lambda: self.query.set('')).pack(side='left', padx=(4, 0))
-        self.query.trace_add('write', lambda *_a: self.after_idle(lambda: self.redraw(force=True)))
+        cb = self.query.trace_add('write', lambda *_a: self.after_idle(lambda: self.redraw(force=True)))
+        # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
+        self.bind('<Destroy>', lambda e, v=self.query, cb=cb: v.trace_remove('write', cb) if e.widget is self else None,
+                  add='+')
         cmd_bar = tk.Frame(self, bg=th['BG'])
         cmd_bar.pack(fill='x', padx=10, pady=(0, 4))
         self.off = gamecmd.OffNote(cmd_bar, open_settings, 'undertake and cancel objectives from here')
@@ -346,10 +349,9 @@ class RoeView(tk.Frame):
         c.create_text(x - BTN_W / 2, y + 12, text=label, fill=th['GOLD_LIGHT'] if enabled else th['MUTED'],
                       font=(th['FONT'], 9, 'bold'), tags=(tag,))
         if enabled:
-            self._bound.append(tag)
-            c.tag_bind(tag, '<Button-1>', lambda e: fn())
-            c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2'))
-            c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))
+            self._bound.append((tag, [c.tag_bind(tag, '<Button-1>', lambda e: fn()),
+                                      c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2')),
+                                      c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))]))
 
     def redraw(self, force=False):
         th, c = self.th, self.canvas
@@ -373,10 +375,16 @@ class RoeView(tk.Frame):
         self._sig = sig
         c.delete('all')
         # a tag's bindings outlive its items: drop them, or a disabled button
-        # drawn where an enabled one was would still send the old request
-        for tag in self._bound:
+        # drawn where an enabled one was would still send the old request.
+        # Their callbacks are freed too, or every redraw would leak them.
+        for tag, funcids in self._bound:
             for seq in ('<Button-1>', '<Enter>', '<Leave>'):
                 c.tag_unbind(tag, seq)
+            for f in funcids:
+                try:
+                    c.deletecommand(f)
+                except tk.TclError:
+                    pass
         self._bound = []
         c.configure(cursor='')
         self.count.config(text=('%d/%d objectives' % (len(state.active), MAX_ACTIVE)) if state.known else '')
@@ -433,10 +441,9 @@ class RoeView(tk.Frame):
                           font=(th['FONT'], 10, 'bold' if level == 0 else 'normal'), tags=(tag,))
             c.create_text(right - 6, y + h / 2, text='{:,}'.format(count), anchor='e', fill=th['MUTED'],
                           font=(th['FONT'], 9), tags=(tag,))
-            self._bound.append(tag)
-            c.tag_bind(tag, '<Button-1>', lambda e: fn())
-            c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2'))
-            c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))
+            self._bound.append((tag, [c.tag_bind(tag, '<Button-1>', lambda e: fn()),
+                                      c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2')),
+                                      c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))]))
             y += h
 
         def matches(i):

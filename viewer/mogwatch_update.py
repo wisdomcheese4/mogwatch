@@ -302,20 +302,17 @@ def verify_addon(addon_dir, addon_files):
         raise UpdateError("these addon files didn't install properly: %s" % addonfix.describe(problems))
 
 
-def windower_addon_dirs():
-    """addons\\mogwatch in the folder of every Windower running now: from
-    Windower.exe itself, or from the Hook.dll Windower puts into the game
-    (pol.exe). Finds Windower wherever it's installed. Empty off Windows
-    or if nothing can be read."""
-    found = []
-    if sys.platform != 'win32':
-        return found
-    try:
+_TOOLHELP = {}
+
+
+def _toolhelp():
+    """kernel32 and the two Toolhelp structures, set up once. (Defining
+    them on every call leaked: ctypes keeps every POINTER() type it makes,
+    and MogWatch looks for the addon folder every few seconds.)"""
+    if not _TOOLHELP:
         import ctypes
         from ctypes import wintypes
         k32 = ctypes.windll.kernel32
-        TH32CS_SNAPPROCESS, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32 = 0x2, 0x8, 0x10
-        INVALID = ctypes.c_void_p(-1).value
 
         class PROCESSENTRY32W(ctypes.Structure):
             _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD),
@@ -341,6 +338,24 @@ def windower_addon_dirs():
         k32.OpenProcess.restype = ctypes.c_void_p
         k32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_wchar_p,
                                                    ctypes.POINTER(wintypes.DWORD)]
+        _TOOLHELP.update(k32=k32, process=PROCESSENTRY32W, module=MODULEENTRY32W)
+    return _TOOLHELP['k32'], _TOOLHELP['process'], _TOOLHELP['module']
+
+
+def windower_addon_dirs():
+    """addons\\mogwatch in the folder of every Windower running now: from
+    Windower.exe itself, or from the Hook.dll Windower puts into the game
+    (pol.exe). Finds Windower wherever it's installed. Empty off Windows
+    or if nothing can be read."""
+    found = []
+    if sys.platform != 'win32':
+        return found
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32, PROCESSENTRY32W, MODULEENTRY32W = _toolhelp()
+        TH32CS_SNAPPROCESS, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32 = 0x2, 0x8, 0x10
+        INVALID = ctypes.c_void_p(-1).value
 
         def add(windower_dir):
             folder = os.path.join(windower_dir, 'addons', 'mogwatch')

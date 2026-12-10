@@ -117,7 +117,10 @@ def attach(map_view, cmds, current_char, open_settings):
                                                                      '%dm' % (age // 60)))
             note.config(text='Nearest first. The rings on the map show where each one was when scanned.')
 
-    query.trace_add('write', lambda *a: fill())
+    cb = query.trace_add('write', lambda *a: fill())
+    # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
+    panel.bind('<Destroy>', lambda e, v=query, cb=cb: v.trace_remove('write', cb) if e.widget is panel else None,
+              add='+')
 
     # How the request went shows on its own line under the buttons, so the
     # buttons never move (shared with the Party button, mogwatch_partymap.py).

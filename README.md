@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-161">New in 1.6.1</a> ·
   <a href="#new-in-160">New in 1.6.0</a> ·
   <a href="#new-in-151">New in 1.5.1</a> ·
   <a href="#new-in-150">New in 1.5.0</a> ·
@@ -25,6 +26,25 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.6.1
+
+A smoother, lighter MogWatch: windows move without stutter, and a long play session no longer makes MogWatch slowly use more and more memory.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch. The addon changed only its version number, so reload it in game (`//lua reload mogwatch`) if Install now doesn't do it for you.
+
+### Smoother windows (PC)
+- **Dragging or resizing a MogWatch window no longer stutters.** While a window moves, the game's updates wait, and they're all drawn as soon as you let go, so nothing is lost.
+- **Updates draw in about half the time.** MogWatch no longer reads its settings file from disk several times for every update, and HP, MP and TP bars are only redrawn when they change.
+- After a long drag, the waiting updates are drawn a few at a time, so the window keeps answering while it catches up.
+
+### Bug fixes
+- **Records of Eminence page (PC):** each time the page was redrawn (your progress changed, you searched, or the window was resized), its old buttons stayed in memory, so MogWatch slowly grew over a long session. Fixed.
+- **Lot and Pass (PC):** clicking a greyed **Lotted** or **Passed** button could send the lot or pass again. Fixed, along with a small memory leak each time the treasure pool was redrawn.
+- **The check for your Windower addon folder** used a little more memory each time it ran (every few seconds, about 10 MB an hour). Fixed.
+- **Closed windows are freed:** a closed Chat, Battle log, Inventory, Currency, Records of Eminence or Widescan window stayed in memory, held by its search box (and Chat and Battle log by their color settings). Now it's freed when you close it.
 
 ---
 

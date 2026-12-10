@@ -154,7 +154,10 @@ class CurrencyView(tk.Frame):
         entry = ttk.Entry(bar, textvariable=self.query, width=28)
         entry.pack(side='left', padx=(6, 0))
         ttk.Button(bar, text='✕', width=3, command=lambda: self.query.set('')).pack(side='left', padx=(4, 0))
-        self.query.trace_add('write', lambda *_a: self.refresh(force=True))
+        cb = self.query.trace_add('write', lambda *_a: self.refresh(force=True))
+        # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
+        self.bind('<Destroy>', lambda e, v=self.query, cb=cb: v.trace_remove('write', cb) if e.widget is self else None,
+                  add='+')
         wrap = tk.Frame(self, bg=th['BG'])
         wrap.pack(fill='both', expand=True, padx=10)
         self.tree = ttk.Treeview(wrap, columns=('total', 'gained', 'at'), show='tree headings', selectmode='browse')

@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.0', run = function(mw) setfenv(1, mw)
+return { version = '1.6.1', run = function(mw) setfenv(1, mw)
 -- In your Mog House, "Move to" in the app also offers Mog Safe, Mog Safe 2,
 -- Storage and Mog Locker, and items in them can be moved out. The game only
 -- reaches those bags there, so outside it they aren't offered, and a request

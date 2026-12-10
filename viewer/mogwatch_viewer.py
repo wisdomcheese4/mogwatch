@@ -42,7 +42,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.6.0'
+MOGWATCH_VERSION = '1.6.1'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -113,6 +113,7 @@ import mogwatch_currencymenu as currencymenu
 import mogwatch_widescan as widescan
 import mogwatch_partymap as partymap
 import mogwatch_burstcolors as burstcolors
+import mogwatch_smoothmove as smoothmove
 import mogwatch_charpopouts as charpopouts
 import mogwatch_autosort as autosort
 import mogwatch_popups as popups
@@ -596,6 +597,7 @@ class StatBar(tk.Canvas):
         self.label_text = ''
         self._flash_on = True
         self._flash_job = None
+        self._shown = None          # (fraction, label) last drawn
         self.bind('<Configure>', lambda e: self._redraw())
         self.bind('<Destroy>', lambda e: self._stop_flash())
 
@@ -612,14 +614,16 @@ class StatBar(tk.Canvas):
             self.label_text = '%s / %s' % (int(current), int(maximum)) if maximum else '--'
         if self.dynamic_hp:
             self._manage_flashing()
-        self._redraw()
+        if self._shown != (self.fraction, self.label_text):     # unchanged: nothing to draw
+            self._redraw()
 
     def set_fraction(self, fraction, label=''):
         self.fraction = max(0.0, min(1.0, fraction))
         self.label_text = label
         if self.dynamic_hp:
             self._manage_flashing()
-        self._redraw()
+        if self._shown != (self.fraction, self.label_text):
+            self._redraw()
 
     def _hp_color_for_fraction(self, fraction):
         pct = fraction * 100
@@ -663,10 +667,12 @@ class StatBar(tk.Canvas):
         fill, and the value in white with a dark drop shadow so it reads
         over any fill color."""
         self.delete('all')
+        self._shown = None
         w = self.winfo_width()
         h = self.winfo_height()
         if w <= 1 or h <= 1:
             return
+        self._shown = (self.fraction, self.label_text)
         self.create_rectangle(0, 0, w - 1, h - 1, fill=INSET_BG, outline=INSET_BORDER)
         if self.dynamic_hp:
             color = self._hp_color_for_fraction(self.fraction)
@@ -920,10 +926,24 @@ def theme_title_bar(window):
 VIEWER_SETTINGS_FILE = os.path.join(app_dir(), 'mogwatch_viewer_settings.json')
 
 
+# The settings file's text, kept so the many reads each status frame don't
+# open the file every time: (path, modified time, size, text).
+_settings_cache = [None, None, None, None]
+_settings_lock = threading.Lock()
+
+
 def load_viewer_settings():
+    """A fresh copy of the settings each call (callers change it and save)."""
+    path = VIEWER_SETTINGS_FILE
     try:
-        with open(VIEWER_SETTINGS_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
+        st = os.stat(path)
+        with _settings_lock:
+            path_, mtime, size, text = _settings_cache
+            if path_ != path or mtime != st.st_mtime_ns or size != st.st_size:
+                with open(path, 'r', encoding='utf-8') as f:
+                    text = f.read()
+                _settings_cache[:] = [path, st.st_mtime_ns, st.st_size, text]
+        data = json.loads(text)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -931,8 +951,10 @@ def load_viewer_settings():
 
 def save_viewer_settings(settings):
     try:
-        with open(VIEWER_SETTINGS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(settings, f, indent=2)
+        with _settings_lock:
+            _settings_cache[0] = None       # read it again next time
+            with open(VIEWER_SETTINGS_FILE, 'w', encoding='utf-8') as f:
+                json.dump(settings, f, indent=2)
     except OSError:
         pass
 
@@ -2819,7 +2841,10 @@ class LogSearch:
         self.search_entry.bind('<Shift-Return>', lambda e: self._search_step(1))
         self.search_entry.bind('<Escape>', lambda e: self._search_clear())
         self._search_after = None
-        self.search_var.trace_add('write', lambda *_a: self._search_typed())
+        cb = self.search_var.trace_add('write', lambda *_a: self._search_typed())
+        # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
+        self.bind('<Destroy>', lambda e, v=self.search_var, cb=cb: v.trace_remove('write', cb) if e.widget is self else None,
+                  add='+')
         ttk.Button(row, text='▲ Older', width=8, command=lambda: self._search_step(-1)).pack(side='left', padx=(4, 0))
         ttk.Button(row, text='▼ Newer', width=8, command=lambda: self._search_step(1)).pack(side='left', padx=(2, 0))
         ttk.Button(row, text='✕', width=3, command=self._search_clear).pack(side='left', padx=(2, 0))
@@ -3009,7 +3034,8 @@ class ChatView(LogSearch, tk.Frame):
         self.style.listen(self._style_changed)
         self.time_style.listen(self._style_changed)
         self.bind('<Destroy>', lambda e: (self.style.unlisten(self._style_changed),
-                                          self.time_style.unlisten(self._style_changed)) if e.widget is self else None)
+                                          self.time_style.unlisten(self._style_changed)) if e.widget is self else None,
+                  add='+')
         self._render_all()
 
     # -- style ---------------------------------------------------------------
@@ -4239,7 +4265,8 @@ class BattleView(LogSearch, tk.Frame):
         self.style.listen(self._style_changed)
         self.time_style.listen(self._style_changed)
         self.bind('<Destroy>', lambda e: (self.style.unlisten(self._style_changed),
-                                          self.time_style.unlisten(self._style_changed)) if e.widget is self else None)
+                                          self.time_style.unlisten(self._style_changed)) if e.widget is self else None,
+                  add='+')
         self._render_all()
 
     def _check(self, parent, key, label):
@@ -4759,7 +4786,10 @@ class InventoryView(tk.Frame):
         ttk.Button(bar, text='✕', width=3, command=lambda: self.query.set('')).pack(side='left')
         self.result_label = tk.Label(bar, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9))
         self.result_label.pack(side='left', padx=(10, 0))
-        self.query.trace_add('write', lambda *a: self._fill_items())
+        cb = self.query.trace_add('write', lambda *a: self._fill_items())
+        # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
+        self.bind('<Destroy>', lambda e, v=self.query, cb=cb: v.trace_remove('write', cb) if e.widget is self else None,
+                  add='+')
         if game_cmds is not None:
             names = lockstyle_names or lockstyle.LockstyleNames(load_viewer_settings, save_viewer_settings)
             self.lockstyle = lockstyle.LockstyleBar(self, game_cmds, names, self.current_char, open_settings)
@@ -5542,6 +5572,7 @@ class ViewerApp:
             self.root.after(300, self._start_web)
 
         root.protocol('WM_DELETE_WINDOW', self.on_close)
+        self.move_watch = smoothmove.install(self)     # smooth dragging (mogwatch_smoothmove.py)
         self.root.after(50, self.poll_queue)
         # A couple seconds after startup, not blocking initial UI setup --
         # this is a background convenience check, not something that
@@ -6230,8 +6261,11 @@ class ViewerApp:
         self._pop_out('counter') if 'counter' not in self.popouts else self.popouts['counter'].lift()
 
     def poll_queue(self):
+        # A backlog (after a window was dragged) is drawn a slice at a time,
+        # so the window answers between slices.
+        stop = time.monotonic() + 0.04
         try:
-            while True:
+            while time.monotonic() < stop:
                 kind, value = self.queue.get_nowait()
                 try:
                     if kind == 'status_text':
@@ -6261,8 +6295,9 @@ class ViewerApp:
                     self.status_var.set(
                         'Error applying an update (see console) -- still listening.')
         except queue.Empty:
-            pass
-        self.root.after(50, self.poll_queue)
+            self.root.after(50, self.poll_queue)
+            return
+        self.root.after(1, self.poll_queue)
 
     # Older names for the character on screen's data, used by the views.
     chat_history = property(lambda self: self.roster.current.chat_history)

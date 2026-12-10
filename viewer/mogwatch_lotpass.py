@@ -65,8 +65,28 @@ def attach(view, cmds, current_char, open_settings, my_name):
     refresh()
     cmds.listen(lambda text, ok: refresh() if ok is None else None)
 
+    bound = {}        # tag -> its click/hover callbacks, so a redraw can drop them
+
+    def unbind(c, tag):
+        # A tag's bindings outlive its items: without this, a Lotted or Passed
+        # button drawn where Lot or Pass was would still send the old request,
+        # and every redraw would leak the callbacks.
+        funcids = bound.pop(tag, None)
+        if not funcids:
+            return
+        for seq in ('<Button-1>', '<Enter>', '<Leave>'):
+            c.tag_unbind(tag, seq)
+        for f in funcids:
+            try:
+                c.deletecommand(f)
+            except tk.TclError:
+                pass
+
     def row_hook(c, entry, y, width):
         if not cmds.enabled() or not isinstance(entry.get('slot'), int):
+            if isinstance(entry.get('slot'), int):
+                for action in ('pass', 'lot'):
+                    unbind(c, 'lp_%s_%d' % (action, entry['slot']))
             return
         mine = my_choice(entry, my_name())
         x = width - 10
@@ -75,16 +95,18 @@ def attach(view, cmds, current_char, open_settings, my_name):
             fill = th['PANEL_BG'] if not done else th['BG']
             fg = th['GOLD_LIGHT'] if not done else th['MUTED']
             tag = 'lp_%s_%d' % (action, entry['slot'])
+            unbind(c, tag)
             c.create_rectangle(x - BUTTON_W, y, x, y + 22, fill=fill, outline=th['GOLD'] if not done else th['MUTED'],
                                tags=(tag,))
             c.create_text(x - BUTTON_W / 2, y + 11, text={'lot': 'Lotted', 'pass': 'Passed'}[action] if mine == action else label,
                           fill=fg, font=(th['FONT'], 9, 'bold'), tags=(tag,))
             if not done:
                 name = entry.get('name') or 'that item'
-                c.tag_bind(tag, '<Button-1>', lambda e, a=action, s=entry['slot'], n=name:
-                           send(a, str(s), '%s on %s' % (a, n)))
-                c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2'))
-                c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))
+                bound[tag] = [
+                    c.tag_bind(tag, '<Button-1>', lambda e, a=action, s=entry['slot'], n=name:
+                               send(a, str(s), '%s on %s' % (a, n))),
+                    c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2')),
+                    c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))]
             x -= BUTTON_W + GAP
 
     view.row_hook = row_hook

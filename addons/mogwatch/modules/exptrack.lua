@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.0', run = function(mw) setfenv(1, mw)
+return { version = '1.6.1', run = function(mw) setfenv(1, mw)
 -- What you've gained since the addon loaded, read from the game's own
 -- reward messages (packet 0x02D, the "Kaelynn gains 312 experience points."
 -- lines). The app keeps its own start time and Reset, works out the
