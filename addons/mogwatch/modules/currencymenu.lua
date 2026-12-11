@@ -2,7 +2,7 @@
 -- menu reads them. Part of the MogWatch addon (mogwatch.lua loads it). Runs
 -- with the addon's shared table as its globals, so names shared between
 -- files are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- When you open Currencies (or Currencies 2) in game, the client sends an
 -- empty request (0x10F, 0x115) and the server answers with every currency
 -- you hold (0x113, 0x118). MogWatch sends the same two requests:

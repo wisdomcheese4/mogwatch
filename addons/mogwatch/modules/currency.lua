@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- The game prints a line when you gain a currency, often with your new
 -- total: "You receive 1,000 sparks of eminence and now possess a total of
 -- 45,000.", "You receive 100 Unity accolades for a total of 5,300!",

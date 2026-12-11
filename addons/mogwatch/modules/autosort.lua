@@ -3,7 +3,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- One tap asks the game to sort one bag, the same request the game's own
 -- Sort sends (outgoing packet 0x03A with the bag's number). The game does
 -- the sorting; nothing is moved item by item, and it is sent once. Like

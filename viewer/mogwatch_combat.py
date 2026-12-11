@@ -17,6 +17,9 @@ and, for damage one of you did to an enemy (what the meter counts):
     h     1 = hit, 0 = miss (melee, ranged and weapon skills)
     cr    1 = critical hit
     w     weapon skill name
+    sp    the spell or ability (1.8.0)
+and MogWatch's own estimates of Helix and Kaustra ticks, which the game
+doesn't print (mogwatch_dotest.py): m 'dot', est 1, w 'Helix' / 'Kaustra'.
 
 No tkinter here, so it can be tested on its own.
 """
@@ -162,7 +165,7 @@ def battle_color_key(line):
 class ActorStats:
     __slots__ = ('name', 'total', 'melee_hits', 'melee_misses', 'ranged_hits', 'ranged_misses', 'crits',
                  'ws_count', 'ws_total', 'ws_misses', 'ws_best', 'sc_total', 'magic_total', 'other_total',
-                 'by_ws')
+                 'by_ws', 'est_total')
 
     def __init__(self, name):
         self.name = name
@@ -171,6 +174,7 @@ class ActorStats:
         self.ws_count = self.ws_total = self.ws_misses = self.ws_best = 0
         self.sc_total = self.magic_total = self.other_total = 0
         self.by_ws = {}          # weapon skill -> [count, total]
+        self.est_total = 0       # estimated Helix / Kaustra ticks (in total too)
 
     @property
     def accuracy(self):
@@ -238,6 +242,8 @@ class DamageMeter:
             st.sc_total += dmg
         elif how == 'spell':
             st.magic_total += dmg
+        elif how == 'dot':
+            st.est_total += dmg
         else:
             st.other_total += dmg
         if line.get('cr') == 1 and how in ('melee', 'ranged'):

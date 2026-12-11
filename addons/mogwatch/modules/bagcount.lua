@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- The app's recipe lookup asks "MOGREQ1 have <id>,<id>,..." (up to 40
 -- items) to mark the crystal and ingredients you already have. The answer
 -- goes in the frame's 'have' part: { q = the request's number,

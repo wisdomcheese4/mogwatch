@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- How long each part of the last status frame took, so a slow frame can
 -- say what was slow (see the prerender handler in mainloop.lua).
 send_parts = {}
@@ -121,6 +121,8 @@ local function build_status()
         have = bag_count.frame(),
         baz = bazaar_log.frame(),
         ahl = ah_listings.frame(),
+        -- Saved fights for the damage meter: mob levels from /check and defeats (fights.lua).
+        fgt = fight_log.frame(),
         addonPath = windower.addon_path,
         ffxiPath = windower.ffxi_path,  -- the game's folder: the app reads item icons from its files
         addonVersion = _addon.version,

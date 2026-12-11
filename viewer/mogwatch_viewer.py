@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.7.0'
+MOGWATCH_VERSION = '1.8.0'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -136,6 +136,8 @@ import mogwatch_recipes as recipes
 import mogwatch_bazaarlog as bazaarlog
 import mogwatch_ahlistings as ahlistings
 import mogwatch_webmarket as webmarket
+import mogwatch_fights as fights
+import mogwatch_roehide as roehide
 from mogwatch_stats import GEAR_STAT_ROWS, STAT_NAMES, stats_rows  # noqa: F401
 
 # Formats Tkinter can open natively (no extra libraries needed) vs. formats
@@ -3417,6 +3419,7 @@ class CounterView(tk.Frame):
         # time a row is rendered, rather than using a scheduled timer.
         self._last_values = {}
         self._flash_state = {}
+        self._flash_rows = {}       # (category, item_name) -> (name label, count label): recolored in place
         self._last_item_snapshot = None
         self._has_rendered_once = False
         self._last_payload = {}
@@ -3635,6 +3638,7 @@ class CounterView(tk.Frame):
 
     def _render_all_sections(self):
         counter_data = self._last_payload
+        self._flash_rows = {}
         # Unpack everything first, so _render_section's repacking below
         # always establishes the correct category order (Item Drops,
         # Personal, Ammo, Key), regardless of which categories
@@ -3666,10 +3670,27 @@ class CounterView(tk.Frame):
         # itself changed. But a flash still needs to fade back to normal
         # after its 5-second window even if no new data arrives in the
         # meantime, so this runs independently, on its own much slower
-        # 1-second timer, purely to catch expired flashes.
+        # 1-second timer, purely to catch expired flashes. It only recolors
+        # the rows whose flash ended: rebuilding every row each second made
+        # the whole list blink while anything was flashing.
         if self._flash_state and self._last_payload:
-            self._render_all_sections()
+            self._fade_flashes()
         self.after(1000, self._flash_expiry_tick)
+
+    def _fade_flashes(self):
+        now = time.time()
+        for state_key, (_color, expires_at) in list(self._flash_state.items()):
+            if now < expires_at:
+                continue
+            self._flash_state.pop(state_key, None)
+            label, count = self._flash_rows.get(state_key, (None, None))
+            try:
+                if label is not None:
+                    label.configure(fg=TEXT)
+                if count is not None:
+                    count.configure(fg=MUTED)
+            except tk.TclError:
+                pass        # that row was rebuilt meanwhile (it drew its own color)
 
     def _render_section(self, key, items, show_count=False, show_inventory=False,
                          removable=False, resettable=False):
@@ -3733,6 +3754,8 @@ class CounterView(tk.Frame):
                                  fg=fg_color if fg_color != TEXT else MUTED, font=(UI_FONT, 10))
                 count.pack(side='right', padx=(6, 4))
                 label.count_label = count
+            if tracked_value is not None:
+                self._flash_rows[(key, name)] = (label, getattr(label, 'count_label', None))
             tk.Frame(row, bg=INSET_BORDER, height=1).place(relx=0, rely=1.0, y=-1, relwidth=1, height=1)
 
             if menu_on:
@@ -3783,10 +3806,10 @@ class CounterView(tk.Frame):
             menu.add_command(label='AH price', command=lambda: ahprice.show(self, item_number, shown_name or item_name))
         if resettable:
             menu.add_command(label='Reset Count',
-                              command=lambda: self._send('counter resetitem %s' % item_name))
+                              command=lambda: self._send('counter resetitem "%s"' % item_name))
         if removable:
             menu.add_command(label='Remove',
-                              command=lambda: self._send('counter remove %s' % item_name))
+                              command=lambda: self._send('counter remove "%s"' % item_name))
         popups.popup_at(menu, event.x_root, event.y_root, self)
 
 
@@ -4453,7 +4476,9 @@ class MeterView(tk.Frame):
                         'stats': ['Acc %s' % dash(self._pct(a.accuracy)), 'Crit %s' % dash(self._pct(a.crit_rate)),
                                   'WS %s' % dash(a.ws_count or ''), 'WS avg %s' % dash(self._num(a.ws_average)),
                                   'WS best %s' % dash(self._num(a.ws_best)), 'WS acc %s' % dash(self._pct(a.ws_accuracy)),
-                                  'SC %s' % dash(self._num(a.sc_total)), 'Magic %s' % dash(self._num(a.magic_total))]})
+                                  'SC %s' % dash(self._num(a.sc_total)), 'Magic %s' % dash(self._num(a.magic_total))]
+                        # Helix / Kaustra ticks MogWatch estimated (mogwatch_dotest.py), part of the total
+                        + (['DoT est. %s' % self._num(a.est_total)] if getattr(a, 'est_total', 0) else [])})
         self.list.set_rows(out)
         if selected in self.list.keys():
             self.list.select(selected)
@@ -5447,6 +5472,12 @@ class ViewerApp:
         for mod in (ffxiah, synthlog, craftskills, bazaarlog, ahlistings):
             mod.configure(load_viewer_settings, save_viewer_settings)
         synthlog.install_counter(CounterView)
+        # Saved fights by mob on the Damage meter page (mogwatch_fights.py), and
+        # RoE's Hide done switch (mogwatch_roehide.py), both kept per character.
+        fights.configure(app_dir(), lambda m: next((c.fights for c in self.roster.chars.values() if c.meter is m),
+                                                   self.roster.current.fights))
+        fights.install_pc(MeterView)
+        roehide.configure(load_viewer_settings, save_viewer_settings)
         self.roe_book = roe.ObjectiveBook()
         for action in ('quickadd', 'quickremove'):
             self.game_cmds.local_actions[action] = (
@@ -5676,6 +5707,12 @@ class ViewerApp:
             lambda key: self.roster.chars.get(key) or self.roster.current,
             lambda key: (self.roster.chars.get(key) or self.roster.current).name)
         self.web.roe_book = self.roe_book
+        char_for = lambda key: self.roster.chars.get(key) or self.roster.current     # noqa: E731
+        fight_phone = fights.Phone(char_for, self.web.meter_summary)
+        roe_phone = roehide.Phone(lambda key: char_for(key).name)
+        self.web.handlers.extend([fight_phone, roe_phone])
+        self.web.extras.extend([lambda key: fight_phone.extra_for(char_for(key)),
+                                lambda key: roe_phone.extra_for(char_for(key).name)])
         self.web.icon_png = self.icon_store.png
         self.web.get_inventory = self._web_inventory
         self.web.game_commands = self.game_cmds

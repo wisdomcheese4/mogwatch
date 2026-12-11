@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- The app's Records of Eminence page has Accept next to objectives you
 -- haven't undertaken and Cancel next to the ones you have (Cancel asks
 -- first). One tap sends the game's own "undertake" or "cancel" request for

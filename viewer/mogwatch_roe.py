@@ -31,6 +31,7 @@ from tkinter import ttk
 
 import mogwatch_dialogs as dialogs
 import mogwatch_gamecmd as gamecmd
+import mogwatch_roedat as roedat
 
 MAX_ACTIVE = 30
 # Draws the full catalog when the search box is empty (mogwatch_roecatalog.py sets it).
@@ -93,15 +94,22 @@ def parse_objectives(text):
     return out
 
 
-def parse_categories(text):
-    """res/roe_categories.lua -> {objective id: 'Top › Sub' category name}."""
-    cats = {}
+def categories_from_text(text):
+    """res/roe_categories.lua -> ({category: {'name', 'subs', 'objs'}}, file order)."""
+    cats, order = {}, []
     for line in text.splitlines():
         m = _ENTRY.match(line)
         if m:
             body = m.group(2)
-            cats[int(m.group(1))] = {'name': _field_str(body, 'en'), 'subs': _field_list(body, 'categories'),
-                                     'objs': _field_list(body, 'objectives')}
+            cid = int(m.group(1))
+            cats[cid] = {'name': _field_str(body, 'en'), 'subs': _field_list(body, 'categories'),
+                         'objs': _field_list(body, 'objectives')}
+            order.append(cid)
+    return cats, order
+
+
+def category_paths(cats):
+    """{objective id: 'Top › Sub' category name} from the categories."""
     parent = {}
     for cid, c in cats.items():
         for s in c['subs']:
@@ -115,6 +123,11 @@ def parse_categories(text):
         for o in c['objs']:
             out.setdefault(o, ' › '.join(p for p in path if p))
     return out
+
+
+def parse_categories(text):
+    """res/roe_categories.lua -> {objective id: 'Top › Sub' category name}."""
+    return category_paths(categories_from_text(text)[0])
 
 
 def res_folders(payload=None):
@@ -142,6 +155,9 @@ class ObjectiveBook:
     def __init__(self):
         self.objectives = {}
         self.folder = None
+        self.game = None          # the game's folder, for its own list (mogwatch_roedat.py); '' = none found
+        self.game_categories = ({}, [])     # the game's own categories, when it has them
+        self.from_game = 0        # how many names the game's files gave that Windower's file didn't have right
         self.rev = 0              # goes up each time the list is (re)read
         self._stamp = None        # the files' dates and sizes when they were read
         self._checked = 0.0
@@ -170,17 +186,55 @@ class ObjectiveBook:
         if now - self._checked < self.CHECK_EVERY:
             return False
         self._checked = now
-        stamp = self.stamp(self.folder)
-        if stamp == self._stamp or stamp[0] is None:
+        stamp = self._stamps(self.folder)
+        if stamp == self._stamp or stamp[0][0] is None:
             return False
         return self.load_folder(self.folder)
+
+    def _stamps(self, folder):
+        """Windower's files' dates, and the game's own (it updates them itself)."""
+        return self.stamp(folder), (roedat.stamp(self.game) if self.game else ())
+
+    def _game_categories(self):
+        if not self.game:
+            return {}, []
+        try:
+            return roedat.read_categories(self.game)
+        except Exception:
+            return {}, []
+
+    def _from_game(self, objectives, cats):
+        """Puts the game's own names, goals and rewards over Windower's,
+        adds the objectives Windower doesn't have yet, and drops the ones the
+        game has retired. Returns how many names it added or changed."""
+        if not self.game:
+            return 0
+        try:
+            game, retired = roedat.read(self.game)
+        except Exception:
+            return 0
+        changed = 0
+        for i, g in game.items():
+            o = objectives.get(i)
+            if o is None or o['name'] != g['name']:
+                changed += 1
+                objectives[i] = dict(g, cat=cats.get(i, ''))
+            else:
+                for key in ('count', 'repeatable', 'sparks', 'exp', 'cp', 'accolades'):
+                    o[key] = g[key]
+                if g['desc'] and not o.get('desc'):
+                    o['desc'] = g['desc']
+        for i in retired:
+            if objectives.pop(i, None) is not None:
+                changed += 1
+        return changed
 
     @property
     def loaded(self):
         return bool(self.objectives)
 
     def load_folder(self, folder):
-        stamp = self.stamp(folder)
+        stamp = self._stamps(folder)
         path = os.path.join(folder, 'roe_objectives.lua')
         try:
             with open(path, encoding='utf-8', errors='replace') as f:
@@ -189,15 +243,21 @@ class ObjectiveBook:
             return False
         if not objectives:
             return False
-        try:
-            with open(os.path.join(folder, 'roe_categories.lua'), encoding='utf-8', errors='replace') as f:
-                cats = parse_categories(f.read())
-        except OSError:
-            cats = {}
+        game_cats = self._game_categories()
+        if game_cats[0]:
+            cats = category_paths(game_cats[0])          # the game's own, up to date
+        else:
+            try:
+                with open(os.path.join(folder, 'roe_categories.lua'), encoding='utf-8', errors='replace') as f:
+                    cats = parse_categories(f.read())
+            except OSError:
+                cats = {}
         for i, o in objectives.items():
             o['cat'] = cats.get(i, '')
+        from_game = self._from_game(objectives, cats)
         with self._lock:
-            self.objectives, self.folder = objectives, folder
+            self.objectives, self.folder, self.from_game = objectives, folder, from_game
+            self.game_categories = game_cats              # for the catalog (mogwatch_roecatalog.py)
             self._stamp, self._checked = stamp, time.monotonic()
             self.rev += 1
             self.__dict__.pop('_catalog', None)       # the categories (mogwatch_roecatalog.py) are read again too
@@ -206,6 +266,8 @@ class ObjectiveBook:
     def load_for(self, payload=None):
         """Reads the list from the first res folder that has it, and again
         whenever Windower replaces those files (after a game update)."""
+        if self.game is None or (not self.game and isinstance(payload, dict) and payload.get('ffxiPath')):
+            self.game = roedat.game_dir(payload) or ''
         if self.loaded:
             self.fresh()
             return True

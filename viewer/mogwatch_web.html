@@ -176,6 +176,9 @@ body.show-bts #battle .ts { display: inline; }
 .search-row { display: flex; gap: 6px; flex: none; }
 .search-row input { flex: 1; min-width: 0; }
 .roe-h { margin: 10px 0 6px; }
+.roe-hide { display: flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; color: var(--muted); }
+.m-fights { margin: 0 0 8px; }
+.m-fights select { flex: 1; min-width: 0; }
 .roe-row .stats { align-items: center; justify-content: space-between; flex-wrap: nowrap; }
 .roe-row .stats span { flex: 1; min-width: 0; }
 .roe-row .roe-btn { flex: none; margin-left: 8px; }
@@ -578,6 +581,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
         <section class="pane" id="tab-meter">
           <div class="row"><span class="label" style="margin:0">Damage meter</span><span class="muted" id="m-since" style="font-size:12px;flex:1"></span>
             <button class="small" id="m-reset">Reset</button></div>
+          <div class="search-row m-fights"><select id="m-show" aria-label="Show"></select><button class="small" id="m-export">Export</button></div>
           <div id="meter"><div class="muted">No damage yet.</div></div>
         </section>
 
@@ -678,7 +682,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
 
         <section class="pane" id="tab-roe">
           <div class="row"><span class="label" style="margin:0">Records of Eminence</span><span class="muted" id="roe-count" style="font-size:12px;flex:1"></span></div>
-          <div class="search-row"><input id="roe-q" type="search" placeholder="Search objectives" autocomplete="off"><button class="small" id="roe-x" aria-label="Clear search">✕</button></div>
+          <div class="search-row"><input id="roe-q" type="search" placeholder="Search objectives" autocomplete="off"><button class="small" id="roe-x" aria-label="Clear search">✕</button><label class="roe-hide"><input type="checkbox" id="roe-hide"> Hide done</label></div>
           <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to undertake and cancel objectives from here.</div>
           <div class="cmd-msg"></div>
           <div id="roe"><div class="muted">Waiting for the game…</div></div>
@@ -806,6 +810,8 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/roe.js"></script>
 <script src="/roecat.js"></script>
 <script src="/roefiling.js"></script>
+<script src="/roehide.js"></script>
+<script src="/fights.js"></script>
 <script src="/temp.js"></script>
 <script src="/mhmove.js"></script>
 <script src="/quicksets.js"></script>
@@ -1466,7 +1472,7 @@ function renderMeter(force) {
     var bar = el('div', 'share'), fill = el('i'); fill.style.width = (r.share * 100).toFixed(1) + '%'; bar.appendChild(fill); row.appendChild(bar);
     var stats = el('div', 'stats');
     [['Acc', pct(r.acc)], ['Crit', pct(r.crit)], ['WS', r.ws || '–'], ['WS avg', n0(r.wsavg)], ['WS best', n0(r.wsbest)],
-     ['WS acc', pct(r.wsacc)], ['SC', n0(r.sc)], ['Magic', n0(r.magic)]].forEach(function (s) {
+     ['WS acc', pct(r.wsacc)], ['SC', n0(r.sc)], ['Magic', n0(r.magic)]].concat(r.est ? [['DoT est.', n0(r.est)]] : []).forEach(function (s) {
       var sp = el('span', null, s[0] + ' '); sp.appendChild(el('b', null, String(s[1]))); stats.appendChild(sp);
     });
     row.appendChild(stats);
@@ -1722,6 +1728,8 @@ initMarket();   // Craft pages and AH price (mogwatch_web_market.js)
 initBazaar();   // Bazaar: For sale, Sold, Bazaar… on items (mogwatch_web_bazaar.js)
 initRoe();      // RoE > Records of Eminence (mogwatch_web_roe.js)
 initRoeFiling(); // ...tidied: limited-time first, Vanabout hidden when off (mogwatch_web_roefiling.js)
+initRoeHide();   // ...and Hide done (mogwatch_web_roehide.js)
+initFights();    // Damage meter: saved fights by mob and Export (mogwatch_web_fights.js)
 initSort();     // the Sort Bag button (mogwatch_web_sort.js)
 
 // ------------------------------------------------------------------ healer
@@ -1934,8 +1942,8 @@ function renderCounter() {
   }
   $('#c-focus').textContent = c.focusItemName || '(none)';
   var snap = JSON.stringify([c.gil, c.dropItems, c.personalItems, c.ammoItems, c.keyItems, c.synthLost]);
-  var now = Date.now(), expired = Object.keys(flashes).some(function (k) { return flashes[k][1] < now; });
-  if (snap === counterSnap && !expired) return;
+  var now = Date.now();
+  if (snap === counterSnap) return;      // flashes fade in place (the 1-second timer below flashFor)
   counterSnap = snap;
   var body = $('#c-body'); body.textContent = '';
   if (c.gil) body.appendChild(el('div', null, 'Gil: ' + c.gil)).id = 'c-gil';
@@ -1952,7 +1960,7 @@ function renderCounter() {
       if (s[2] === 'count') { head.appendChild(el('span', 'c', (it.sessionCount || 0) + ' [' + (it.count || 0) + ']')); val = it.count || 0; }
       else if (s[2] === 'inv') { head.appendChild(el('span', 'c', 'Inv: ' + (it.inventoryCount || 0))); val = it.inventoryCount || 0; }
       row.appendChild(head);
-      if (val !== null) { var f = flashFor(s[0] + '|' + name, val, now); if (f) row.classList.add(f); }
+      if (val !== null) { var f = flashFor(s[0] + '|' + name, val, now); if (f) row.classList.add(f); row.dataset.fk = s[0] + '|' + name; }
       var ahId = s[0] !== 'keyItems' && num(it.id) && it.id > 0 ? it.id : null;     // AH price (mogwatch_web_market.js)
       if (s[3] || s[4] || ahId) {
         var acts = el('div', 'acts');
@@ -1979,7 +1987,21 @@ function flashFor(k, v, now) {
   if (f[1] < now) { delete flashes[k]; return null; }
   return f[0];
 }
-setInterval(function () { if (Object.keys(flashes).length) renderCounter(); }, 1000);
+// Each second, fade the rows whose flash ended -- recolored in place: redrawing
+// the whole list every second while anything flashed made it all blink.
+setInterval(function () {
+  if (!Object.keys(flashes).length) return;
+  var now = Date.now();
+  document.querySelectorAll('#c-body .item[data-fk]').forEach(function (row) {
+    var f = flashes[row.dataset.fk];
+    var on = !!f && f[1] >= now;
+    row.classList.toggle('up', on && f[0] === 'up');
+    row.classList.toggle('down', on && f[0] === 'down');
+  });
+  var keep = {};
+  Object.keys(flashes).forEach(function (k) { if (flashes[k][1] >= now) keep[k] = flashes[k]; });
+  flashes = keep;
+}, 1000);
 
 // ------------------------------------------------------------------ watch list
 function loadWatch() {

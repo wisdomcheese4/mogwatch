@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- When someone buys from your bazaar the game tells you with packet 0x10A
 -- ("Bazaar Seller Info"): how many, the item and the buyer's name. It
 -- doesn't repeat the price, so this remembers the prices you set: from the

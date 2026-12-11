@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Commands and lifecycle events
 -- ---------------------------------------------------------------------------
@@ -1004,11 +1004,8 @@ function remove_item(item_name)
     build_name_mappings()
     
     local original_arg = item_name
-    -- Normalize the item name
-    item_name = normalize_item_name(item_name)
-    
-    -- Convert to full name if it's a short name
-    local full_name = get_full_name(item_name)
+    local full_name = counter_tracked_name(item_name)
+    item_name = full_name
 
     if command_debug_enabled then
         print('MogWatch CMDDEBUG remove_item: received="' .. original_arg
@@ -1056,6 +1053,32 @@ function remove_item(item_name)
     end
 end
 
+-- The tracked name a command means. The app sends the name exactly as the
+-- Counter lists it ("Pinch of Pixie Dust"), so that's tried first; then the
+-- short-name mapping and the capitalized form (for names typed in chat);
+-- then any tracked name that matches ignoring case.
+function counter_tracked_name(name)
+    -- the app puts the name in double quotes, so an apostrophe can't split it
+    name = name:gsub('^%s*"(.*)"%s*$', '%1')
+    local lists = { tracked_items, personal_items, usable_items, ammo_items, key_items }
+    local function known(n)
+        for _, l in ipairs(lists) do if n and l[n] then return true end end
+        return false
+    end
+    build_name_mappings()
+    local normalized = normalize_item_name(name)
+    for _, n in ipairs({ name, get_full_name(name), normalized, get_full_name(normalized) }) do
+        if known(n) then return n end
+    end
+    local lower = name:lower()
+    for _, l in ipairs(lists) do
+        for n in pairs(l) do
+            if type(n) == 'string' and n:lower() == lower then return n end
+        end
+    end
+    return get_full_name(normalized)
+end
+
 -- Reset count for a specific item
 function reset_item(item_name)
     if not item_name or item_name == '' then
@@ -1069,15 +1092,14 @@ function reset_item(item_name)
         return
     end
     
-    -- Build mappings if needed
-    build_name_mappings()
-    
-    -- Normalize the item name
-    item_name = normalize_item_name(item_name)
-    
-    -- Convert to full name if it's a short name
-    local full_name = get_full_name(item_name)
-    
+    local full_name = counter_tracked_name(item_name)
+    if tracked_items[full_name] or personal_items[full_name] then
+        -- The first number the Counter shows is what you got this run
+        -- (session_baselines.run): that's the count Reset count puts back
+        -- to 0. The number in [ ] is what you have, so it stays.
+        session_baselines.run[full_name] = nil
+        counter_status_changed()
+    end
     if tracked_items[full_name] then
         item_counts[full_name] = 0
         item_drop_times[full_name] = nil
@@ -2337,7 +2359,9 @@ local function handle_counter_command(...)
             -- Handle both old (reset all) and new (reset specific) functionality
             local item_name = table.concat(args, ' ')
             if item_name == '' then
-                -- No item specified, reset all
+                -- No item specified, reset all (the run counts too: see reset_item)
+                session_baselines.run = {}
+                counter_status_changed()
                 item_counts["Gil"] = 0
                 item_drop_times["Gil"] = nil
                 recent_increments["Gil"] = nil

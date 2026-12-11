@@ -181,6 +181,8 @@ class WebServer:
         self.on_exp_reset = None    # the same for the EXP tracker's Reset (mogwatch_exp.py)
         self.on_currency_refresh = None     # a Currency page opened: ask for the lists (mogwatch_currencymenu.py)
         self.market = None                  # AH price, recipes, bag counts, AH listings (mogwatch_webmarket.py)
+        self.handlers = []                  # more pages' requests: objects with get(path, q) / post(path, body)
+        self.extras = []                    # more per-frame data: fn(char key) -> dict (1.8.0)
         self.roe_book = None        # Records of Eminence objective names (mogwatch_roe.ObjectiveBook)
         self.icon_png = None        # fn(item id) -> PNG bytes or None: item icons (mogwatch_icons.py)
         self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
@@ -332,6 +334,11 @@ class WebServer:
         extra['currency'] = currency.rows() if currency is not None else None
         # Synth log, craft skills, bazaar sales, AH listings (1.7.0, mogwatch_webmarket.py).
         extra['craft'] = craft
+        for fn in self.extras:      # saved fights, RoE Hide done (1.8.0)
+            try:
+                extra.update(fn(char) or {})
+            except Exception:
+                pass
         try:
             import mogwatch_stats
             stats = payload.get('stats') or player.get('stats')
@@ -367,6 +374,7 @@ class WebServer:
             rows.append({'n': a.name, 'total': a.total, 'share': round(share, 4), 'acc': a.accuracy,
                          'crit': a.crit_rate, 'ws': a.ws_count, 'wsavg': a.ws_average, 'wsbest': a.ws_best,
                          'wsacc': a.ws_accuracy, 'sc': a.sc_total, 'magic': a.magic_total,
+                         'est': getattr(a, 'est_total', 0),     # estimated Helix / Kaustra (mogwatch_dotest.py)
                          'byws': [[w, n, int(total / n) if n else 0] for w, (n, total)
                                   in sorted(a.by_ws.items(), key=lambda kv: -kv[1][1])]})
         return {'since': meter.started, 'rows': rows}
@@ -459,7 +467,10 @@ class WebServer:
         needs_name = {'add', 'remove', 'resetitem', 'set', 'addset', 'deleteset'}
         if action in needs_name and not SAFE_NAME.match(name):
             return False, 'Names can use letters, numbers, spaces and basic punctuation only.'
-        if action in needs_name:
+        if action in ('resetitem', 'remove'):
+            # the exact name the Counter lists, in quotes so an apostrophe can't split it
+            command = 'counter %s "%s"' % (action, name)
+        elif action in needs_name:
             command = 'counter %s %s' % (action, name)
         elif action == 'auto':
             key, on = body.get('key'), body.get('on')
@@ -527,7 +538,8 @@ SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js
            '/exp.js': 'mogwatch_web_exp.js', '/currency.js': 'mogwatch_web_currency.js', '/roe.js': 'mogwatch_web_roe.js',
            '/sort.js': 'mogwatch_web_sort.js', '/temp.js': 'mogwatch_web_temp.js', '/mhmove.js': 'mogwatch_web_mhmove.js',
            '/quicksets.js': 'mogwatch_web_quicksets.js', '/roecat.js': 'mogwatch_web_roecat.js',
-           '/market.js': 'mogwatch_web_market.js', '/bazaar.js': 'mogwatch_web_bazaar.js'}
+           '/market.js': 'mogwatch_web_market.js', '/bazaar.js': 'mogwatch_web_bazaar.js',
+           '/roehide.js': 'mogwatch_web_roehide.js', '/fights.js': 'mogwatch_web_fights.js'}
 ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
 
 
@@ -684,6 +696,10 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._send(200, dict(inv or {'rev': 0, 'gil': None, 'bags': []}, fav=favorites.ids()))
         else:
             got = owner.market.get(url.path, q) if owner.market is not None else None
+            for h in owner.handlers if got is None else ():
+                got = h.get(url.path, q) if hasattr(h, 'get') else None
+                if got is not None:
+                    break
             if got is not None:
                 self._send(*got)
             else:
@@ -737,6 +753,10 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._send(200, {'ok': True})
         else:
             got = owner.market.post(url.path, body) if owner.market is not None else None
+            for h in owner.handlers if got is None else ():
+                got = h.post(url.path, body) if hasattr(h, 'post') else None
+                if got is not None:
+                    break
             if got is not None:
                 self._send(*got)
             else:

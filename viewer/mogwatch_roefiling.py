@@ -52,7 +52,7 @@ def home(o):
     if name.startswith('Fishing: '):
         return 'Fishing', 'Fishing (General)'
     if (name.startswith('Scenarios ') or name.startswith('Unlock Scenarios') or name.startswith('Unlocking Scenarios')
-            or name == 'Mentor License Unlock'):
+            or name == 'Mentor License Unlock' or name.startswith('For unlocking ')):
         return 'Other', 'Scenarios and unlocks'
     return None
 

@@ -21,11 +21,13 @@ No code was copied from these addons, but MogWatch follows approaches they worke
 - **InfoBar** by **Kenshi**: which entity types are mobs, NPCs/objects, players, party members, and trusts.
 - **DistancePlus** by **Sammeh of Quetzalcoatl**: confirming that z is height in Windower's coordinates.
 - **XivParty** by **Tylas11**: which packets carry party members' jobs and status effects (MogWatch reads them with its own code).
+- **ResourceExtractor** (the Windower tool that makes Windower's `res` files): where the game keeps its Records of Eminence objectives and categories, and how they're laid out (MogWatch's reader is its own code).
 
 ## Features inspired by other Windower addons
 These addons inspired MogWatch features. MogWatch's versions are its own code, built from Windower's game data and resource files; nothing was copied:
 - **battlemod** by **Byrth, SnickySnacks and Kenshi**: the battle log (battle text built from the game's message templates, color coded by message type).
 - **scoreboard** by **Suji**: the damage meter.
+- **parse** by **Flippant**, and the old **kparser**: saving each fight by mob, and exporting fights for a spreadsheet.
 - **Debuffed** by **Xathe (Asura)**: showing the debuffs on your target with time left.
 - **Checkparam** by **from20020516 and Kigen**: the Player panel's gear stats (adding up stats from the descriptions of the gear you have on).
 - **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). Its trust and pet skill data is built into MogWatch (see Skillchain data below).
@@ -41,6 +43,11 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 
 ## Ideas from players
 - **Asura.Hinox** (FFXIAH): saved pop-out layouts, and a front page you lay out yourself.
+- **Quetzalcoatl.Mrsnafu**: Hide done on Records of Eminence.
+- **Fenrir.Brimstonefox**: the damage meter's saved fights by mob and Export.
+
+## Game data
+- **BG-Wiki**: how Helix and Kaustra tick (how often, how much, the caps, and Modus Veritas), for the damage meter's estimates of the damage the game doesn't print.
 
 ## Item icons
 - Item icons come from your own FINAL FANTASY XI game files, read on your PC. When those can't be read, MogWatch falls back to the icon set of the **LootPopup** addon by **wisdomcheese4**, if it's installed.

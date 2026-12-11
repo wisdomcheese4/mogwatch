@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Battle: the battle log, damage meter numbers, debuffs on enemies, what
 -- enemies are casting or readying, skillchain windows and recast timers.
@@ -36,11 +36,12 @@ battle = (function()
 
     -- Who is who ------------------------------------------------------------
     local group, group_at = {}, -10
+    local pet_owner = {}       -- pet id -> its owner's name (the meter shows "Ifrit (Kaelynn)")
     local function group_of(id)
         if not id then return nil end
         local now = clock()
         if now - group_at > 1 then
-            group = {}
+            group, pet_owner = {}, {}
             local ok, party = pcall(windower.ffxi.get_party)
             if ok and type(party) == 'table' then
                 for key, m in pairs(party) do
@@ -49,7 +50,7 @@ battle = (function()
                         group[m.mob.id] = g
                         if m.mob.pet_index then
                             local pet = windower.ffxi.get_mob_by_index(m.mob.pet_index)
-                            if pet and pet.id then group[pet.id] = g end
+                            if pet and pet.id then group[pet.id] = g; pet_owner[pet.id] = m.name end
                         end
                     end
                 end
@@ -65,6 +66,13 @@ battle = (function()
         if not id then return '?' end
         local m = windower.ffxi.get_mob_by_id(id)
         return (m and m.name and m.name ~= '') and m.name or '?'
+    end
+
+    -- A pet's meter name carries its owner's, so two summoners' Ifrits stay apart.
+    local function meter_name(id, name)
+        group_of(id)
+        local owner = pet_owner[id]
+        return (owner and owner ~= '' and owner ~= name) and (name .. ' (' .. owner .. ')') or name
     end
 
     local function is_enemy(id)
@@ -579,7 +587,9 @@ battle = (function()
                         if cat == 7 or cat == 8 then line.col = 'cast' end   -- "readies" / "starts casting"
                         -- Damage meter data, for damage dealt by one of us to an enemy.
                         if not taken and is_enemy(target.id) then
-                            line.a = actor_name
+                            line.a = meter_name(actor_id, actor_name)
+                            line.ti, line.tn = target.id, target_name     -- which enemy: saved fights (fights.lua)
+                            if fight_log then fight_log.watch(target.id) end
                             local dmg = (color == 'D' and tpl:find('points of damage')) and tonumber(a.param) or nil
                             local hit_cat = (cat == 1) and 'melee' or (cat == 2) and 'ranged' or (cat == 3) and 'ws'
                                 or (cat == 4) and 'spell' or (cat == 6 or cat == 14 or cat == 15) and 'ja'
@@ -591,6 +601,8 @@ battle = (function()
                             end
                             if a.message == 67 or a.message == 353 then line.cr = 1 end
                             if hit_cat == 'ws' then line.w = what end
+                            -- the spell or ability: Helix and Kaustra estimates (mogwatch_dotest.py)
+                            if (hit_cat == 'spell' or hit_cat == 'ja') and what then line.sp = what end
                         end
                         push(line)
                     end
@@ -610,7 +622,8 @@ battle = (function()
                         local kind = kind_of(etpl, ecolor, cat)
                         local line = { text = fill(etpl, f), k = kind, s = src, col = color_key(kind, src, taken) }
                         if not taken and is_enemy(target.id) and ecolor == 'D' and etpl:find('points of damage') then
-                            line.a, line.d = actor_name, tonumber(param)
+                            line.a, line.d = meter_name(actor_id, actor_name), tonumber(param)
+                            line.ti, line.tn = target.id, target_name
                             line.m = (kind == 'sc') and 'sc' or 'add'
                         end
                         push(line)

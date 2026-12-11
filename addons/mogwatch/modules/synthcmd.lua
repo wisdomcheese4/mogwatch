@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.7.0', run = function(mw) setfenv(1, mw)
+return { version = '1.8.0', run = function(mw) setfenv(1, mw)
 -- The Synth button on the app's recipe lookup asks for one synthesis of that
 -- recipe. Like every game command it needs game commands on, the PIN and
 -- the local network (gamecmd.lua), and it is off until you turn game

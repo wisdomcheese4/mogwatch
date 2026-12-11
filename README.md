@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-180">New in 1.8.0</a> ·
   <a href="#new-in-170">New in 1.7.0</a> ·
   <a href="#new-in-161">New in 1.6.1</a> ·
   <a href="#new-in-160">New in 1.6.0</a> ·
@@ -27,6 +28,61 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.8.0
+
+Every fight saved by mob on the damage meter, with pets under their owner's name and Helix and Kaustra estimates, and a switch that hides the Records of Eminence objectives you've finished. Saved fights and Hide done were asked for on the forums.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch, then reload the addon in game (`//lua reload mogwatch`).
+
+### Damage meter: saved fights (PC and phone)
+- **Every fight is saved by mob**, from the update on, for each of your characters (the last 300). A fight is kept by the game's own ID for the enemy plus the zone, never by its name, so two mobs with the same name fought at once are two fights. A fight ends only when the enemy is **defeated**, **despawns** or you **leave the zone**, never after a quiet spell, so a long fight with the enemy asleep or held by a pet is still one fight. (A despawn is seen when the enemy disappears while it was within 40 yalms of you.)
+- **Pets and avatars** have their own line, under their owner's name: **Ifrit (Kaelynn)**. Their damage was already counted, under the pet's name only.
+- **Helix and Kaustra estimates:** the game prints the first hit of a Helix or Kaustra but none of its damage over time, so MogWatch estimates the ticks and gives them to the caster, marked as estimated (**DoT est.** under their name, and its own column in the export):
+  - **Helix**: each tick repeats the first hit, every 10 seconds, up to 9,999 a tick. A Tier I replaces a Tier I and a Tier II replaces either; Modus Veritas doubles each tick and halves the time left.
+  - **Kaustra**: each tick is about a quarter of the first hit, every 3 seconds, up to 24,999 a tick. It ends if the enemy stops fighting.
+  - It starts from the first hit MogWatch sees, and casting it again starts over from the new hit. It stops when it wears off or is dispelled, is overwritten, or the enemy is defeated or despawns.
+  - **Never more than the enemy lost:** each tick is checked against the enemy's HP and only given once its HP has dropped further than the damage the game printed explains. The game shows an enemy's HP in whole percents, so the estimate errs a little low and catches up as the HP falls. Damage from people outside your party and alliance isn't seen, so it can let a little more through on a mob others are fighting too.
+- **Show** (next to Reset) picks what the meter shows:
+  - **Current meter (since Reset)**: the meter as it always was. **Reset** clears only this; your saved fights stay.
+  - **All saved fights**, added up.
+  - **A mob name**: all its fights added up, with each **level** on its own line when you know it (the level comes from `/check`, so it's only there for mobs you've checked).
+  - **One fight**: same-name mobs are listed separately, each with its level, zone, start time and ID.
+- Click a name for each of their **weapon skills** in what's shown, as before.
+- **Export** saves the fights shown as a **CSV file** that opens in **Excel** or **Google Sheets**: one row per person per fight, with a blank row between fights so each new one stands out, and the date, start and end time, the mob, its ID, the zone and level, how the fight ended, damage (with the estimated Helix and Kaustra damage, and what the game printed, in their own columns) and share, hits and misses, accuracy, crits, and the weapon skill count, damage, average, best and accuracy, plus each weapon skill. The PC asks where to save it; a phone or tablet downloads it. With **Current meter** picked, it exports the fights since your last Reset.
+- Thank you to **Fenrir.Brimstonefox** for the idea. Helix and Kaustra tick rules are from **BG-Wiki**. Saving fights by mob and exporting them are ideas from Flippant's **parse** addon and the old **kparser**; MogWatch's are its own code.
+
+<p align="center">
+  <img src="docs/images/meter-saved-dot.png" width="49%" alt="Damage meter: Kaelynn's Helix estimate as DoT est., and Garuda (Pippaporo) on its own line">
+  <img src="docs/images/meter-show-list.png" width="49%" alt="Damage meter: the Show list with all saved fights, each mob, its levels and each fight">
+</p>
+<p align="center">
+  <img src="docs/images/meter-mob.png" width="49%" alt="Damage meter: Eschan Coeurl, its 2 fights added up">
+  <img src="docs/images/phone-meter-dot.png" width="24%" alt="Phone: the damage meter with DoT est. and the pet under its owner's name">
+  <img src="docs/images/phone-meter-mob.png" width="24%" alt="Phone: Show set to Eschan Coeurl, with Export">
+</p>
+<p align="center">
+  <img src="docs/images/meter-export-sheet.png" width="98%" alt="Export opened in a spreadsheet: a blank row between fights, with Date, Start, End and Ended columns">
+</p>
+<sub>A SCH/RDM, a PLD/RUN and a SMN/WHM in Escha - Zi'Tah. Two Eschan Coeurl (Lv.66 and Lv.68) fought at once are two fights, kept apart by their IDs, then an Eschan Weapon where Kaelynn's Helix ticked once (DoT est. 1,702). Garuda's damage is on its own line, Garuda (Pippaporo). The spreadsheet is the first columns of the Export, opened in a spreadsheet.</sub>
+
+### Records of Eminence (PC and phone)
+- **Hide done**, next to the search box on **RoE → Records of Eminence**. While it's on, objectives you've finished that can't be repeated (the ones showing **Done**) leave the category lists, so what's left is what you can still do. The **search box still finds them**, and **repeatable objectives never hide**. It's saved for each character, and turning it on on your phone turns it on on the PC too.
+- Done comes only from what the game says now, never from anything MogWatch saves. So a one-time objective the game hands back (at the monthly reset or after an update) drops Done, shows **Accept** and is back in the lists as soon as the game tells MogWatch.
+- Thank you to **Quetzalcoatl.Mrsnafu** for the idea.
+- **Objective names from the game's own files:** new objectives have their real names (and retired ones go away) the day of a game update, without waiting for Windower's files.
+
+<p align="center">
+  <img src="docs/images/roe-hide-done.png" width="49%" alt="RoE: Hide done on, so the Tutorial list shows only what's left to do">
+  <img src="docs/images/phone-roe-hide-done.png" width="24%" alt="Phone: RoE with Hide done on">
+</p>
+
+### Bug fixes
+- **Counter: Reset count** (tap an item, PC or phone) did nothing you could see: it cleared an old total the Counter no longer shows. It now puts the item's first number (what you got this run) back to 0; the number in [ ] is what you have, so it stays. `//counter reset` clears every item's run count the same way.
+- **Counter: items with a lowercase name or an apostrophe:** Reset count and Remove did nothing for items saved under a lowercase name (like "bat fang") or with an apostrophe in the name. They now find every item as the Counter lists it.
+- **Counter blinking:** when one count changed, the whole list blinked until its color faded back to white (PC and phone). Now only that item lights up, and it fades back on its own.
 
 ---
 
@@ -293,7 +349,7 @@ To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the a
 - The **search box** still finds objectives across every category.
 - **Limited-time challenges come first.** The game rotates these and undertakes them for you, so they're at the top of the catalog (and of Undertaken), with **Auto** in place of Accept.
 - **Vanabout objectives are hidden while Vanabout isn't on.** They're the ones the game marks *(VB)* or *(VBD)*, with plaudits as the reward. MogWatch counts Vanabout as on while you have one of them undertaken (the game only offers them then); they then show in their own **Vanabout** category and in search.
-- The objectives and categories come from Windower's own `res` folder (`roe_objectives.lua` and `roe_categories.lua`). The objectives that file doesn't put in a category are filed where they belong: the Limbus chips and Proto-Ultima/Proto-Omega under **Content → Limbus**, the Escutcheon records under their craft, Lu Shang's rod under Fishing, and the scenario and unlock records under **Other**. Anything new that MogWatch doesn't know yet goes under *Not in a category*. When the game changes its objectives, the names update once Windower has new copies of those files: start Windower and MogWatch picks them up within half a minute, with no restart, on the PC and phone. Until then, a new objective shows as *Objective #number*.
+- The objectives and categories come from the game's own files, which the game updates itself, so new objectives have their real names (and retired ones go away) the day of a game update. Windower's `res` folder (`roe_objectives.lua` and `roe_categories.lua`) fills in anything the game files don't have, and is used alone if MogWatch can't find the game files. The objectives that file doesn't put in a category are filed where they belong: the Limbus chips and Proto-Ultima/Proto-Omega under **Content → Limbus**, the Escutcheon records under their craft, Lu Shang's rod under Fishing, and the scenario and unlock records under **Other**. Anything new that MogWatch doesn't know yet goes under *Not in a category*. When the game updates (or Windower gets new copies of its files), MogWatch picks up the new list within half a minute, with no restart, on the PC and phone.
 
 <p align="center">
   <img src="docs/images/roe-catalog-open.png" width="62%" alt="Records of Eminence: the Tutorial category open at Basics, with Accept and Done">
@@ -922,7 +978,7 @@ The **Chat** and **Battle** tabs each have a search bar that's always there, und
 
 ![Damage meter tab](docs/images/meter.png)
 
-The **Meter** tab adds up the battle log: each party and alliance member's total damage and share, melee/ranged **accuracy**, critical hit rate, **weapon skill** count, average, best and accuracy, skillchain and magic damage. Click a name to see each of their weapon skills. **Reset** starts it over.
+The **Meter** tab adds up the battle log: each party and alliance member's total damage and share, melee/ranged **accuracy**, critical hit rate, **weapon skill** count, average, best and accuracy, skillchain and magic damage. Click a name to see each of their weapon skills. **Reset** starts it over. From 1.8.0 every fight is also saved by mob: **Show** picks one fight, all fights against a mob (or one level of it), or all of them, and **Export** saves them as a CSV for Excel or Google Sheets. [More](#damage-meter-saved-fights-pc-and-phone)
 
 ### EXP tracker
 
@@ -1236,11 +1292,15 @@ MogWatch builds on a lot of community work:
 - **Maps:** Brehanin's community map pack, drawn and contributed by many Japanese, North American and European players, with many maps from **FFXIAtlas.com (Vana'diel Atlas)**.
 - **Map calibration:** the community `map.ini`, refined by the FFXI community over many years (Japanese players, the Windower forums' "map.ini community edition", Themanii) and maintained by **KenshiDRK** in [mappy (Kenshi Version)](https://github.com/KenshiDRK/mappy--Kenshi-Version).
 - **Techniques from other Windower addons** (no code copied): widescantool by **Mujihina** (far-away widescan names), InfoBar by **Kenshi** (entity types), DistancePlus by **Sammeh** (Windower's height axis).
-- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions), roe by **Cair** (Records of Eminence Accept and Cancel), pointwatch by **Byrth** (the EXP tracker, and which game messages carry exemplar points).
+- **Features inspired by other Windower addons** (MogWatch's own code, nothing copied): battlemod by **Byrth, SnickySnacks and Kenshi** (battle log), scoreboard by **Suji** (damage meter), parse by **Flippant** and the old **kparser** (saved fights by mob, and exporting them), Debuffed by **Xathe** (target debuffs), skillchains by **Ivaar** (skillchain helper), targetinfo by **Arcon** (what your target is casting or readying), XivParty by **Tylas11** (which packet carries party members' status effects), Checkparam by **from20020516 and Kigen** (adding up stats from gear descriptions), roe by **Cair** (Records of Eminence Accept and Cancel), pointwatch by **Byrth** (the EXP tracker, and which game messages carry exemplar points).
 - **Data:** the skillchain properties of trust and pet skills come from the skill table of **Ivaar**'s skillchains addon, used under its BSD licence (notice kept in `mogwatch.lua`).
 - **Inventory sort order:** how the game's sort groups items follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
+- **Records of Eminence from the game files:** where the game keeps its objectives and categories, and how they're laid out, was learned from Windower's **ResourceExtractor** (the tool that makes Windower's `res` files); MogWatch's reader is its own code.
 - **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
 - **Saved pop-out layouts and the front page:** ideas from **Asura.Hinox** on FFXIAH.
+- **RoE Hide done:** asked for on the forums by **Quetzalcoatl.Mrsnafu**.
+- **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
+- **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
 - **Prices, sales and recipes:** from **[FFXIAH.com](https://www.ffxiah.com)**'s item pages, read only when you tap (AH price, Recipes, AH listings' Refresh).
 - **Synth button:** which fields of the game's synthesis request a synthesis uses, from the **craft** addon by **Mojo** (MogWatch's own code; it learns the request's check from a synthesis you do yourself).

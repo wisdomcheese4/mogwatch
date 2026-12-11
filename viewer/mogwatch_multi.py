@@ -45,6 +45,11 @@ try:                                            # crafting and the market (1.7.0
 except ImportError:  # pragma: no cover
     synthlog = craftskills = bazaarlog = ahlistings = None
 try:
+    import mogwatch_fights as fights            # saved fights for the damage meter (1.8.0)
+    import mogwatch_dotest as dotest            # Helix and Kaustra estimates (1.8.0)
+except ImportError:  # pragma: no cover
+    fights = dotest = None
+try:
     import mogwatch_tempitems as tempitems      # temporary items (1.6.0)
 except ImportError:  # pragma: no cover
     tempitems = None
@@ -90,6 +95,8 @@ class Character:
         self.chat_history = []
         self.battle_history = []
         self.meter = combat.DamageMeter() if combat else None
+        self.fights = fights.FightBook() if fights else None
+        self.dots = dotest.DotEstimator() if dotest else None
         self.exp = exp_tracker.ExpTracker() if exp_tracker else None
         self.currency = currency.CurrencyBook() if currency else None
         self.synth = synthlog.SynthBook() if synthlog else None
@@ -119,8 +126,15 @@ class Character:
         battle = [l for l in (payload.get('battle') or []) if isinstance(l, dict)]
         for line in battle:
             line.setdefault('rt', now_wall)
-            if self.meter is not None:
+        # Helix and Kaustra ticks the game doesn't print, estimated (mogwatch_dotest.py):
+        # for the meter and saved fights only, not the battle log.
+        estimated = self.dots.feed(battle, payload.get('fgt'), now_wall) if self.dots is not None else []
+        if self.meter is not None:
+            for line in battle + estimated:
                 self.meter.add(line)
+        if self.fights is not None:      # each fight saved by mob (mogwatch_fights.py)
+            self.fights.set_name(self.name)
+            self.fights.feed(battle + estimated, self.zone_id, self.zone_name, payload.get('fgt'), now_wall)
         if battle:
             self.battle_history.extend(battle)
             del self.battle_history[:-3000]

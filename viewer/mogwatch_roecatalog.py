@@ -28,15 +28,12 @@ def parse_tree(text, known_ids):
     """Top categories in the file's order, each with its groups (sub-
     categories, in the order the file lists them) and their objectives.
     Empty groups and categories are left out."""
-    cats, order = {}, []
-    for line in text.splitlines():
-        m = roe._ENTRY.match(line)
-        if not m:
-            continue
-        cid, body = int(m.group(1)), m.group(2)
-        cats[cid] = {'name': roe._field_str(body, 'en') or 'Category %d' % cid,
-                     'subs': roe._field_list(body, 'categories'), 'objs': roe._field_list(body, 'objectives')}
-        order.append(cid)
+    return tree_from(*roe.categories_from_text(text), known_ids=known_ids)
+
+
+def tree_from(cats, order, known_ids):
+    """The same, from categories already read (Windower's file or the game's own)."""
+    cats = {cid: dict(c, name=c['name'] or 'Category %d' % cid) for cid, c in cats.items()}
     subs = {s for c in cats.values() for s in c['subs']}
     known = set(known_ids)
     tree, placed = [], set()
@@ -72,9 +69,13 @@ def tree_for(book):
     cached = getattr(book, '_catalog', None)
     if cached is not None and cached[0] == book.folder:
         return cached[1]
+    game = getattr(book, 'game_categories', None)
     try:
-        with open(os.path.join(book.folder, 'roe_categories.lua'), encoding='utf-8', errors='replace') as f:
-            tree = parse_tree(f.read(), book.objectives.keys())
+        if game and game[0]:
+            tree = tree_from(game[0], game[1], book.objectives.keys())     # the game's own, up to date
+        else:
+            with open(os.path.join(book.folder, 'roe_categories.lua'), encoding='utf-8', errors='replace') as f:
+                tree = parse_tree(f.read(), book.objectives.keys())
     except OSError:
         tree = [[UNCATEGORIZED, [[UNCATEGORIZED, sorted(book.objectives)]]]]
     book._catalog = (book.folder, tree)
