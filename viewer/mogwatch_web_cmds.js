@@ -210,6 +210,8 @@ function renderQuick() {
     use.disabled = !q.bag || !q.count || String(q.acts || '').indexOf('u') < 0;
     use.onclick = function () { sendCmd('use', [q.bag, String(q.id)]); };
     row.appendChild(use);
+    var pic = typeof itemIcon === 'function' ? itemIcon(q.id, 'q-ico') : null;   // the item's picture, left of its name
+    if (pic) row.appendChild(pic);
     row.appendChild(el('span', 'n', q.name));
     row.appendChild(el('span', 'c', q.count == null ? '' : q.count === 0 ? 'none left' : '×' + q.count + (q.low ? ' · low' : '')));
     var x = el('button', 'small x', '✕'); x.setAttribute('aria-label', 'Remove ' + q.name);

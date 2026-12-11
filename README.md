@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-170">New in 1.7.0</a> ·
   <a href="#new-in-161">New in 1.6.1</a> ·
   <a href="#new-in-160">New in 1.6.0</a> ·
   <a href="#new-in-151">New in 1.5.1</a> ·
@@ -26,6 +27,100 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.7.0
+
+Crafting, your bazaar and the Auction House, each kept for every one of your characters.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch, then reload the addon in game (`//lua reload mogwatch`).
+
+### Crafting
+- **Synth log** (Craft tab): every synthesis result (NQ, HQ1 to HQ3, or a break), what a break cost you, and your skill-ups, with this session's success and HQ rates.
+- **Materials lost in synths** are added up in the Counter, in a **Lost in Synths** section (this session, and the total ever).
+- **Craft skills:** each craft's level and rank, the skill-ups you've had this session, and how far you are to the next level (counted from the skill-ups MogWatch sees, in tenths).
+- **Recipes:** type an item's name to see its crystal, ingredients and the craft levels it needs. What you have is marked (inventory and your other bags), and what you're missing makes a shopping list with FFXIAH median prices.
+- **Synth button** in Recipes: one tap is one synthesis. Nothing repeats, queues or retries. It needs game commands on (off until you turn them on, PIN, local network only), and only goes ahead when the crystal and every ingredient are in your inventory; otherwise it says what's missing, or which bag to move it from. Do each recipe once by hand in game first, so MogWatch can learn the game's check for it.
+
+<p align="center">
+  <img src="docs/images/craft-synthlog.png" width="49%" alt="Craft → Synth log: each result, what a break cost, skill-ups and this session's rates">
+  <img src="docs/images/craft-skills.png" width="49%" alt="Craft → Craft skills: level, rank and this session's skill-ups">
+</p>
+<p align="center">
+  <img src="docs/images/recipes.png" width="49%" alt="Craft → Recipes: Bronze Ingot with what you have, a shopping list and the Synth button">
+  <img src="docs/images/counter.png" width="49%" alt="Counter: Lost in Synths">
+</p>
+<sub>Smithing up to 2.3 on Bronze Ingots (Fire Crystal, Copper Ore x3, Tin Ore; Smithing 2). One break cost two Copper Ore and a Tin Ore, which the Counter adds up under Lost in Synths. With two Copper Ore in the inventory and no Tin Ore, Recipes lists one of each to buy.</sub>
+
+### Bazaar and Auction House
+- **Bazaar** (Market tab): **For sale** at the top shows what's in your bazaar now and its price each; **Sold** at the bottom shows each item sold, how many, the price each, the gil made, and the total for the list. **Clear sold** empties the Sold list (it asks first). A running total for this session sits above.
+- **Set bazaar prices from MogWatch:** in the Inventory, right-click an item (tap it on your phone) and pick **Bazaar...**, type the price each and press **Set price**. Items in your other bags are moved to your inventory first and then priced, in that one tap, since only your inventory can be in a bazaar. Items already for sale show **Change bazaar price** and **Take out of bazaar**, and so do the rows under For sale. It needs game commands on, and MogWatch reads your bazaar back after each price to say if the game took it. Favorites can't go in your bazaar (one you put up in game can still be taken out). Items in your bazaar show a coin pouch where a favorite's star goes, in the Inventory on the PC and your phone.
+- **AH listings:** the items you put up on the Auction House, marked sold from the game (Sales status), from gil arriving in your delivery box, or from an FFXIAH sale with your name as the seller (checked only when you open the page or tap Refresh). Sold shows in green, Not sold yet (still up) in yellow, Didn't sell (its time ran out) in orange and Returned in red, and **Clear finished** removes the listings that are over (the last 200 are kept otherwise). An item you take down shows as **No longer listed** once the game shows its slot empty (open Sales status), and **Remove from this list** (right-click it, or the button on your phone) takes any listing off MogWatch's list. They're saved, so you can check them without going to the Auction House, even with the game closed (it shows the last character you played). **AH price** (or a double-click, or tapping the name on your phone) shows an item's prices.
+- **AH price:** tap an item in the Inventory or Counter, or the new **AH Price** button next to Lot and Pass in the Treasure pool, for its last 10 sales on your server (price, when, seller and buyer; single and stack). Pick your server in **Menu > AH price server**. Prices come from FFXIAH, only when you tap, and are kept for 15 minutes. Prices sit at the left of their column like the rest, so they don't run into the date.
+
+<p align="center">
+  <img src="docs/images/market-bazaar.png" width="49%" alt="Market → Bazaar sales: For sale and Sold">
+  <img src="docs/images/market-ahlistings.png" width="49%" alt="Market → AH listings: Not sold yet, Sold, and Sold to a buyer from FFXIAH">
+</p>
+<p align="center">
+  <img src="docs/images/bazaar-price.png" width="49%" alt="Inventory → Bazaar...: the price each, with a coin pouch on the items already in your bazaar">
+  <img src="docs/images/inventory.png" width="49%" alt="Inventory: a coin pouch on the items in your bazaar">
+</p>
+<p align="center">
+  <img src="docs/images/ahprice.png" width="49%" alt="AH price from the Treasure pool's AH Price button: the last 10 sales">
+  <img src="docs/images/ahprice-server.png" width="49%" alt="AH price before a server is picked: pick your server first">
+</p>
+
+### PC pages look like the phone
+- The PC's lists now look like the phone and tablet pages, in the same font. **Bazaar**, **AH listings**, **Synth log**, **Craft skills**, **Currency** and **EXP** show each item boxed in with its details under the name. The **Inventory** and **Recipes** list items one under another with a thin line between them, and the bags sit on the left with how many free slots each has. **AH price** shows its sales with lines between them and the prices in gold. The **Damage meter** boxes each person with a gold bar for their share and their rates under it, and the **Counter**, **Recast timers** and the map's **Widescan** list have a line under each row with the count, time or distance at the right. The **Treasure pool** boxes each item with its timer at the top right, each lot under it (the highest in green), and **AH Price**, **Lot** and **Pass** at the bottom. Right-click menus and double-clicks work as before.
+- **Quick use** shows each item's picture left of its name, on the PC and phone.
+- Messages, questions and windows like **AH price** open next to where you clicked, on the same screen, instead of in the middle of the window or wherever Windows put them.
+- The **Records of Eminence** list updates by itself when Windower gets the game's new objectives after an update; before, MogWatch kept the old names until you restarted it.
+
+<p align="center">
+  <img src="docs/images/treasure.png" width="49%" alt="Treasure pool: each item boxed, with AH Price, Lot and Pass">
+  <img src="docs/images/meter.png" width="49%" alt="Damage meter: a gold bar for each person's share">
+</p>
+<p align="center">
+  <img src="docs/images/timers.png" width="49%" alt="Recast timers">
+  <img src="docs/images/widescan-list.png" width="49%" alt="The map's Widescan list">
+</p>
+<p align="center">
+  <img src="docs/images/currency.png" width="49%" alt="Currency">
+  <img src="docs/images/exp.png" width="49%" alt="EXP tracker">
+</p>
+<p align="center">
+  <img src="docs/images/quickuse.png" width="49%" alt="Quick use with each item's picture">
+</p>
+
+### Phone and tablet
+- A new **Craft** tab (⚒) has **Synth log**, **Craft skills** and **Recipes**, and the **Loot** tab now also has **Bazaar sales** and **AH listings**, for whichever character you're looking at.
+- **Recipes** on the phone works like the PC: search, the crystal and ingredients with what's in your inventory (and what's in other bags, to move first), a shopping list with FFXIAH prices, and **Synth (one)** when game commands are on.
+- **AH price:** tap an item in the Inventory (or **AH price** on its menu when game commands are on), **AH price** on a Counter item, **AH Price** on each Treasure pool item, or any item name on the Craft pages. The server is the one picked on the PC.
+- **Lost in synths** shows in the phone's Counter too.
+
+<p align="center">
+  <img src="docs/images/phone-synthlog.png" width="24%" alt="Phone: Craft → Synth log">
+  <img src="docs/images/phone-skills.png" width="24%" alt="Phone: Craft → Craft skills">
+  <img src="docs/images/phone-recipes.png" width="24%" alt="Phone: Craft → Recipes with Synth (one)">
+  <img src="docs/images/phone-ahprice.png" width="24%" alt="Phone: AH price for Copper Ore">
+</p>
+<p align="center">
+  <img src="docs/images/phone-bazaar.png" width="24%" alt="Phone: Bazaar sales">
+  <img src="docs/images/phone-ahlist.png" width="24%" alt="Phone: AH listings with Remove from list">
+  <img src="docs/images/phone-treasure.png" width="24%" alt="Phone: Treasure pool with AH Price">
+  <img src="docs/images/phone-counter.png" width="24%" alt="Phone: Counter with Lost in synths">
+</p>
+
+### Per character
+- Craft skills, synth logs, bazaar sales and AH listings are kept for each character, and each page can pop out in its own window for each character.
+
+![Craft skills popped out for two characters](docs/images/popouts-per-character-craft.png)
+
+### Bug fixes
+- **Game commands PIN:** the addon forgot your game commands PIN on every login or addon reload, until you typed `//mogwatch commands on <PIN>` again. Windower's settings file couldn't keep it (it saved an empty PIN as a blank that came back as the wrong kind of value, and then refused to save the real one). The on/off setting and the PIN (stored hashed, never as typed) now live in their own file, `data/gamecmd.txt`, for each character. It wasn't caused by 1.6.1. Type `//mogwatch commands on <PIN>` once after updating.
+- **AH listings:** an item you took down from the Auction House stayed on the list as Not sold yet, with no way to remove it. It now shows as No longer listed once the game shows its slot empty, and **Remove from this list** takes off any listing.
 
 ---
 
@@ -198,7 +293,7 @@ To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the a
 - The **search box** still finds objectives across every category.
 - **Limited-time challenges come first.** The game rotates these and undertakes them for you, so they're at the top of the catalog (and of Undertaken), with **Auto** in place of Accept.
 - **Vanabout objectives are hidden while Vanabout isn't on.** They're the ones the game marks *(VB)* or *(VBD)*, with plaudits as the reward. MogWatch counts Vanabout as on while you have one of them undertaken (the game only offers them then); they then show in their own **Vanabout** category and in search.
-- The objectives and categories come from Windower's own `res` folder (`roe_objectives.lua` and `roe_categories.lua`). The objectives that file doesn't put in a category are filed where they belong: the Limbus chips and Proto-Ultima/Proto-Omega under **Content → Limbus**, the Escutcheon records under their craft, Lu Shang's rod under Fishing, and the scenario and unlock records under **Other**. Anything new that MogWatch doesn't know yet goes under *Not in a category*.
+- The objectives and categories come from Windower's own `res` folder (`roe_objectives.lua` and `roe_categories.lua`). The objectives that file doesn't put in a category are filed where they belong: the Limbus chips and Proto-Ultima/Proto-Omega under **Content → Limbus**, the Escutcheon records under their craft, Lu Shang's rod under Fishing, and the scenario and unlock records under **Other**. Anything new that MogWatch doesn't know yet goes under *Not in a category*. When the game changes its objectives, the names update once Windower has new copies of those files: start Windower and MogWatch picks them up within half a minute, with no restart, on the PC and phone. Until then, a new objective shows as *Objective #number*.
 
 <p align="center">
   <img src="docs/images/roe-catalog-open.png" width="62%" alt="Records of Eminence: the Tutorial category open at Basics, with Accept and Done">
@@ -347,7 +442,7 @@ To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the a
 - **Move to:** right-click an item in **Loot → Inventory** (tap it on a phone) and pick a bag. Items and gear move between your **inventory, Mog Satchel, Mog Sack and Mog Case**; gear also moves to and from **any Mog Wardrobe** (1 to 8), either way.
 - A move that doesn't involve your inventory (Satchel → Sack, Wardrobe → Case...) goes **through your inventory** in two steps from one tap, two seconds apart, as the game needs. If your inventory is full, MogWatch says so and moves nothing. Gear you're wearing can't be moved.
 - **How many:** when you have more than one of an item, MogWatch asks: **Move all**, or type how many to move. It's still one move from one tap.
-- **Toss...:** drops an item from your inventory, always after asking first (*Toss Beehive Chip x47? It's dropped for good and can't be got back.*).
+- **Toss...:** drops an item from your inventory, always after asking first (*Toss Beehive Chip x12? It's dropped for good and can't be got back.*).
 - **Item icons** next to every item name. The PC reads each icon from your own FFXI game files the first time it's needed and keeps it in the MogWatch folder; phones and tablets get them from the PC.
 - **Counter icons:** items on the **Counter** page (item drops, personal drops and equipped ammo) show their icons too, the same ones as the Inventory and Treasure pool.
 - **Auto sort:** a button on the Inventory page sorts a bag the way the game's own Sort does: the bag picked on the left, or your inventory when *All bags* is picked. One tap, sent once; the game does the sorting.
@@ -872,7 +967,7 @@ Under your target's HP bar:
 ### Inventory
 **Loot → Inventory** shows every bag (inventory, Mog Safe and Safe 2, Storage, Locker, Satchel, Sack, Case and all eight Wardrobes) with **used and free slots**; nearly full and full bags are flagged. Type in the search box to find an item **across every bag**, or click a bag to see just that one (on a phone, pick a bag from the dropdown above the list). The bags fill in over a few seconds after you log in, then update as things change. Each item has its icon, read from your own game files. Temporary items are listed apart at the top in orange, with a **Use** button, and don't count toward your bag slots. Right-click an item (tap it on a phone) and pick **★ Add to favorites** to mark it: a gold star shows next to its picture and it [can't be tossed](#favorites-items-that-cant-be-tossed-pc-and-phone).
 
-![Inventory search](docs/images/inventory.png)
+![Inventory](docs/images/inventory.png)
 
 ### Records of Eminence and currencies
 **RoE → Records of Eminence** shows the objectives you've undertaken with their progress, every objective by the game's own categories, a search box, and (with game commands on) **Accept** and **Cancel**. **RoE → Currency** shows every currency you hold, read from the game's own Currencies lists. [More](#records-of-eminence-pc-and-phone)
@@ -1147,6 +1242,8 @@ MogWatch builds on a lot of community work:
 - **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
 - **Saved pop-out layouts and the front page:** ideas from **Asura.Hinox** on FFXIAH.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
+- **Prices, sales and recipes:** from **[FFXIAH.com](https://www.ffxiah.com)**'s item pages, read only when you tap (AH price, Recipes, AH listings' Refresh).
+- **Synth button:** which fields of the game's synthesis request a synthesis uses, from the **craft** addon by **Mojo** (MogWatch's own code; it learns the request's check from a synthesis you do yourself).
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code); the same definitions name the requests behind the map's Party button and the currency lists.
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.

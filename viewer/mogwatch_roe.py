@@ -137,17 +137,50 @@ def res_folders(payload=None):
 
 
 class ObjectiveBook:
+    CHECK_EVERY = 30          # seconds between looks at the files' dates
+
     def __init__(self):
         self.objectives = {}
         self.folder = None
+        self.rev = 0              # goes up each time the list is (re)read
+        self._stamp = None        # the files' dates and sizes when they were read
+        self._checked = 0.0
         self._tried = set()
         self._lock = threading.Lock()
+
+    @staticmethod
+    def stamp(folder):
+        """The dates and sizes of the two files, to see when Windower
+        replaces them (it does when you start it after a game update)."""
+        out = []
+        for name in ('roe_objectives.lua', 'roe_categories.lua'):
+            try:
+                st = os.stat(os.path.join(folder, name))
+                out.append((st.st_mtime, st.st_size))
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    def fresh(self, now=None):
+        """Reads the list again if Windower has replaced the files since.
+        Looks at most every CHECK_EVERY seconds. True if it was re-read."""
+        if not self.loaded or not self.folder:
+            return False
+        now = time.monotonic() if now is None else now
+        if now - self._checked < self.CHECK_EVERY:
+            return False
+        self._checked = now
+        stamp = self.stamp(self.folder)
+        if stamp == self._stamp or stamp[0] is None:
+            return False
+        return self.load_folder(self.folder)
 
     @property
     def loaded(self):
         return bool(self.objectives)
 
     def load_folder(self, folder):
+        stamp = self.stamp(folder)
         path = os.path.join(folder, 'roe_objectives.lua')
         try:
             with open(path, encoding='utf-8', errors='replace') as f:
@@ -165,11 +198,16 @@ class ObjectiveBook:
             o['cat'] = cats.get(i, '')
         with self._lock:
             self.objectives, self.folder = objectives, folder
+            self._stamp, self._checked = stamp, time.monotonic()
+            self.rev += 1
+            self.__dict__.pop('_catalog', None)       # the categories (mogwatch_roecatalog.py) are read again too
         return True
 
     def load_for(self, payload=None):
-        """Reads the list once, from the first res folder that has it."""
+        """Reads the list from the first res folder that has it, and again
+        whenever Windower replaces those files (after a game update)."""
         if self.loaded:
+            self.fresh()
             return True
         for folder in res_folders(payload):
             if folder in self._tried:
@@ -369,7 +407,7 @@ class RoeView(tk.Frame):
         q = self.query.get().strip()
         width = max(300, c.winfo_width())
         sig = (q, width, on, tuple(state.active), state.limited, state.known, tuple(state.done or ()),
-               tuple(sorted(state.goals.items())), self.book.loaded)
+               tuple(sorted(state.goals.items())), self.book.loaded, self.book.rev)
         if sig == self._sig and not force:
             return
         self._sig = sig

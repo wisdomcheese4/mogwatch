@@ -107,7 +107,9 @@ body[data-tab=battle] #tab-battle, body[data-tab=meter] #tab-meter, body[data-ta
 body[data-tab=treasure] #tab-treasure, body[data-tab=inventory] #tab-inventory, body[data-tab=healer] #tab-healer,
 body[data-tab=stats] #tab-stats, body[data-tab=tells] #tab-tells, body[data-tab=quickuse] #tab-quickuse, body[data-tab=lockstyle] #tab-lockstyle,
 body[data-tab=exp] #tab-exp, body[data-tab=roe] #tab-roe, body[data-tab=currency] #tab-currency,
-body[data-tab=party] #tab-party { display: flex; }
+body[data-tab=party] #tab-party,
+body[data-tab=synthlog] #tab-synthlog, body[data-tab=skills] #tab-skills, body[data-tab=recipes] #tab-recipes,
+body[data-tab=bazaar] #tab-bazaar, body[data-tab=ahlist] #tab-ahlist { display: flex; }
 .tabs button { padding: 8px 14px; }
 
 /* group sub-menu */
@@ -141,10 +143,35 @@ body.show-bts #battle .ts { display: inline; }
 .mrow .share i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gold); border-radius: 3px; }
 .mrow .stats { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .mrow .stats b { color: var(--text); font-weight: normal; }
+.mrow.has-ico { display: flex; align-items: center; gap: 10px; }
+.mrow .mk-ico { width: 32px; height: 32px; flex: none; } .mrow span.mk-ico.blank { display: inline-block; }
+.mrow .mk-body { flex: 1; min-width: 0; }
+.mk-list .bz-head { margin: 10px 0 6px; } .mk-list .bz-head:first-child { margin-top: 0; }
+.mrow.bz-sold .nm { color: var(--text); }
 .mrow .ws { display: none; font-size: 12px; margin-top: 5px; color: var(--text); }
 .mrow.open .ws { display: block; }
 /* EXP tracker, Currency, Records of Eminence (mogwatch_web_exp.js, _currency.js, _roe.js) */
 #exp, #currency, #roe { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* Craft pages and the AH price sheet (mogwatch_web_market.js) */
+.mk-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.mk-list .nm.plain, #sheet .nm.plain { text-decoration: none; cursor: default; }
+.mrow .hq { color: var(--gold-l); }
+.mrow .brk { color: var(--bad); }
+.mrow.ahs-sold .dmg, .mrow.ahs-sold .stats span:first-child { color: var(--hp); }
+.mrow.ahs-on .dmg, .mrow.ahs-on .stats span:first-child { color: #e8c95a; }
+.mrow.ahs-unsold .dmg, .mrow.ahs-unsold .stats span:first-child { color: #e8995a; }
+.mrow.ahs-returned .dmg, .mrow.ahs-returned .stats span:first-child { color: var(--bad); }
+.mk-hit { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+.mk-ing { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--inset-b); }
+.mk-ing .nm { flex: 1; } .mk-ing .have { color: var(--muted); font-size: 12px; text-align: right; }
+.mk-ing.ok .nm { color: var(--gold-l); } .mk-ing.miss .nm { color: var(--muted); }
+.mk-sales { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.mk-sales td, .mk-sales th { padding: 4px 4px; text-align: left; border-bottom: 1px solid var(--inset-b); }
+.mk-sales th { color: var(--muted); font-weight: normal; } .mk-sales td.p { text-align: left; padding-right: 14px; color: var(--gold-l); }
+.mrow .ahl-rm { margin-top: 6px; align-self: flex-start; }
+.mk-tabs { display: flex; gap: 6px; margin: 4px 0; } .mk-tabs button.on { border-color: var(--gold); color: var(--gold-l); }
+.mk-credit { color: var(--muted); font-size: 11px; margin-top: 4px; }
+.tr-ah { margin-top: 6px; }
 .xtotals { color: var(--gold-l); font-size: 13px; margin: 4px 2px; }
 .search-row { display: flex; gap: 6px; flex: none; }
 .search-row input { flex: 1; min-width: 0; }
@@ -222,6 +249,8 @@ body:not(.cmd-on) .cmd-only, body.cmd-on .cmd-off { display: none !important; }
 img.ico { width: 28px; height: 28px; flex: none; image-rendering: auto; align-self: center; }
 .inv-row { align-items: center; } .inv-row.tap { cursor: pointer; }
 .inv-row .fav-star { flex: none; width: 16px; margin-right: -6px; color: #e8be4a; font-size: 16px; text-align: center; }
+.inv-row .fav-star.bz-bag { display: flex; align-items: center; justify-content: center; }
+.inv-row .fav-star.bz-bag svg { width: 16px; height: 16px; }
 .tr-top { align-items: center; } .tr-top .tr-ico { margin-right: -2px; }
 .tr-top .tr-name { flex: 1; }
 .tr-act { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
@@ -292,7 +321,7 @@ button[data-group] .badge { position: absolute; top: 2px; right: 6px; min-width:
 .q-row.none .n, .q-row.none .c { color: var(--muted); }
 .q-row.none { opacity: .6; }
 .q-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--inset-b); font-size: 15px; }
-.q-row .n { flex: 1; } .q-row .c { color: var(--gold-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.q-row .n { flex: 1; } .q-row .q-ico { width: 28px; height: 28px; flex: none; margin-right: -4px; } .q-row .c { color: var(--gold-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .q-row.low .c { color: var(--bad); } .q-row.none .n { color: var(--muted); }
 body.cmd-on[data-tab=party] #party .member { cursor: pointer; }
 #sheet .box { background: var(--panel); border: 1px solid var(--border); border-radius: 8px 8px 0 0; width: 100%; max-width: 480px;
@@ -502,7 +531,9 @@ mark.hit.cur { background: #f0c040; color: #000; }
         <button data-group="party">Party</button>
         <button data-group="battle">Battle</button>
         <button data-group="loot">Loot</button>
+        <button data-group="roe">RoE</button>
         <button data-group="chat">Chat</button>
+        <button data-group="craft">Craft</button>
       </div>
       <div class="subtabs" id="subtabs"></div>
       <div class="pane-wrap">
@@ -659,6 +690,36 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div id="currency"><div class="muted">Waiting for the game…</div></div>
           <div class="muted" style="font-size:12px;flex:none">Every currency, read from the game’s own Currencies lists when the addon loads and when this page opens; between those, updated from the lines the game prints when you gain one.</div>
         </section>
+
+        <!-- Craft: synth log, craft skills, recipes, bazaar sales, AH listings (mogwatch_web_market.js) -->
+        <section class="pane" id="tab-synthlog">
+          <div class="row"><span class="label" style="margin:0">Synth log</span></div>
+          <div class="xtotals" id="syn-sum"></div>
+          <div class="mk-list" id="synthlog"><div class="muted">Waiting for the game…</div></div>
+        </section>
+        <section class="pane" id="tab-skills">
+          <div class="row"><span class="label" style="margin:0">Craft skills</span></div>
+          <div class="mk-list" id="skills"><div class="muted">Waiting for the game…</div></div>
+          <div class="muted" style="font-size:12px;flex:none">Progress counts the skill-ups MogWatch has seen since that craft last went up a level (the game gives them in tenths).</div>
+        </section>
+        <section class="pane" id="tab-recipes">
+          <div class="row"><span class="label" style="margin:0">Recipes</span></div>
+          <div class="search-row"><input id="rc-q" type="search" placeholder="Item to make" autocomplete="off"><button class="small" id="rc-x" aria-label="Clear search">✕</button></div>
+          <div class="mk-list" id="recipes"></div>
+          <div class="cmd-off">Turn on game commands on the PC (Menu &gt; Game commands) to synthesize from here.</div>
+          <div class="cmd-msg"></div>
+        </section>
+        <section class="pane" id="tab-bazaar">
+          <div class="row"><span class="label" style="margin:0">Bazaar</span><span class="muted" id="baz-msg" style="font-size:12px;flex:1"></span><button class="small" id="baz-clear">Clear sold</button></div>
+          <div class="xtotals" id="baz-sum"></div>
+          <div class="mk-list" id="bazaar"><div class="muted">Nothing sold yet.</div></div>
+          <div class="cmd-msg"></div>
+        </section>
+        <section class="pane" id="tab-ahlist">
+          <div class="row"><span class="label" style="margin:0">AH listings</span><span class="muted" id="ahl-msg" style="font-size:12px;flex:1"></span><button class="small" id="ahl-clear" style="margin-right:6px">Clear finished</button><button class="small" id="ahl-refresh">Refresh</button></div>
+          <div class="mk-list" id="ahlist"><div class="muted">No listings yet.</div></div>
+          <div class="muted" style="font-size:12px;flex:none">From the game when you list an item or open Sales status at an Auction House counter, and from your delivery box. Refresh (or opening this page) also looks for your sales on FFXIAH.com. Tap an item's name for its AH price.</div>
+        </section>
       </div>
     </main>
   </div>
@@ -672,6 +733,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
     <button data-group="loot"><span class="ic">◆</span>Loot</button>
     <button data-group="roe"><span class="ic">✪</span>RoE</button>
     <button data-group="chat"><span class="ic">✉</span>Chat</button>
+    <button data-group="craft"><span class="ic">⚒</span>Craft</button>
   </nav>
 </div>
 
@@ -747,6 +809,8 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/temp.js"></script>
 <script src="/mhmove.js"></script>
 <script src="/quicksets.js"></script>
+<script src="/market.js"></script>
+<script src="/bazaar.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -813,9 +877,11 @@ var GROUPS = [
   ['map', [['map', 'Map']]],
   ['party', [['party', 'Party list'], ['healer', 'Healer view'], ['stats', 'Stats']]],
   ['battle', [['battle', 'Battle log'], ['meter', 'Damage meter'], ['exp', 'EXP'], ['timers', 'Recast timers']]],
-  ['loot', [['treasure', 'Treasure'], ['counter', 'Counter'], ['inventory', 'Inventory'], ['quickuse', 'Quick use'], ['lockstyle', 'Lockstyle']]],
+  ['loot', [['treasure', 'Treasure'], ['counter', 'Counter'], ['inventory', 'Inventory'], ['quickuse', 'Quick use'], ['lockstyle', 'Lockstyle'],
+            ['bazaar', 'Bazaar sales'], ['ahlist', 'AH listings']]],
   ['roe', [['roe', 'Records of Eminence'], ['currency', 'Currency']]],
-  ['chat', [['chat', 'Chat'], ['tells', 'Tells']]]];
+  ['chat', [['chat', 'Chat'], ['tells', 'Tells']]],
+  ['craft', [['synthlog', 'Synth log'], ['skills', 'Craft skills'], ['recipes', 'Recipes']]]];
 function groupOf(t) {
   for (var i = 0; i < GROUPS.length; i++)
     for (var j = 0; j < GROUPS[i][1].length; j++) if (GROUPS[i][1][j][0] === t) return GROUPS[i];
@@ -854,6 +920,12 @@ function setTab(t) {
     b.onclick = function () { setTab(pg[0]); };
     bar.appendChild(b);
   });
+  // a sub-menu wider than the screen (Loot on a phone): keep the open page's button in view
+  var act = bar.querySelector('.active');
+  if (act && bar.scrollWidth > bar.clientWidth) {
+    var off = act.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+    bar.scrollLeft = Math.max(0, off - (bar.clientWidth - act.offsetWidth) / 2);
+  }
   homeAfter(t);
   placeParty();
   paneOpened(t);
@@ -864,6 +936,7 @@ function paneOpened(t) {
   if (t === 'meter') renderMeter(true);
   if (t === 'exp') renderExp(true);
   if (t === 'currency') renderCurrency(true);
+  marketOpened(t);       // Craft pages (mogwatch_web_market.js)
   if (t === 'roe') renderRoe(true);
   if (t === 'treasure') { treasureSig = ''; renderTreasure(); }
   if (t === 'healer') { healerSig = ''; renderHealer(); }
@@ -1005,6 +1078,7 @@ function render() {
   renderParty(p.partyMembers || []);
   renderCmds();
   renderExp(false); renderCurrency(false); renderRoe(false);   // mogwatch_web_exp.js, _currency.js, _roe.js
+  renderMarket(false);    // Craft pages (mogwatch_web_market.js)
   renderCounter();
   if (paneShown('treasure')) renderTreasure();
   if (paneShown('healer')) renderHealer();
@@ -1616,7 +1690,8 @@ function renderInventory() {
     var acts = itemActs(r[4]);
     var row = el('div', 'inv-row' + (acts && acts.acts ? ' act' : '') + (acts && lootCanAct(r[3], r[4]) ? ' tap' : ''));
     if (acts && (acts.acts || lootCanAct(r[3], r[4]))) row.onclick = function () { itemSheet(r[0], r[3], acts, r[4]); };
-    row.appendChild(favMark(r[4]));      // gold star for a favorite (mogwatch_web_favorites.js)
+    else if (r[4] && num(r[4][2])) { row.classList.add('tap'); row.onclick = function () { ahSheet(r[4][2], r[0]); }; }   // AH price
+    row.appendChild(favMark(r[4], r[3]));   // gold star for a favorite, bazaar bag for what's in your bazaar (favorites.js, bazaar.js)
     var ic = itemIcon(r[4] && r[4][2]); if (ic) row.appendChild(ic);
     row.appendChild(el('span', 'n', r[0])); row.appendChild(el('span', 'c', r[1] > 1 ? '×' + r[1] : ''));
     if (q || !INV.bag) row.appendChild(el('span', 'b', r[2]));
@@ -1643,6 +1718,8 @@ initBurstColors(); // burst elements in their colors (mogwatch_web_burst.js)
 initHome();     // the tablet front page (mogwatch_web_home.js)
 initExp();      // Battle > EXP (mogwatch_web_exp.js)
 initCurrency(); // RoE > Currency (mogwatch_web_currency.js)
+initMarket();   // Craft pages and AH price (mogwatch_web_market.js)
+initBazaar();   // Bazaar: For sale, Sold, Bazaar… on items (mogwatch_web_bazaar.js)
 initRoe();      // RoE > Records of Eminence (mogwatch_web_roe.js)
 initRoeFiling(); // ...tidied: limited-time first, Vanabout hidden when off (mogwatch_web_roefiling.js)
 initSort();     // the Sort Bag button (mogwatch_web_sort.js)
@@ -1813,7 +1890,8 @@ function fillTreasure() {
 // ------------------------------------------------------------------ counter
 var TOGGLES = [['drop', 'Drop', 'autoAddDrop'], ['personal', 'Personal', 'autoAddPersonal'], ['gil', 'Gil', 'autoAddGil']];
 var SECTIONS = [['dropItems', 'Item drops', 'count', true, true], ['personalItems', 'Personal drops', 'count', true, true],
-  ['ammoItems', 'Equipped ammo', 'inv', false, false], ['keyItems', 'Key items', null, false, false]];
+  ['ammoItems', 'Equipped ammo', 'inv', false, false], ['keyItems', 'Key items', null, false, false],
+  ['synthLost', 'Lost in synths', 'count', false, false]];      // materials lost on breaks (mogwatch_web_market.js)
 var lastValues = {}, flashes = {}, counterSnap = null, counterRendered = false, openItem = null;
 TOGGLES.forEach(function (t) {
   var b = el('button', null, t[1]); b.dataset.k = t[0];
@@ -1843,6 +1921,7 @@ $('#c-unfocus').onclick = function () { counterCmd({ action: 'unfocus' }); };
 
 function renderCounter() {
   var c = S.counter; if (!c) return;
+  c = Object.assign({}, c, { synthLost: (((S.extra || {}).craft || {}).synth || {}).lost || [] });
   TOGGLES.forEach(function (t) {
     var b = $('#c-toggles button[data-k=' + t[0] + ']'), on = !!c[t[2]];
     b.classList.toggle('on', on); b.textContent = t[1] + ': ' + (on ? 'ON' : 'OFF');
@@ -1854,7 +1933,7 @@ function renderCounter() {
     if (sets.indexOf(cur) >= 0) sel.value = cur;
   }
   $('#c-focus').textContent = c.focusItemName || '(none)';
-  var snap = JSON.stringify([c.gil, c.dropItems, c.personalItems, c.ammoItems, c.keyItems]);
+  var snap = JSON.stringify([c.gil, c.dropItems, c.personalItems, c.ammoItems, c.keyItems, c.synthLost]);
   var now = Date.now(), expired = Object.keys(flashes).some(function (k) { return flashes[k][1] < now; });
   if (snap === counterSnap && !expired) return;
   counterSnap = snap;
@@ -1874,8 +1953,10 @@ function renderCounter() {
       else if (s[2] === 'inv') { head.appendChild(el('span', 'c', 'Inv: ' + (it.inventoryCount || 0))); val = it.inventoryCount || 0; }
       row.appendChild(head);
       if (val !== null) { var f = flashFor(s[0] + '|' + name, val, now); if (f) row.classList.add(f); }
-      if (s[3] || s[4]) {
+      var ahId = s[0] !== 'keyItems' && num(it.id) && it.id > 0 ? it.id : null;     // AH price (mogwatch_web_market.js)
+      if (s[3] || s[4] || ahId) {
         var acts = el('div', 'acts');
+        if (ahId) { var ap = el('button', 'small', 'AH price'); ap.onclick = function (e) { e.stopPropagation(); ahSheet(ahId, it.displayName || name); }; acts.appendChild(ap); }
         if (s[4]) { var r1 = el('button', 'small', 'Reset count'); r1.onclick = function (e) { e.stopPropagation(); counterCmd({ action: 'resetitem', name: name }); }; acts.appendChild(r1); }
         if (s[3]) { var r2 = el('button', 'small', 'Remove'); r2.onclick = function (e) { e.stopPropagation(); counterCmd({ action: 'remove', name: name }); }; acts.appendChild(r2); }
         row.appendChild(acts);

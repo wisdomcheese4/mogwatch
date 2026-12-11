@@ -23,6 +23,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
+import mogwatch_rows as rows
 
 SETTING = 'currency'
 CURRENCIES = (('sparks', 'Sparks of eminence'), ('accolades', 'Unity accolades'), ('conquest', 'Conquest points'),
@@ -158,18 +159,8 @@ class CurrencyView(tk.Frame):
         # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
         self.bind('<Destroy>', lambda e, v=self.query, cb=cb: v.trace_remove('write', cb) if e.widget is self else None,
                   add='+')
-        wrap = tk.Frame(self, bg=th['BG'])
-        wrap.pack(fill='both', expand=True, padx=10)
-        self.tree = ttk.Treeview(wrap, columns=('total', 'gained', 'at'), show='tree headings', selectmode='browse')
-        self.tree.heading('#0', text='Currency', anchor='w')
-        self.tree.column('#0', width=200, anchor='w', stretch=True)
-        for key, head, width in (('total', 'Total', 110), ('gained', 'This session', 100), ('at', 'Updated', 80)):
-            self.tree.heading(key, text=head, anchor='e')
-            self.tree.column(key, width=width, anchor='e', stretch=False)
-        bar2 = ttk.Scrollbar(wrap, orient='vertical', command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar2.set)
-        bar2.pack(side='right', fill='y')
-        self.tree.pack(side='left', fill='both', expand=True)
+        self.list = rows.RowList(self, 'box')      # boxed in, like the phone (mogwatch_rows.py)
+        self.list.pack(fill='both', expand=True, padx=10)
         tk.Label(self, text='Every currency, read from the game\'s own Currencies lists when the addon loads and when '
                             'this page opens; between those, updated from the lines the game prints when you gain one.',
                  bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w', justify='left',
@@ -179,22 +170,21 @@ class CurrencyView(tk.Frame):
 
     def refresh(self, force=False):
         book = self.book_for()
-        rows = book.rows() if book is not None else []
+        all_rows = book.rows() if book is not None else []
         q = self.query.get()
-        shown = [r for r in rows if matches(r[1], q)]
+        shown = [r for r in all_rows if matches(r[1], q)]
         # currencies you have (or gained) first, the rest after
         shown.sort(key=lambda r: (not r[2] and not r[3]))
         sig = (q, tuple(tuple(r) for r in shown))
         if sig == self._sig and not force:
             return
         self._sig = sig
-        self.tree.delete(*self.tree.get_children())
-        for k, name, total, gained, at in shown:
-            self.tree.insert('', 'end', iid=k, text=name, values=(
-                '{:,}'.format(total) if total is not None else '—',
-                ('+{:,}'.format(gained)) if gained else '', when_text(at)))
+        out = [{'key': k, 'name': name, 'right': '{:,}'.format(total) if total is not None else '—',
+                'stats': [('This session +{:,}'.format(gained)) if gained else '', ('Updated ' + when_text(at)) if at else '']}
+               for k, name, total, gained, at in shown]
         if not shown:
-            self.tree.insert('', 'end', text='No currency matches "%s"' % q.strip(), values=('', '', ''))
+            out.append({'note': 'No currency matches "%s".' % q.strip()})
+        self.list.set_rows(out)
 
     def update_payload(self, payload):
         if payload.get('cur') is not None:

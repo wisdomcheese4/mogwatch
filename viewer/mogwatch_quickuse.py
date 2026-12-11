@@ -174,9 +174,10 @@ class QuickUseView(tk.Frame):
     """Loot > Quick use: your list, each item with a Use button and how many
     are left. Pops out like any other page."""
 
-    def __init__(self, master, quick, cmds, current_char, get_store, open_settings):
+    def __init__(self, master, quick, cmds, current_char, get_store, open_settings, icons=None):
         super().__init__(master, bg=gamecmd.THEME['BG'])
         th = gamecmd.THEME
+        self.icons = icons          # item pictures (mogwatch_icons.TkIcons), or None
         self.quick = quick
         self.cmds = cmds
         self.current_char = current_char
@@ -247,24 +248,28 @@ class QuickUseView(tk.Frame):
         for i, r in enumerate(have + out):
             if r is (out[0] if out else None):
                 tk.Label(self.list, text=quicksets.OUT_OF_STOCK.upper(), bg=th['BG'], fg=th['MUTED'],
-                         font=(th['FONT'], 8, 'bold')).pack(anchor='w', pady=(8, 2))
+                         font=(th['FONT'], 8)).pack(anchor='w', pady=(12, 4))
             gray = r['count'] == 0
-            line = tk.Frame(self.list, bg=th['PANEL_BG'])
-            line.pack(fill='x', pady=2)
+            line = tk.Frame(self.list, bg=th['BG'])          # one under another with a thin line, like the phone
+            line.pack(fill='x')
+            tk.Frame(self.list, bg=th.get('INSET_BORDER') or '#3b4d80', height=1).pack(fill='x')
             use = ttk.Button(line, text='Use', width=6, command=lambda r=r: self.use(r))
-            use.pack(side='left', padx=(6, 8), pady=4)
+            use.pack(side='left', padx=(2, 10), pady=6)
             if not on or not r['bag'] or not r['count'] or 'u' not in r['acts']:
                 use.state(['disabled'])
-            tk.Label(line, text=r['name'], bg=th['PANEL_BG'], fg=th['MUTED'] if gray else th['TEXT'],
-                     font=(th['FONT'], 10)).pack(side='left')
+            pic = self.icons.get(r['id'], 22) if self.icons is not None and r.get('id') else None
+            if pic is not None:         # the item's picture, left of its name
+                tk.Label(line, image=pic, bg=th['BG']).pack(side='left', padx=(0, 8))
+            tk.Label(line, text=r['name'], bg=th['BG'], fg=th['MUTED'] if gray else th['TEXT'],
+                     font=(th['FONT'], 11)).pack(side='left')
             color = th['MUTED'] if gray else th['BAD'] if r['low'] else th['GOLD_LIGHT']
-            tk.Label(line, text=count_text(r), bg=th['PANEL_BG'], fg=color, font=(th['FONT'], 10)).pack(
+            tk.Label(line, text=count_text(r), bg=th['BG'], fg=color, font=(th['FONT'], 11)).pack(
                 side='left', padx=(10, 0))
             ttk.Button(line, text='✕', width=3, command=lambda r=r: self.remove(r)).pack(side='right', padx=(0, 6))
             ttk.Button(line, text='▼', width=3, command=lambda r=r: self.move(r, 1)).pack(side='right')
             ttk.Button(line, text='▲', width=3, command=lambda r=r: self.move(r, -1)).pack(side='right')
             if r['acts'] and 'e' in r['acts']:
-                tk.Label(line, text='(equip it first)', bg=th['PANEL_BG'], fg=th['MUTED'], font=(th['FONT'], 8)).pack(
+                tk.Label(line, text='(equip it first)', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9)).pack(
                     side='left', padx=(8, 0))
 
     def use(self, row):

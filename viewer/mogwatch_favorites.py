@@ -19,7 +19,7 @@ works with game commands off.
     set_favorite(item_id, on) -> sorted list of favorite ids
     ids() -> sorted list of favorite ids
     add_menu_item(menu, parent, entry, changed) -> the menu (a new one if None)
-    row_image(icons, item_id, size) -> a Tk image: star (or a blank) + icon
+    row_image(icons, item_id, size, bazaar=False) -> a Tk image: star, bazaar bag (or a blank) + icon
     STAR                             the star character, for rows without pictures
 """
 import threading
@@ -127,7 +127,7 @@ def add_menu_item(menu, parent, entry, changed):
     if is_favorite(n):
         menu.add_command(label='Remove from favorites', command=lambda: (set_favorite(n, False), changed()))
     else:
-        menu.add_command(label=STAR + ' Add to favorites (can\'t be tossed)',
+        menu.add_command(label=STAR + ' Add to favorites (can\'t be tossed or sold)',
                          command=lambda: (set_favorite(n, True), changed()))
     return menu
 
@@ -150,13 +150,42 @@ def _star(size):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def row_image(icons, item_id, size=22):
-    """The picture for an item's row: a gold star (or a blank the same
-    width, so the pictures line up) and then the item's icon. None if
-    there's nothing to show; falls back to the plain icon without Pillow."""
+def _bag(size):
+    """MogWatch's own bazaar mark: a small tied coin pouch, size x size (Pillow)."""
+    from PIL import Image, ImageDraw
+    scale = 4
+    b = size * scale
+    im = Image.new('RGBA', (b, b), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    edge, body, tie = (92, 58, 26, 255), (214, 160, 86, 255), (240, 206, 92, 255)
+    w = max(2, b // 14)
+    d.polygon([(b * .26, b * .04), (b * .38, b * .09), (b * .50, b * .04), (b * .62, b * .09), (b * .74, b * .04),
+               (b * .60, b * .30), (b * .40, b * .30)], fill=body, outline=edge, width=w)   # the gathered top
+    d.ellipse((b * .10, b * .30, b * .90, b * .97), fill=body, outline=edge, width=w)   # the pouch
+    d.rounded_rectangle((b * .30, b * .23, b * .70, b * .35), radius=b * .05, fill=tie, outline=edge, width=w)  # the tie
+    d.text((b * .5, b * .66), 'G', fill=edge, anchor='mm', font=_font(int(b * .42)))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def _font(px):
+    from PIL import ImageFont
+    for name in ('georgiab.ttf', 'arialbd.ttf', 'DejaVuSans-Bold.ttf'):
+        try:
+            return ImageFont.truetype(name, px)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def row_image(icons, item_id, size=22, bazaar=False):
+    """The picture for an item's row: a gold star for a favorite, a bazaar
+    bag for an item in your bazaar (or a blank the same width, so the
+    pictures line up) and then the item's icon. None if there's nothing to
+    show; falls back to the plain icon without Pillow."""
     icon = icons.get(item_id, size) if icons is not None and item_id else None
     fav = is_favorite(item_id)
-    key = (item_id, size, fav, icon is not None)
+    mark = 'bazaar' if bazaar else ('fav' if fav else '')
+    key = (item_id, size, mark, icon is not None)
     if key in _images:
         return _images[key]
     image = icon
@@ -165,13 +194,13 @@ def row_image(icons, item_id, size=22):
         star_size = max(10, size * 2 // 3)
         gap = 3
         im = Image.new('RGBA', (star_size + gap + size, size), (0, 0, 0, 0))
-        if fav:
-            im.alpha_composite(_star(star_size), (0, (size - star_size) // 2))
+        if mark:
+            im.alpha_composite((_bag if mark == 'bazaar' else _star)(star_size), (0, (size - star_size) // 2))
         path = icons.store.path(item_id) if icon is not None else None
         if path:
             with Image.open(path) as src:
                 im.alpha_composite(src.convert('RGBA').resize((size, size), Image.LANCZOS), (star_size + gap, 0))
-        if fav or path:
+        if mark or path:
             image = ImageTk.PhotoImage(im)
     except Exception:
         image = icon

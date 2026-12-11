@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.1', run = function(mw) setfenv(1, mw)
+return { version = '1.7.0', run = function(mw) setfenv(1, mw)
 -- A move between two bags that aren't your inventory goes through it
 -- (bagmove.lua): out of the first bag, then into the second. If that second
 -- step can't happen (the bag filled up in the meantime, or the game won't

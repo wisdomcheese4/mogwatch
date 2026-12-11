@@ -180,6 +180,7 @@ class WebServer:
         self.on_meter_reset = None  # called (from a server thread) with a character key when a device resets its meter
         self.on_exp_reset = None    # the same for the EXP tracker's Reset (mogwatch_exp.py)
         self.on_currency_refresh = None     # a Currency page opened: ask for the lists (mogwatch_currencymenu.py)
+        self.market = None                  # AH price, recipes, bag counts, AH listings (mogwatch_webmarket.py)
         self.roe_book = None        # Records of Eminence objective names (mogwatch_roe.ObjectiveBook)
         self.icon_png = None        # fn(item id) -> PNG bytes or None: item icons (mogwatch_icons.py)
         self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
@@ -279,7 +280,7 @@ class WebServer:
     # -- Data from the viewer ------------------------------------------------
 
     def publish(self, payload, char='solo', meter=None, chars=None, default_char=None, inv_rev=None, quick=None,
-                lockstyles=None, exp=None, currency=None, quick_sets=None):
+                lockstyles=None, exp=None, currency=None, quick_sets=None, craft=None):
         """Called on the Tk thread with every status frame: `payload` is
         `char`'s frame as its map shows it (your other characters in the
         zone merged in), `meter` its damage meter."""
@@ -329,6 +330,8 @@ class WebServer:
         # EXP tracker and currencies (mogwatch_exp.py, mogwatch_currency.py), kept on the PC.
         extra['exp'] = exp.summary() if exp is not None else None
         extra['currency'] = currency.rows() if currency is not None else None
+        # Synth log, craft skills, bazaar sales, AH listings (1.7.0, mogwatch_webmarket.py).
+        extra['craft'] = craft
         try:
             import mogwatch_stats
             stats = payload.get('stats') or player.get('stats')
@@ -523,7 +526,8 @@ SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js
            '/favorites.js': 'mogwatch_web_favorites.js',
            '/exp.js': 'mogwatch_web_exp.js', '/currency.js': 'mogwatch_web_currency.js', '/roe.js': 'mogwatch_web_roe.js',
            '/sort.js': 'mogwatch_web_sort.js', '/temp.js': 'mogwatch_web_temp.js', '/mhmove.js': 'mogwatch_web_mhmove.js',
-           '/quicksets.js': 'mogwatch_web_quicksets.js', '/roecat.js': 'mogwatch_web_roecat.js'}
+           '/quicksets.js': 'mogwatch_web_quicksets.js', '/roecat.js': 'mogwatch_web_roecat.js',
+           '/market.js': 'mogwatch_web_market.js', '/bazaar.js': 'mogwatch_web_bazaar.js'}
 ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
 
 
@@ -663,6 +667,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             # Records of Eminence objectives (names, goals, rewards) from Windower's res folder
             # (mogwatch_roe.py); the page asks once.
             book = owner.roe_book
+            if book is not None and book.loaded:
+                book.fresh()        # a newer list from Windower after a game update
             if book is not None and not book.loaded:
                 st = owner.states.get(owner.default_char) if owner.default_char else None
                 book.load_for(st.payload if st is not None and isinstance(getattr(st, 'payload', None), dict) else None)
@@ -677,7 +683,11 @@ class RequestHandler(BaseHTTPRequestHandler):
             inv = owner.get_inventory(char) if owner.get_inventory and char else None
             self._send(200, dict(inv or {'rev': 0, 'gil': None, 'bags': []}, fav=favorites.ids()))
         else:
-            self._send(404, {'error': 'not found'})
+            got = owner.market.get(url.path, q) if owner.market is not None else None
+            if got is not None:
+                self._send(*got)
+            else:
+                self._send(404, {'error': 'not found'})
 
     def do_POST(self):
         owner = self.owner
@@ -726,4 +736,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 owner.on_meter_reset(body.get('char') if isinstance(body.get('char'), str) else None)
             self._send(200, {'ok': True})
         else:
-            self._send(404, {'error': 'not found'})
+            got = owner.market.post(url.path, body) if owner.market is not None else None
+            if got is not None:
+                self._send(*got)
+            else:
+                self._send(404, {'error': 'not found'})

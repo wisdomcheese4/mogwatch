@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.1', run = function(mw) setfenv(1, mw)
+return { version = '1.7.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Shared bag reader (used by the Inventory tab and Counter)
 -- ---------------------------------------------------------------------------
@@ -169,13 +169,15 @@ inventory = (function()
                         local r = item_res(it.id)
                         -- name, count, item number, what the app may offer
                         -- ('e' equip, 'u' use), the slots it goes in,
-                        -- where it sits in the bag (for moving and tossing)
+                        -- where it sits in the bag (for moving and tossing),
+                        -- its bazaar price (0: not in your bazaar; bazaarcmd.lua)
                         -- and where it sorts
                         local acts = game_commands.item_actions(r)
+                        local bz = tonumber(it.bazaar) or 0
                         list[#list + 1] = { item_name(it.id, r), n, it.id, acts,
                                             acts:find('e', 1, true) and game_commands.item_slots(r) or '',
-                                            i, k = sort_key(it.id, r) * 100 + i }
-                        sig = (sig * 31 + it.id * 7 + n + i) % 2147483647
+                                            i, bz, k = sort_key(it.id, r) * 100 + i }
+                        sig = (sig * 31 + it.id * 7 + n + i + bz % 1000003) % 2147483647
                     end
                 end
                 order[#order + 1] = key

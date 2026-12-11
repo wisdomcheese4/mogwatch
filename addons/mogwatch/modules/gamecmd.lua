@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.1', run = function(mw) setfenv(1, mw)
+return { version = '1.7.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- What this does, and what it never does
 --
@@ -36,11 +36,10 @@ local late_n = 0
 local frozen_status, status_sig = nil, nil
 local invite = nil            -- { name =, at = } while a party invite waits for an answer
 
-if settings.game_commands == nil then settings.game_commands = false end
-if settings.game_pin == nil then settings.game_pin = '' end
-
-local function save()
-    if config then pcall(function() settings:save() end) end
+-- On/off and the hashed PIN are kept for each character in data/gamecmd.txt
+-- (pinstore.lua), not in settings.xml, so they survive logins and reloads.
+local function stored()
+    return pin_store.get()
 end
 
 local function hash_pin(salt, pin)
@@ -50,13 +49,15 @@ local function hash_pin(salt, pin)
 end
 
 local function pin_ok(pin)
-    local salt, want = tostring(settings.game_pin or ''):match('^(%x+):(%x+)$')
+    local _on, hashed = stored()
+    local salt, want = tostring(hashed or ''):match('^(%x+):(%x+)$')
     if not salt or type(pin) ~= 'string' or pin == '' then return false end
     return hash_pin(salt, pin) == want
 end
 
 local function enabled()
-    return settings.game_commands == true and tostring(settings.game_pin or '') ~= ''
+    local on, hashed = stored()
+    return on == true and tostring(hashed or '') ~= ''
 end
 
 -- Private network ranges and this PC only.
@@ -411,15 +412,13 @@ function G.command(action, pin)
             print('MogWatch addon: game commands need the LuaJIT bit library, which is not available here.')
             return
         end
-        settings.game_pin = salt .. ':' .. hashed
-        settings.game_commands = true
+        if not pin_store.set(true, salt .. ':' .. hashed) then
+            print('MogWatch addon: could not save game commands to data/gamecmd.txt; they stay on until the addon reloads.')
+        end
         fails, locked_until = 0, -1e9
-        save()
         windower.add_to_chat(207, 'MogWatch: game commands are ON. Enter the same PIN in the MogWatch app\'s settings.')
     elseif action == 'off' then
-        settings.game_commands = false
-        settings.game_pin = ''
-        save()
+        pin_store.set(false)
         windower.add_to_chat(207, 'MogWatch: game commands are OFF.')
     else
         print(('MogWatch addon: game commands are %s.'):format(enabled() and 'ON' or 'OFF'))

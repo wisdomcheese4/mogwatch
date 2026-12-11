@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.1', run = function(mw) setfenv(1, mw)
+return { version = '1.7.0', run = function(mw) setfenv(1, mw)
 -- One tap asks the game where your faraway party and alliance members are,
 -- the same request the game sends when you open its map (outgoing packet
 -- 0x0D2, "Party Marker Request" in Windower's packets library, with the zone

@@ -37,6 +37,13 @@ try:
     import mogwatch_currencymenu  # noqa: F401  # every currency from the game's lists (1.6.0)
 except ImportError:  # pragma: no cover
     pass
+try:                                            # crafting and the market (1.7.0)
+    import mogwatch_synthlog as synthlog
+    import mogwatch_craftskills as craftskills
+    import mogwatch_bazaarlog as bazaarlog
+    import mogwatch_ahlistings as ahlistings
+except ImportError:  # pragma: no cover
+    synthlog = craftskills = bazaarlog = ahlistings = None
 try:
     import mogwatch_tempitems as tempitems      # temporary items (1.6.0)
 except ImportError:  # pragma: no cover
@@ -85,6 +92,11 @@ class Character:
         self.meter = combat.DamageMeter() if combat else None
         self.exp = exp_tracker.ExpTracker() if exp_tracker else None
         self.currency = currency.CurrencyBook() if currency else None
+        self.synth = synthlog.SynthBook() if synthlog else None
+        self.crafts = craftskills.CraftBook() if craftskills else None
+        self.bazaar = bazaarlog.BazaarBook() if bazaarlog else None
+        self.ah = ahlistings.AhBook() if ahlistings else None
+        self.have = {}                  # item id (text) -> {'inv', 'all'}: the last bag counts asked for
         # bags arrive one per frame; put back together here
         self.inventory = {'bags': {}, 'order': [], 'gil': None, 'rev': 0}
 
@@ -129,6 +141,19 @@ class Character:
             self.currency.feed(payload.get('cur'))
             if hasattr(self.currency, 'feed_menu'):     # every currency, from the game's lists (mogwatch_currencymenu.py)
                 self.currency.feed_menu(payload.get('curm'))
+        if self.synth is not None:      # synth log, craft skills, bazaar sales, AH listings (1.7.0)
+            for book in (self.synth, self.crafts, self.bazaar, self.ah):
+                book.set_name(self.name)
+            new = self.synth.feed(payload.get('syn'))
+            self.crafts.feed(payload.get('csk'))
+            if new:
+                self.crafts.add_results(new)
+            self.bazaar.feed(payload.get('baz'))
+            self.ah.feed(payload.get('ahl'))
+            have = payload.get('have')      # bag counts the recipe lookup asked for (bagcount.lua)
+            if isinstance(have, dict) and isinstance(have.get('c'), dict):
+                self.have = dict(getattr(self, 'have', None) or {}, **{str(k): v for k, v in have['c'].items()
+                                                                     if isinstance(v, dict)})
         chat = [l for l in (payload.get('chat') or []) if isinstance(l, dict)]
         for line in chat:
             line.setdefault('rt', now_wall)   # older addons send no time: record when it arrived

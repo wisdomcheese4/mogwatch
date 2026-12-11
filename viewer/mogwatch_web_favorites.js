@@ -21,7 +21,7 @@ function favItemSheet(box, entry) {
   var id = favEntryId(entry);
   if (id === null) return false;
   var on = isFav(id);
-  var b = el('button', 'fav-btn', on ? 'Remove from favorites' : '★ Add to favorites (can’t be tossed)');
+  var b = el('button', 'fav-btn', on ? 'Remove from favorites' : '★ Add to favorites (can’t be tossed or sold)');
   b.onclick = function () {
     closeSheet();
     api('/api/favorite', { id: id, on: !on }).then(function (r) { return r.json(); }).then(function (j) {

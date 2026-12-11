@@ -13,10 +13,12 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
+import mogwatch_rows as rows_ui
 
 gamecmd.EXTRA_CHECKS['widescan'] = lambda args: None
 
 KINDS = {0: 'Other', 1: 'Friendly', 2: 'Enemy'}
+ENEMY = '#ff8080'           # enemies' names in the list
 
 
 def rows(ws, me, query=''):
@@ -73,12 +75,12 @@ def attach(map_view, cmds, current_char, open_settings):
     query = tk.StringVar()
     find = ttk.Entry(panel, textvariable=query, width=24)
     find.pack(fill='x', padx=6, pady=(0, 4))
-    tree = ttk.Treeview(panel, columns=('name', 'lv', 'dist'), show='headings', height=10, selectmode='browse')
-    for col, label, w, anchor in (('name', 'Name', 150, 'w'), ('lv', 'Lv', 34, 'e'), ('dist', 'Yalms', 50, 'e')):
-        tree.heading(col, text=label)
-        tree.column(col, width=w, anchor=anchor, stretch=(col == 'name'))
-    tree.tag_configure('Enemy', foreground='#ff8080')
+    # Listed like the phone: the name (enemies in red), the level, and how
+    # far away at the right, with a thin line under each.
+    tree = rows_ui.RowList(panel, 'line', width=240)
+    tree.canvas.configure(height=270)
     tree.pack(fill='both', expand=True, padx=6, pady=(0, 6))
+    panel.widescan_list = tree
     note = tk.Label(panel, text='', bg=th['PANEL_BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
                     justify='left', wraplength=230)
     note.pack(fill='x', padx=6, pady=(0, 4))
@@ -101,10 +103,11 @@ def attach(map_view, cmds, current_char, open_settings):
         sig = (repr([(r[0], r[1], None if r[2] is None else int(r[2])) for r in found]), query.get())
         if sig != state['sig']:
             state['sig'] = sig
-            tree.delete(*tree.get_children())
-            for i, (name, lvl, dist, kind, _e) in enumerate(found):
-                tree.insert('', 'end', iid=str(i), values=(name, lvl or '', '' if dist is None else '%d' % dist),
-                            tags=(kind,))
+            tree.set_rows([{'key': str(i), 'name': name, 'kind': kind,
+                            'name_color': ENEMY if kind == 'Enemy' else None,
+                            'tail': 'Lv %s' % lvl if lvl else '',
+                            'right': '' if dist is None else '%d y' % dist}
+                           for i, (name, lvl, dist, kind, _e) in enumerate(found)])
         total = len((ws or {}).get('d') or [])
         if ws is None:
             waiting = time.monotonic() - state['asked'] < 10

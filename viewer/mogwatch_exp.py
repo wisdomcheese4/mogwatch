@@ -18,6 +18,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
+import mogwatch_rows as rows
 
 KEYS = (('exp', 'Experience points'), ('lp', 'Limit points'), ('merits', 'Merit points earned'),
         ('cp', 'Capacity points'), ('jp', 'Job points earned'))
@@ -124,19 +125,9 @@ class ExpView(tk.Frame):
         self.since = tk.Label(top, text='', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8))
         self.since.pack(side='left', padx=(10, 0))
         ttk.Button(top, text='Reset', command=self._reset).pack(side='right')
-        wrap = tk.Frame(self, bg=th['BG'])
-        wrap.pack(fill='x', padx=10)
-        self.tree = ttk.Treeview(wrap, columns=('gained', 'hour'), show='tree headings', selectmode='none',
-                                 height=len(KEYS))
-        self.tree.heading('#0', text='', anchor='w')
-        self.tree.column('#0', width=190, anchor='w', stretch=True)
-        self.tree.heading('gained', text='Gained', anchor='e')
-        self.tree.column('gained', width=110, anchor='e', stretch=False)
-        self.tree.heading('hour', text='Per hour', anchor='e')
-        self.tree.column('hour', width=110, anchor='e', stretch=False)
-        self.tree.pack(fill='x')
-        for k, label in KEYS:
-            self.tree.insert('', 'end', iid=k, text=label, values=('0', '0'))
+        self.list = rows.RowList(self, 'box')      # boxed in, like the phone (mogwatch_rows.py)
+        self.list.pack(fill='both', expand=True, padx=10)
+        self.list.set_rows([{'key': k, 'name': label, 'right': '0', 'stats': ['Per hour 0']} for k, label in KEYS])
         self.totals = tk.Label(self, text='', bg=th['BG'], fg=th['GOLD_LIGHT'], font=(th['FONT'], 10),
                                anchor='w', justify='left')
         self.totals.pack(fill='x', padx=10, pady=(8, 0))
@@ -172,8 +163,8 @@ class ExpView(tk.Frame):
                                                       elapsed_text(s['elapsed'])))
         else:
             self.since.config(text='')
-        for k, _label, gained, hour in s['rows']:
-            self.tree.item(k, values=(number(gained), number(hour)))
+        self.list.set_rows([{'key': k, 'name': label, 'right': number(gained), 'stats': ['Per hour %s' % number(hour)]}
+                            for k, label, gained, hour in s['rows']])
         parts = []
         if s['meritTotal'] is not None:
             parts.append('Merit points: %s' % number(s['meritTotal']))

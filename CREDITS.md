@@ -34,6 +34,10 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **roe** by **Cair**: Accept and Cancel for Records of Eminence objectives (that addon does it with typed commands; MogWatch's are one tap each, sent once, with its own code).
 - **pointwatch** by **Byrth**: the EXP tracker (experience, limit, merit, capacity, job and exemplar points per hour), and which game messages carry exemplar points.
 - **Equipviewer** by **Tako and Rubenator**: showing item icons by reading them straight from the game's own files (MogWatch's reader of the item files is its own code).
+- **craft** by **Mojo** (README by **Snaps**; its recipes are from BG-Wiki): which fields of the game's synthesis request a synthesis uses. MogWatch's Synth button is its own code: it learns the request's check from a synthesis you do yourself, rather than using craft's.
+
+## Prices, sales and recipes
+- **FFXIAH.com**: the AH price popup, the recipe lookup's recipes and median prices, and the AH listings' sale check all read FFXIAH's public item pages (only those pages, which its robots.txt allows), only when you tap, at most one page every 2 seconds, and keep each answer for 15 minutes. Thank you, FFXIAH!
 
 ## Ideas from players
 - **Asura.Hinox** (FFXIAH): saved pop-out layouts, and a front page you lay out yourself.

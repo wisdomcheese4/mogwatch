@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.1', run = function(mw) setfenv(1, mw)
+return { version = '1.7.0', run = function(mw) setfenv(1, mw)
 -- Right-click an item in your inventory (tap it on a phone) and pick Toss.
 -- The app always asks "Toss ...? It's gone for good" first; only after you
 -- confirm does the request come here. The whole stack is dropped, once,

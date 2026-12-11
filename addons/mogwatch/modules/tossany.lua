@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.6.1', run = function(mw) setfenv(1, mw)
+return { version = '1.7.0', run = function(mw) setfenv(1, mw)
 -- The game only drops items from your inventory (toss.lua). For an item in
 -- another bag (Satchel, Sack, Case, a Wardrobe, or in your Mog House the
 -- Safe, Storage or Locker), the app still asks "Toss ...?" first; once you
