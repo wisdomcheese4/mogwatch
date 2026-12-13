@@ -2,12 +2,14 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.8.0', run = function(mw) setfenv(1, mw)
+return { version = '1.9.0', run = function(mw) setfenv(1, mw)
 -- The game describes each of your (up to seven) auction listings in packet
 -- 0x04C when you put an item up and when you open "Sales status" at an
 -- Auction House counter (types 0x0A, 0x0B and 0x0D):
 --     05 slot   14 status (3 on auction, 10 sold, 11 not sold)
---     28 item   2A how many   2C price   38 when it was listed
+--     28 item   2A how many   2C price   38 when it was listed (for a sold
+--     slot the game sends another time, it seems when it sold; the app keeps
+--     the listing's own time)
 -- The delivery box (packet 0x04B) is read too: what arrives, from whom,
 -- so the app can match gil from a sale, or an unsold item coming back, to a
 -- listing. Everything goes in the frame's 'ahl' part; the app keeps the

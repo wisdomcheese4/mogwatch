@@ -24,6 +24,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_fontsize as fontsize
 
 SETTING = 'currency'
 CURRENCIES = (('sparks', 'Sparks of eminence'), ('accolades', 'Unity accolades'), ('conquest', 'Conquest points'),
@@ -164,7 +165,7 @@ class CurrencyView(tk.Frame):
         tk.Label(self, text='Every currency, read from the game\'s own Currencies lists when the addon loads and when '
                             'this page opens; between those, updated from the lines the game prints when you gain one.',
                  bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w', justify='left',
-                 wraplength=520).pack(fill='x', padx=10, pady=(6, 10))
+                 wraplength=fontsize.px(520)).pack(fill='x', padx=10, pady=(6, 10))
         self._sig = None
         self.refresh(force=True)
 

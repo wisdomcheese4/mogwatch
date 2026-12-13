@@ -28,6 +28,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import ttk
+import mogwatch_fontsize as fontsize
 
 import mogwatch_dialogs as dialogs
 import mogwatch_gamecmd as gamecmd
@@ -467,7 +468,7 @@ class RoeView(tk.Frame):
             else:
                 self.off.pack(fill='x')
         q = self.query.get().strip()
-        width = max(300, c.winfo_width())
+        width = max(300, int(c.winfo_width() / fontsize.factor()))   # normal-size units; grown at the end
         sig = (q, width, on, tuple(state.active), state.limited, state.known, tuple(state.done or ()),
                tuple(sorted(state.goals.items())), self.book.loaded, self.book.rev)
         if sig == self._sig and not force:
@@ -587,7 +588,8 @@ class RoeView(tk.Frame):
                     row(o['id'], None, 'accept' if on else None, 'Accept', enabled=not full)
             if len(found) >= SEARCH_LIMIT:
                 note('Showing the first %d; type more to narrow it down.' % SEARCH_LIMIT)
-        c.configure(scrollregion=(0, 0, width, y + 8))
+        fontsize.grow_canvas(c)
+        c.configure(scrollregion=(0, 0, width * fontsize.factor(), (y + 8) * fontsize.factor()))
 
     def update_payload(self, payload):
         if payload.get('roe') is not None:

@@ -233,6 +233,7 @@ function ahSheet(id, name, note) {
       if (j.stack != null && j.stack <= 1) tabs.hidden = true;
       else if (j.stack > 1) st.textContent = 'Stack (' + j.stack + ')';
       if (j.error) { body.appendChild(el('div', 'sub', j.error)); return; }
+      if (j.stockText) body.appendChild(el('div', 'mk-stock', j.stockText));     // for sale now (FFXIAH's Stock row)
       body.appendChild(el('div', 'sub', 'Last ' + j.sales.length + ' ' + (stack ? 'stack' : 'single') + ' sales on ' + j.server));
       if (!j.sales.length) return;
       var t = el('table', 'mk-sales'), hr = el('tr');

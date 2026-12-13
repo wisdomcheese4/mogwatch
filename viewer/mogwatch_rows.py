@@ -17,7 +17,8 @@ the row's key, so each page keeps its PC menus.
     ])
     lst.keys(), lst.row(key), lst.select(key), lst.selected()
 
-Row fields: name, name_color, right, right_color, tail (muted text at the
+Row fields: name, name_color, after (muted text just after the name),
+right, right_color, tail (muted text at the
 far right, like the phone's bag name), bar (0 to 1: a thin gold progress
 bar under the name), stats (list of text, or (text, color)),
 icon (a Tk image; 'blank' keeps the space), dim (grayed, like the phone's
@@ -27,6 +28,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
 
+import mogwatch_fontsize as fontsize
 import mogwatch_gamecmd as gamecmd
 
 PAD_X, PAD_Y, GAP = 9, 7, 6          # the phone's .mrow padding and the space between boxes
@@ -190,8 +192,14 @@ class RowList(tk.Frame):
                 c.create_text(right_edge, ty, text=str(right), anchor='ne', font=self.f_name,
                               fill=muted if dim else (r.get('right_color') or gold))
             room = right_edge - x - (rw + 12 if rw else 0)
-            c.create_text(x, ty, text=self._fit(r.get('name', ''), self.f_name, room), anchor='nw', font=self.f_name,
+            after = r.get('after')          # muted text right after the name (the widescan list's hex ID)
+            aw = self.f_stats.measure(str(after)) + 8 if after not in (None, '') else 0
+            name = self._fit(r.get('name', ''), self.f_name, room - aw)
+            c.create_text(x, ty, text=name, anchor='nw', font=self.f_name,
                           fill=muted if dim else (r.get('name_color') or text))
+            if aw:
+                c.create_text(x + self.f_name.measure(name) + 8, ty + lh_name - self.f_stats.metrics('linespace'),
+                              text=str(after), anchor='nw', font=self.f_stats, fill=muted)
             if bar is not None:     # the phone's .share bar
                 bx0, bx1, by = x, x1 - PAD_X, ty + lh_name + 3
                 c.create_rectangle(bx0, by, bx1, by + 6, fill='#17264f', outline='')     # the track
@@ -308,7 +316,8 @@ class Table(tk.Canvas):
 
     def __init__(self, master, columns, row_h=26):
         face = _theme('FONT', 'Georgia')
-        self.columns, self.row_h = list(columns), row_h
+        self.columns = [(h, fontsize.px(w)) for h, w in columns]     # wider and taller with the font size
+        self.row_h = row_h = fontsize.px(row_h)
         self.f_head = tkfont.Font(master, family=face, size=9)
         self.f_cell = tkfont.Font(master, family=face, size=10)
         super().__init__(master, bg=_theme('BG', '#0b1530'), highlightthickness=0, bd=0,

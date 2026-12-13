@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-190">New in 1.9.0</a> ·
   <a href="#new-in-180">New in 1.8.0</a> ·
   <a href="#new-in-170">New in 1.7.0</a> ·
   <a href="#new-in-161">New in 1.6.1</a> ·
@@ -28,6 +29,57 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.9.0
+
+Bigger (or smaller) text on the PC and the phone, from 80% to 300%, mobs' hex IDs in the widescan list and on the map, and how many of an item are up on the AH right now. The font size and the hex IDs were both asked for on the forums.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch, then reload the addon in game (`//lua reload mogwatch`).
+
+### Font size (PC and phone)
+- **PC: Menu → Font size.** Pick from 80% to 300% (Normal is 100%). MogWatch asks to **Restart now** (or Later: it changes the next time MogWatch opens). Every page, menu and window grows with the text, up to the size of your screen.
+- **Phone and tablet: Settings → Text size**, at the top. It changes at once. The bars at the top and bottom grow only a little, so they always fit, and a page with more than fits scrolls.
+- **Reset to the default size** (PC menu) and **Reset** (phone) go back to Normal.
+- The size is **remembered**: MogWatch opens with it every time. The PC and each phone or tablet keep their own.
+- Thank you to **Asura.Hinox** on FFXIAH for asking about it.
+
+<p align="center">
+  <img src="docs/images/fontsize-menu.png" width="49%" alt="PC: Menu, Font size, with the sizes from 80% to 300% and Reset to the default size">
+  <img src="docs/images/fontsize-pc-200.png" width="49%" alt="PC: the treasure pool at 200%">
+</p>
+<p align="center">
+  <img src="docs/images/phone-textsize.png" width="24%" alt="Phone: Settings, Text size and Reset">
+  <img src="docs/images/phone-textsize-200.png" width="24%" alt="Phone: the treasure pool at 200%">
+</p>
+
+### Widescan: hex IDs (PC and phone)
+- Tick **Hex ID** in the map's **Show** row (phone: **Settings → Map: show**) to see each mob's hex ID, like **0C7**, the way players write it.
+- It shows after the name in the **widescan list**, and in the text you see when the mouse is over a mob's dot (or ring) on the map. Nowhere else.
+- It starts unticked, and MogWatch remembers your choice.
+- Thank you to **Quetzalcoatl.Mrsnafu** for suggesting it.
+
+<p align="center">
+  <img src="docs/images/widescan-hex.png" width="49%" alt="PC: the widescan list with hex IDs, and the Hex ID box in the Show row">
+  <img src="docs/images/widescan-hex-hover.png" width="35%" alt="PC: the mouse over a Mandragora's ring shows Mandragora 12D Lv.4">
+  <img src="docs/images/phone-widescan-hex.png" width="14%" alt="Phone: widescan list with hex IDs">
+</p>
+
+### Bug fixes
+- **Home page Party panel:** when your party grew or shrank, MogWatch's whole window was resized to fit the panel. Now only a popped-out Party window fits itself to the party.
+- **AH listings:** a sale wasn't marked sold when the buyer paid more than your price (on the Auction House a buyer's bid can be above your asking price, and you get the bid). Refresh now finds it on FFXIAH at your price or more, and when the same item is listed twice, each listing gets its own sale.
+- **AH listings and Sales status:** opening **Sales status** in game could add a second copy of a listing already marked sold ("Sold from game" under another time), or change a listing's time to a later one. It now marks the listing you already have sold and keeps the time you listed it. Copies already on your list are merged into one when MogWatch opens.
+
+### AH price: how many are for sale now (PC and phone)
+- The **AH price** window now says how many of the item are up on the Auction House right now, for the view shown: **On the AH now: 4 single**, or with **Stack**, **On the AH now: 1 stack**.
+- It's FFXIAH's own count (the *Stock* on the item's page), read from the same page as the prices, and only when you tap **AH price**, as before.
+- If FFXIAH doesn't give a count, it says so instead of guessing.
+
+<p align="center">
+  <img src="docs/images/ahprice-stock.png" width="49%" alt="PC: AH price for Fire Crystal, On the AH now: 4 single">
+  <img src="docs/images/phone-ahprice-stock.png" width="24%" alt="Phone: AH price, On the AH now: 1 stack">
+</p>
 
 ---
 
@@ -1297,8 +1349,8 @@ MogWatch builds on a lot of community work:
 - **Inventory sort order:** how the game's sort groups items follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
 - **Records of Eminence from the game files:** where the game keeps its objectives and categories, and how they're laid out, was learned from Windower's **ResourceExtractor** (the tool that makes Windower's `res` files); MogWatch's reader is its own code.
 - **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
-- **Saved pop-out layouts and the front page:** ideas from **Asura.Hinox** on FFXIAH.
-- **RoE Hide done:** asked for on the forums by **Quetzalcoatl.Mrsnafu**.
+- **Saved pop-out layouts, the front page and the font size:** ideas from **Asura.Hinox** on FFXIAH.
+- **RoE Hide done and widescan hex IDs:** asked for on the forums by **Quetzalcoatl.Mrsnafu**.
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).

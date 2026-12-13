@@ -42,8 +42,8 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **FFXIAH.com**: the AH price popup, the recipe lookup's recipes and median prices, and the AH listings' sale check all read FFXIAH's public item pages (only those pages, which its robots.txt allows), only when you tap, at most one page every 2 seconds, and keep each answer for 15 minutes. Thank you, FFXIAH!
 
 ## Ideas from players
-- **Asura.Hinox** (FFXIAH): saved pop-out layouts, and a front page you lay out yourself.
-- **Quetzalcoatl.Mrsnafu**: Hide done on Records of Eminence.
+- **Asura.Hinox** (FFXIAH): saved pop-out layouts, a front page you lay out yourself, and asking about the font size.
+- **Quetzalcoatl.Mrsnafu**: Hide done on Records of Eminence, and hex IDs in the widescan list and on the map.
 - **Fenrir.Brimstonefox**: the damage meter's saved fights by mob and Export.
 
 ## Game data

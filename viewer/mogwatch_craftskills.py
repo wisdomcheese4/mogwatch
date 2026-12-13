@@ -20,6 +20,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_fontsize as fontsize
 
 SETTING = 'craftSkills'
 CRAFTS = ((49, 'Woodworking'), (50, 'Smithing'), (51, 'Goldsmithing'), (52, 'Clothcraft'), (53, 'Leathercraft'),
@@ -146,7 +147,7 @@ class CraftSkillsView(tk.Frame):
                             'since that craft last went up a level (the game gives them in tenths); it starts at '
                             '0.0 the first time. Fishing skill-ups aren\'t counted yet.',
                  bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w', justify='left',
-                 wraplength=500).pack(fill='x', padx=10, pady=(6, 10))
+                 wraplength=fontsize.px(500)).pack(fill='x', padx=10, pady=(6, 10))
         self._sig = None
         self.refresh()
 

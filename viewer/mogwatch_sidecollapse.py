@@ -12,6 +12,7 @@ it comes back. Pop-outs (Player, Target, Party window) aren't affected.
     install(app, load_settings, save_settings, theme) -> SideCollapse
 """
 import tkinter as tk
+import mogwatch_fontsize as fontsize
 
 SETTING = 'sidebarCollapsed'
 STRIP_WIDTH = 16
@@ -22,7 +23,7 @@ class SideCollapse:
         self.app, self.load, self.save = app, load_settings, save_settings
         self.sidebar = app.sidebar
         th = theme
-        self.strip = tk.Frame(self.sidebar.master, bg=th['BG'], width=STRIP_WIDTH)
+        self.strip = tk.Frame(self.sidebar.master, bg=th['BG'], width=fontsize.px(STRIP_WIDTH))
         self.strip.pack(side='left', fill='y', padx=(4, 0), after=self.sidebar)
         self.strip.pack_propagate(False)
         self.button = tk.Label(self.strip, text='◀', bg=th['BUTTON_BG'], fg=th['MUTED'], font=(th['FONT'], 8),

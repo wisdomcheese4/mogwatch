@@ -16,6 +16,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
+import mogwatch_fontsize as fontsize
 
 # Set by the viewer: fn(window) that gives a window the app's title bar look.
 theme_window = None
@@ -130,7 +131,7 @@ class _Box(tk.Toplevel):
         tk.Label(body, text={'error': '!', 'ask': '?'}.get(kind, 'i'), bg=th['BG'], fg=color,
                  font=(th['FONT'], 20, 'bold'), width=2).pack(side='left', anchor='n')
         tk.Label(body, text=text, bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 10), justify='left',
-                 wraplength=380).pack(side='left', anchor='w', padx=(8, 0))
+                 wraplength=fontsize.px(380)).pack(side='left', anchor='w', padx=(8, 0))
         self.var = None
         if entry is not None:
             self.var = tk.StringVar(value=entry)

@@ -12,7 +12,8 @@ a 'sid' cookie). Everything shown comes from FFXIAH: credit them.
     server() / set_server(id)   the server picked (None until one is)
     configure(load, save)       once at startup (the settings file)
     fetch(item_id, stack=False) {'sales': [...], 'recipes': [...], 'stack': bool,
-                                 'median': n or None, 'name': str, 'at': when}
+                                 'median': n or None, 'stock': n or None, 'name': str, 'at': when}
+    stock_text(result, stack)   "On the AH now: ..." from the page's Stock row (1.9.0)
                                 (raises FfxiahError; call it off the Tk thread)
     fetch_async(widget, item_id, stack, done)   done(result, error) on the Tk thread
 """
@@ -125,7 +126,26 @@ def parse(html):
         name = m.group(1).strip()
     prices = [s['price'] for s in sales if s['price']]
     median = sorted(prices)[len(prices) // 2] if prices else None
-    return {'sales': sales, 'recipes': recipes, 'stack': bool(stack), 'median': median, 'name': name}
+    return {'sales': sales, 'recipes': recipes, 'stack': bool(stack), 'median': median, 'name': name,
+            'stock': _stock(html)}
+
+
+def _stock(html):
+    """How many are up on the AH now, from the page's Stock row (for the view
+    asked for: single, or stacks with ?stack=1). None when the page has none."""
+    m = re.search(r'<td>\s*Stock\s*</td>\s*<td>\s*<span\s+class=[\'"]?stock[\'"]?\s*>\s*([\d,]+)\s*</span>', html)
+    return _num(m.group(1).replace(',', '')) if m else None
+
+
+def stock_text(result, stack):
+    """The line for the AH price window: how many are for sale now, or that
+    FFXIAH doesn't say (never a guess)."""
+    n = (result or {}).get('stock')
+    if not isinstance(n, int):
+        return "On the AH now: FFXIAH doesn't give a count"
+    if stack:
+        return 'On the AH now: %d stack%s' % (n, '' if n == 1 else 's')
+    return 'On the AH now: %d single' % n
 
 
 def _item(d):

@@ -12,6 +12,7 @@ from tkinter import ttk
 
 import mogwatch_dialogs as dialogs
 import mogwatch_gamecmd as gamecmd
+import mogwatch_fontsize as fontsize
 
 
 def parse(text, have):
@@ -33,7 +34,7 @@ class _Ask(tk.Toplevel):
         self.resizable(False, False)
         self.result, self.have = None, have
         tk.Label(self, text='Move %s to %s' % (name, to_label), bg=th['BG'], fg=th['GOLD_LIGHT'],
-                 font=(th['FONT'], 11, 'bold'), wraplength=380, justify='left').pack(anchor='w', padx=18, pady=(14, 2))
+                 font=(th['FONT'], 11, 'bold'), wraplength=fontsize.px(380), justify='left').pack(anchor='w', padx=18, pady=(14, 2))
         tk.Label(self, text='You have %d. Move them all, or type how many.' % have, bg=th['BG'],
                  fg=th['TEXT'], font=(th['FONT'], 10)).pack(anchor='w', padx=18)
         row = tk.Frame(self, bg=th['BG'])

@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.8.0'
+MOGWATCH_VERSION = '1.9.0'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -114,6 +114,7 @@ import mogwatch_roecatalog  # noqa: F401  (the full RoE catalog, by category)
 import mogwatch_roefiling  # noqa: F401  (limited-time first, Vanabout hidden when off, the rest filed)
 import mogwatch_currencymenu as currencymenu
 import mogwatch_widescan as widescan
+import mogwatch_hexid as hexid
 import mogwatch_partymap as partymap
 import mogwatch_burstcolors as burstcolors
 import mogwatch_smoothmove as smoothmove
@@ -128,6 +129,7 @@ import mogwatch_addonfix as addonfix
 import mogwatch_countericons as countericons
 # Crafting and the market (1.7.0): each its own file.
 import mogwatch_ffxiah as ffxiah
+import mogwatch_fontsize as fontsize
 import mogwatch_itemnames as itemnames
 import mogwatch_ahprice as ahprice
 import mogwatch_synthlog as synthlog
@@ -603,7 +605,7 @@ class StatBar(tk.Canvas):
     fixed color they're constructed with."""
 
     def __init__(self, parent, color, low_color=None, height=20, dynamic_hp=False, **kwargs):
-        super().__init__(parent, height=height, bg=PANEL_BG,
+        super().__init__(parent, height=fontsize.px(height), bg=PANEL_BG,     # taller with a bigger font size
                           highlightthickness=0, **kwargs)
         self.color = color
         self.low_color = low_color
@@ -1042,7 +1044,8 @@ CREDITS_TEXT = (
     "Techniques from the Windower addons widescantool (Mujihina), InfoBar "
     "(Kenshi), and DistancePlus (Sammeh). Item icons read from your game "
     "files, an idea from Equipviewer (Tako and Rubenator). Saved pop-out "
-    "layouts and the front page: ideas from Asura.Hinox (FFXIAH). Auto "
+    "layouts, the front page and the font size: ideas from Asura.Hinox (FFXIAH). "
+    "RoE Hide done and widescan hex IDs: ideas from Quetzalcoatl.Mrsnafu. Auto "
     "sort: an idea from Treasury (Ihina). Prices, sales and recipes from "
     "FFXIAH.com (read only when you tap). The Synth button's request fields: "
     "from the craft addon (Mojo). Built on "
@@ -1400,14 +1403,14 @@ class WatchListWindow(tk.Toplevel):
     def __init__(self, master, names, on_change):
         super().__init__(master)
         self.title('MogWatch - Watch List')
-        self.geometry('440x460')
+        self.geometry(fontsize.geometry(self, 440, 460))
         self.configure(bg=BG)
         self.on_change = on_change
         self.names = list(names)
 
         tk.Label(self, text='Names to highlight on the map (part of a name works, '
                  'capitals don\'t matter):', bg=BG, fg=MUTED, font=(UI_FONT, 8),
-                 wraplength=310, justify='left').pack(anchor='w', padx=10, pady=(10, 4))
+                 wraplength=fontsize.px(310), justify='left').pack(anchor='w', padx=10, pady=(10, 4))
 
         add_row = tk.Frame(self, bg=BG)
         add_row.pack(fill='x', padx=10)
@@ -1516,6 +1519,9 @@ class PopoutWindow(tk.Toplevel):
     def __init__(self, master, title, geometry, build_view, on_close=None, scroll=False):
         super().__init__(master)
         self.title(title)
+        m = re.match(r'^(\d+)x(\d+)$', geometry or '')
+        if m:       # a pop-out's normal size grows with the font size (a saved layout's size is kept)
+            geometry = fontsize.geometry(master, int(m.group(1)), int(m.group(2)))
         self.geometry(geometry)
         self.configure(bg=BG)
         add_topmost_toggle(self)
@@ -1658,6 +1664,9 @@ class MapView(tk.Frame):
             command=self._draw, bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG,
             activebackground=BG, activeforeground=GOLD_LIGHT, font=(UI_FONT, 8),
         ).pack(side='left', padx=(4, 0))
+        hexid.add_checkbox(dots_row, self._draw, load_viewer_settings, save_viewer_settings,   # mogwatch_hexid.py
+                           bg=BG, fg=TEXT, selectcolor=PANEL_BG, activebackground=BG,
+                           activeforeground=TEXT, font=(UI_FONT, 8))
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=8, pady=8)
         hbar = ttk.Scrollbar(body, orient='horizontal')
@@ -2474,6 +2483,8 @@ class MapView(tk.Frame):
             self.canvas.create_oval(px - dr, py - dr, px + dr, py + dr, fill=fill,
                                     outline=outline, width=width)
             text = ('★ ' if watched else '') + (d.get('n') or '?')
+            if kind == 'mob' and hexid.label(d.get('i')):
+                text += '  ' + hexid.label(d.get('i'))      # the hex ID, like 0C7, while Hex ID is ticked
             if kind == 'mob' and isinstance(d.get('h'), (int, float)):
                 text += '  %d%%' % d['h']
             if is_target:
@@ -2563,6 +2574,8 @@ class MapView(tk.Frame):
             self.canvas.create_oval(px - r, py - r, px + r, py + r, outline=color,
                                     width=2, dash=dash)
             text = ('★ ' if watched else '') + (e.get('n') or '?')
+            if hexid.label(e.get('i')):
+                text += '  ' + hexid.label(e.get('i'))      # the hex ID, like 0C7, while Hex ID is ticked
             if isinstance(e.get('l'), (int, float)) and e['l'] > 0:
                 text += '  Lv.%d' % e['l']
             text += '  (scanned %s ago)' % self._format_age(age)
@@ -2806,7 +2819,7 @@ class ColorPickerWindow(tk.Toplevel):
         self.resizable(False, False)
         self.colors, self.defaults, self.on_change = colors, defaults, on_change
         tk.Label(self, text='Click Change to pick a color. The defaults follow the game\'s '
-                 'default colors.', bg=BG, fg=MUTED, font=(UI_FONT, 8), wraplength=360,
+                 'default colors.', bg=BG, fg=MUTED, font=(UI_FONT, 8), wraplength=fontsize.px(360),
                  justify='left').pack(anchor='w', padx=12, pady=(10, 6))
         grid = tk.Frame(self, bg=BG)
         grid.pack(fill='x', padx=12)
@@ -3230,7 +3243,7 @@ class PartyView(tk.Frame):
         # name's length.
         if self.compact:
             for bar in (hp_bar, mp_bar, tp_bar):
-                bar.configure(height=14)
+                bar.configure(height=fontsize.px(14))
         card.grid_columnconfigure(0, weight=1, uniform='bar')
         card.grid_columnconfigure(1, weight=1, uniform='bar')
         card.grid_columnconfigure(2, weight=1, uniform='bar')
@@ -3299,6 +3312,8 @@ class PartyView(tk.Frame):
         need (the cards' real size, so a taller layout is never squashed).
         The window stays freely resizable; this just tracks the party size."""
         window = self.winfo_toplevel()
+        if isinstance(window, tk.Tk):
+            return      # on Home, inside the main window: never resize MogWatch itself
         try:
             current_width = window.winfo_width()
             if current_width <= 1:
@@ -3466,7 +3481,7 @@ class CounterView(tk.Frame):
         outer = tk.Frame(self, bg=INSET_BG, highlightbackground=INSET_BORDER,
                           highlightthickness=1)
         outer.pack(fill='both', expand=True, padx=10, pady=(0, 6))
-        canvas = tk.Canvas(outer, bg=INSET_BG, highlightthickness=0)
+        canvas = tk.Canvas(outer, bg=INSET_BG, highlightthickness=0, height=fontsize.px(120))   # grows to fill; leaves room for Sets and Focus
         vbar = ttk.Scrollbar(outer, orient='vertical', command=canvas.yview)
         canvas.configure(yscrollcommand=vbar.set)
         vbar.pack(side='right', fill='y')
@@ -3879,7 +3894,7 @@ class ToggleSwitch(tk.Frame):
         self.command = command
         self.label = tk.Label(self, text=text, bg=bg, fg=MUTED, font=(UI_FONT, 8), cursor='hand2')
         self.label.pack(side='left', padx=(0, 4))
-        self.canvas = tk.Canvas(self, width=28, height=14, bg=bg, highlightthickness=0, cursor='hand2')
+        self.canvas = tk.Canvas(self, width=fontsize.px(28), height=fontsize.px(14), bg=bg, highlightthickness=0, cursor='hand2')
         self.canvas.pack(side='left')
         for w in (self, self.label, self.canvas):
             w.bind('<Button-1>', self._click)
@@ -3894,6 +3909,8 @@ class ToggleSwitch(tk.Frame):
         c.create_rectangle(7, 0, 21, 14, fill=track, outline=track)
         x = 16 if self.value else 2
         c.create_oval(x, 2, x + 10, 12, fill=TEXT if self.value else MUTED, outline='')
+        if fontsize.factor() != 1:
+            c.scale('all', 0, 0, fontsize.factor(), fontsize.factor())     # the switch grows with the font size
         self.label.config(fg=GOLD_LIGHT if self.value else MUTED)
 
     def set(self, value):
@@ -3951,14 +3968,14 @@ class PlayerView(tk.Frame):
             anchor='w', padx=10, pady=(2, 0))
         self.buffs_var = tk.StringVar(value='(none)')
         self.buffs_label = tk.Label(card, textvariable=self.buffs_var, bg=PANEL_BG, fg=HP_COLOR,
-                                    font=(UI_FONT, 9), wraplength=290, justify='left')
+                                    font=(UI_FONT, 9), wraplength=fontsize.px(290), justify='left')
         self.buffs_label.pack(anchor='w', padx=10, pady=(0, 4))
 
         ttk.Label(card, text='Debuffs', style='Muted.TLabel').pack(
             anchor='w', padx=10, pady=(0, 0))
         self.debuffs_var = tk.StringVar(value='(none)')
         self.debuffs_label = tk.Label(card, textvariable=self.debuffs_var, bg=PANEL_BG, fg=HP_LOW_COLOR,
-                                      font=(UI_FONT, 9), wraplength=290, justify='left')
+                                      font=(UI_FONT, 9), wraplength=fontsize.px(290), justify='left')
         self.debuffs_label.pack(anchor='w', padx=10, pady=(0, 10))
         self.stats_box = tk.Frame(card, bg=PANEL_BG)
         if self.show_stats:
@@ -4025,7 +4042,7 @@ class PlayerView(tk.Frame):
         tk.Frame(parent, bg=PANEL_BORDER, height=1).pack(fill='x', pady=(1, 3))
         if note:
             tk.Label(parent, text=note, bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 8), anchor='w',
-                     justify='left', wraplength=290).pack(fill='x', pady=(0, 3))
+                     justify='left', wraplength=fontsize.px(290)).pack(fill='x', pady=(0, 3))
         grid = tk.Frame(parent, bg=PANEL_BG)
         grid.pack(fill='x')
         for col in (0, 4):
@@ -4100,20 +4117,20 @@ class TargetView(tk.Frame):
         # What it's casting/readying, its debuffs, and the skillchain helper.
         # Shown only while there's something to show.
         self.target_doing = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['cast'],
-                                     font=(UI_FONT, 10, 'bold'), anchor='w', justify='left', wraplength=300)
+                                     font=(UI_FONT, 10, 'bold'), anchor='w', justify='left', wraplength=fontsize.px(300))
         self.target_debuffs = tk.Label(card, text='', bg=PANEL_BG, fg=combat.BATTLE_DEFAULT_COLORS['buff'],
-                                       font=(UI_FONT, 9), anchor='w', justify='left', wraplength=300)
+                                       font=(UI_FONT, 9), anchor='w', justify='left', wraplength=fontsize.px(300))
         self.sc_box = tk.Frame(card, bg=INSET_BG, highlightthickness=1, highlightbackground=GOLD)
         self.sc_title = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=GOLD_LIGHT, font=(UI_FONT, 9, 'bold'),
-                                 anchor='w', justify='left', wraplength=290)
+                                 anchor='w', justify='left', wraplength=fontsize.px(290))
         self.sc_title.pack(fill='x', padx=6, pady=(4, 2))
         # Elements that magic burst the skillchain that just formed.
         self.sc_burst = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=combat.BATTLE_DEFAULT_COLORS['mb'],
-                                 font=(UI_FONT, 9, 'bold'), anchor='w', justify='left', wraplength=290)
+                                 font=(UI_FONT, 9, 'bold'), anchor='w', justify='left', wraplength=fontsize.px(290))
         self.sc_bar = StatBar(self.sc_box, combat.BATTLE_DEFAULT_COLORS['sc'], height=14)
         self.sc_bar.pack(fill='x', padx=6)
         self.sc_closers = tk.Label(self.sc_box, text='', bg=INSET_BG, fg=TEXT, font=(UI_FONT, 9),
-                                   anchor='w', justify='left', wraplength=290)
+                                   anchor='w', justify='left', wraplength=fontsize.px(290))
         self.sc_closers.pack(fill='x', padx=6, pady=(2, 5))
         card.bind('<Configure>', lambda e: [l.config(wraplength=max(200, e.width - 30))
                                             for l in (self.target_doing, self.target_debuffs, self.sc_title,
@@ -4437,7 +4454,7 @@ class MeterView(tk.Frame):
         self.list = rows.RowList(self, 'box', on_click=lambda k: self._show_detail())
         self.list.pack(fill='both', expand=True, padx=10)
         self.detail = tk.Label(self, text='Click a name to see each of their weapon skills.', bg=BG, fg=MUTED,
-                               font=(UI_FONT, 9), justify='left', anchor='w', wraplength=760)
+                               font=(UI_FONT, 9), justify='left', anchor='w', wraplength=fontsize.px(760))
         self.detail.pack(fill='x', padx=10, pady=(6, 10))
         self._last_sig = None
         self.refresh(force=True)
@@ -4548,7 +4565,7 @@ class HealerView(tk.Frame):
         c.delete('all')
         rows = self.rows
         if rows is None:
-            c.create_text(12, 14, anchor='nw', text='Waiting for the game...', fill=MUTED, font=(UI_FONT, 10))
+            c.create_text(fontsize.px(12), fontsize.px(14), anchor='nw', text='Waiting for the game...', fill=MUTED, font=(UI_FONT, 10))
             self.summary.config(text='')
             self.hint.config(text='')
             return
@@ -4563,36 +4580,37 @@ class HealerView(tk.Frame):
         es = healer.esuna_hint(rows)
         self.hint.config(text=('%s on %s: Esuna clears it from all of them (needs Afflatus Misery, '
                                'or you having it too)' % (es['ail'].title(), ', '.join(es['who']))) if es else '')
-        y = 6
-        name_w, bar_x = 150, 160
-        bar_w = max(120, min(260, width - bar_x - 220))
+        P = fontsize.px     # spacing grows with the font size
+        y = P(6)
+        name_w, bar_x = P(150), P(160)
+        bar_w = max(P(120), min(P(260), width - bar_x - P(220)))
         for r in rows:
             dim = r['away'] or r['far']
             name_fg = MUTED if dim else (GOLD_LIGHT if r['hpp'] < 50 else TEXT)
-            c.create_text(10, y + 2, anchor='nw', text=r['name'], fill=name_fg, font=(UI_FONT, 11, 'bold'))
+            c.create_text(P(10), y + P(2), anchor='nw', text=r['name'], fill=name_fg, font=(UI_FONT, 11, 'bold'))
             sub = r['job'] + (' (trust)' if r['trust'] else '')
             if r['away']:
                 sub = (sub + '  ' if sub else '') + 'other zone'
             elif r['dist'] is not None and r['dist'] > 0:
                 sub = (sub + '  ' if sub else '') + "%.1f'" % r['dist'] + ('  out of range' if r['far'] else '')
-            c.create_text(10, y + 22, anchor='nw', text=sub, fill=HP_LOW_COLOR if r['far'] else MUTED,
+            c.create_text(P(10), y + P(22), anchor='nw', text=sub, fill=HP_LOW_COLOR if r['far'] else MUTED,
                           font=(UI_FONT, 8))
             # HP bar
-            c.create_rectangle(bar_x, y + 4, bar_x + bar_w, y + 20, fill=BG, outline=INSET_BORDER)
+            c.create_rectangle(bar_x, y + P(4), bar_x + bar_w, y + P(20), fill=BG, outline=INSET_BORDER)
             if r['hpp'] > 0:
-                c.create_rectangle(bar_x + 1, y + 5, bar_x + 1 + (bar_w - 2) * r['hpp'] / 100.0, y + 19,
+                c.create_rectangle(bar_x + 1, y + P(5), bar_x + 1 + (bar_w - 2) * r['hpp'] / 100.0, y + P(19),
                                    fill=self.hp_color(r['hpp']) if not r['away'] else '#56607e', outline='')
             hp_text = '%s%%' % r['hpp']
             if isinstance(r['hp'], (int, float)) and r['hp']:
                 hp_text = '%s  (%s%%)' % (r['hp'], r['hpp'])
-            c.create_text(bar_x + bar_w / 2, y + 12, text=hp_text, fill='#0b1530' if r['hpp'] > 45 else TEXT,
+            c.create_text(bar_x + bar_w / 2, y + P(12), text=hp_text, fill='#0b1530' if r['hpp'] > 45 else TEXT,
                           font=(UI_FONT, 9, 'bold'))
             if r['mpp'] is not None:
-                c.create_rectangle(bar_x, y + 24, bar_x + bar_w, y + 29, fill=BG, outline='')
-                c.create_rectangle(bar_x, y + 24, bar_x + bar_w * r['mpp'] / 100.0, y + 29, fill=MP_COLOR, outline='')
+                c.create_rectangle(bar_x, y + P(24), bar_x + bar_w, y + P(29), fill=BG, outline='')
+                c.create_rectangle(bar_x, y + P(24), bar_x + bar_w * r['mpp'] / 100.0, y + P(29), fill=MP_COLOR, outline='')
             # ailments
-            ax = bar_x + bar_w + 14
-            line_y = y + 2
+            ax = bar_x + bar_w + P(14)
+            line_y = y + P(2)
             if r['ails']:
                 for a in r['ails']:
                     text = a['name'].title() + ('  →  ' + a['spell'] if a['spell'] else '')
@@ -4600,18 +4618,18 @@ class HealerView(tk.Frame):
                     item = c.create_text(ax, line_y, anchor='nw', text=text, fill=fg,
                                          font=(UI_FONT, 10, 'bold' if a['kind'] == 'na' else 'normal'))
                     bx = c.bbox(item)
-                    if bx and bx[2] > width - 10 and ax > bar_x + bar_w + 14:
+                    if bx and bx[2] > width - P(10) and ax > bar_x + bar_w + P(14):
                         c.delete(item)
-                        line_y += 16
-                        ax = bar_x + bar_w + 14
+                        line_y += P(16)
+                        ax = bar_x + bar_w + P(14)
                         item = c.create_text(ax, line_y, anchor='nw', text=text, fill=fg,
                                              font=(UI_FONT, 10, 'bold' if a['kind'] == 'na' else 'normal'))
                         bx = c.bbox(item)
-                    ax = (bx[2] if bx else ax) + 14
+                    ax = (bx[2] if bx else ax) + P(14)
             # a box grows with the lines its ailments take, so a long list
             # never runs into the next person's box
-            y += max(self.ROW_H, line_y + 16 - y + 12)
-            c.create_line(8, y - 4, width - 8, y - 4, fill='#18254a')
+            y += max(P(self.ROW_H), line_y + P(16) - y + P(12))
+            c.create_line(P(8), y - P(4), width - P(8), y - P(4), fill='#18254a')
         c.configure(scrollregion=(0, 0, width, y + 4))
 
 
@@ -4816,7 +4834,7 @@ class TreasureView(tk.Frame):
                 before = len(c.find_all())
                 self.row_hook(c, e, y[0], width - 12)
                 if len(c.find_all()) > before:
-                    y[0] += 22 + 4
+                    y[0] += fontsize.px(22) + 4         # the buttons' height (mogwatch_lotpass, mogwatch_ahprice)
             box = c.create_rectangle(8, box_top, width - 8, y[0] + 6, fill=INSET_BG, outline=INSET_BORDER)
             c.tag_lower(box)
             y[0] += 6 + 8
@@ -4878,7 +4896,7 @@ class InventoryView(tk.Frame):
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
-        self.bags = rows.RowList(body, 'line', on_click=lambda k: self._fill_items(), width=230)
+        self.bags = rows.RowList(body, 'line', on_click=lambda k: self._fill_items(), width=fontsize.px(230))
         self.bags.pack(side='left', fill='y')
         right = tk.Frame(body, bg=BG)
         right.pack(side='left', fill='both', expand=True, padx=(10, 0))
@@ -5085,9 +5103,13 @@ class TimersView(tk.Frame):
             return  # the app is closing
 
     def _draw(self):
+        self._draw_rows()
+        fontsize.grow_canvas(self.canvas)       # drawn at normal-size spacing; spread out for a bigger font
+
+    def _draw_rows(self):
         c = self.canvas
         c.delete('all')
-        w = max(c.winfo_width(), 200)
+        w = max(c.winfo_width() / fontsize.factor(), 200)
         if self.recasts is None:
             c.create_text(14, 18, anchor='w', fill=MUTED, font=(UI_FONT, 9),
                           text='Recast timers need the updated MogWatch addon (//lua r mogwatch).')
@@ -5122,7 +5144,7 @@ class TimersView(tk.Frame):
             c.create_text(14, y + 12, anchor='w', fill=TEXT, font=name_font, text=name)
             if getattr(self, '_name_font', None) is None:
                 self._name_font = tkfont.Font(self, family=UI_FONT, size=12)
-            nx = 14 + self._name_font.measure(name) + 6
+            nx = 14 + self._name_font.measure(name) / fontsize.factor() + 6
             c.create_text(nx, y + 14, anchor='w', fill=MUTED, font=kind_font, text=kind)
             x0, x1 = 14, w - 14
             if charges and isinstance(r.get('p'), (int, float)) and r['p'] > 0:
@@ -5146,15 +5168,15 @@ class PhoneDialog(tk.Toplevel):
         super().__init__(master)
         self.app = app
         self.title('MogWatch - Phone & tablet')
-        self.geometry('460x640')
-        self.minsize(420, 400)
+        self.geometry(fontsize.geometry(self, 460, 640))
+        self.minsize(*fontsize.size(self, 420, 400))
         self.configure(bg=BG)
 
         tk.Label(self, text='PHONE & TABLET', bg=BG, fg=MUTED,
                  font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=14, pady=(12, 2))
         tk.Label(self, text='See MogWatch on any phone or tablet on your home Wi-Fi, '
                  'in its web browser. Nothing is sent over the internet.',
-                 bg=BG, fg=TEXT, font=(UI_FONT, 9), wraplength=420,
+                 bg=BG, fg=TEXT, font=(UI_FONT, 9), wraplength=fontsize.px(420),
                  justify='left').pack(anchor='w', padx=14)
 
         self.enabled_var = tk.BooleanVar(value=app.web is not None and app.web.running)
@@ -5197,7 +5219,7 @@ class PhoneDialog(tk.Toplevel):
             tk.Label(self.body, text='Off. Tick the box above to turn it on.\n\n'
                      'MogWatch will then share what this window shows with devices '
                      'that enter your pairing code.', bg=PANEL_BG, fg=MUTED,
-                     font=(UI_FONT, 9), wraplength=400, justify='left').pack(anchor='w', padx=12, pady=12)
+                     font=(UI_FONT, 9), wraplength=fontsize.px(400), justify='left').pack(anchor='w', padx=12, pady=12)
             return
         urls = web.urls()
         main_url = urls[0]
@@ -5224,7 +5246,7 @@ class PhoneDialog(tk.Toplevel):
                  'can\'t connect, Windows Firewall may be blocking MogWatch: allow it on '
                  'private networks. On iPhone, Share > Add to Home Screen makes it open '
                  'like an app.', bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 8),
-                 wraplength=400, justify='left').pack(anchor='w', padx=12, pady=(6, 12))
+                 wraplength=fontsize.px(400), justify='left').pack(anchor='w', padx=12, pady=(6, 12))
 
     def _draw_qr(self, text):
         if qrcode is None:
@@ -5258,8 +5280,8 @@ class UpdateDialog(tk.Toplevel):
         self.app = app
         self.release = release
         self.title('MogWatch - Update')
-        self.geometry('500x500')
-        self.minsize(420, 320)
+        self.geometry(fontsize.geometry(self, 500, 500))
+        self.minsize(*fontsize.size(self, 420, 320))
         self.configure(bg=BG)
         self.transient(master)
         self._queue = queue.Queue()
@@ -5273,7 +5295,7 @@ class UpdateDialog(tk.Toplevel):
         tk.Label(self, text='Installing updates MogWatch and its Windower addon, reloads the addon in '
                  'game, and restarts MogWatch. It takes a few seconds. Your maps, settings, watch '
                  'lists and phone pairing stay as they are.', bg=BG, fg=TEXT, font=(UI_FONT, 9),
-                 wraplength=440, justify='left').pack(anchor='w', padx=14, pady=(6, 6))
+                 wraplength=fontsize.px(440), justify='left').pack(anchor='w', padx=14, pady=(6, 6))
 
         notes = tk.Text(self, bg=INSET_BG, fg=TEXT, wrap='word', height=8, relief='flat',
                         font=(UI_FONT, 9), padx=8, pady=6, highlightthickness=1,
@@ -5285,7 +5307,7 @@ class UpdateDialog(tk.Toplevel):
         notes.pack(fill='both', expand=True, padx=14)
 
         self.status = tk.Label(self, text='', bg=BG, fg=MUTED, font=(UI_FONT, 9),
-                               wraplength=440, justify='left')
+                               wraplength=fontsize.px(440), justify='left')
         self.status.pack(anchor='w', padx=14, pady=(6, 0))
         self.bar = StatBar(self, TP_COLOR, height=14)
 
@@ -5445,8 +5467,8 @@ class ViewerApp:
         self._last_payload = None
 
         root.title('MogWatch')
-        root.geometry('1180x800')
-        root.minsize(900, 600)
+        root.geometry(fontsize.geometry(root, 1180, 800))     # bigger with a bigger font size
+        root.minsize(*fontsize.size(root, 900, 600))
         root.configure(bg=BG)
         self._set_window_icon(root)
         self._setup_style()
@@ -5528,6 +5550,7 @@ class ViewerApp:
         self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
         self.app_menu.add_command(label='Game commands...', command=self._show_game_commands)
         ahprice.install_menu(self, self.app_menu)     # AH price server (FFXIAH)
+        fontsize.install_menu(self, self.app_menu, load_viewer_settings, save_viewer_settings, dialogs, None)
         self.app_menu.add_checkbutton(label='Front page (Home tab)', variable=self.front.on_var,
                                       command=self.front.toggle)
         self.app_menu.add_command(label='Pop-out layouts...', command=self._show_layouts)
@@ -5554,7 +5577,7 @@ class ViewerApp:
 
         # -- Left sidebar: you and your target (scrolls when it's taller
         # than the window); the party list is the Party tab's first page.
-        self.sidebar = ScrollingSidebar(body, width=330, bg=BG)
+        self.sidebar = ScrollingSidebar(body, width=fontsize.px(330), bg=BG)
         self.sidebar.pack(side='left', fill='y')
         sidebar = self.sidebar.inner
         self.content_area = sidebar   # _panel() and the update notice build into this
@@ -5993,7 +6016,7 @@ class ViewerApp:
             notice, bg=ACCENT, fg=BG, font=(UI_FONT, 9, 'bold'),
             text='MogWatch %s is available (you have %s) -- %s' % (
                 release['tag'], MOGWATCH_VERSION, action),
-            cursor='hand2', wraplength=300, justify='left')
+            cursor='hand2', wraplength=fontsize.px(300), justify='left')
         label.pack(fill='x', padx=8, pady=6)
         label.bind('<Button-1>', lambda e: self._offer_update())
 
@@ -6537,16 +6560,20 @@ def main():
                          help='UDP port to listen on (must match //mogwatch '
                               'port on the addon side). Default 8099.')
     parser.add_argument('--after-update', type=int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument('--after-restart', type=int, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     if args.after_update and mogwatch_update is not None:
         # Started by the updater: let the old copy close (and free its
         # ports) first, then tidy up its renamed .exe.
         mogwatch_update.wait_for_exit(args.after_update)
+    if args.after_restart and mogwatch_update is not None:
+        mogwatch_update.wait_for_exit(args.after_restart)   # restarted for a new font size: let the old one close
     if getattr(sys, 'frozen', False) and mogwatch_update is not None:
         threading.Thread(target=mogwatch_update.cleanup_old, args=(sys.executable,), daemon=True).start()
 
     root = tk.Tk()
+    fontsize.apply(root, load_viewer_settings)   # Menu > Font size: before any window or font is made
     app = ViewerApp(root, args.port)
     if args.after_update:
         app.status_var.set('Updated to MogWatch %s.' % MOGWATCH_VERSION)

@@ -35,6 +35,7 @@ from tkinter import ttk
 import mogwatch_ffxiah as ffxiah
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_fontsize as fontsize
 
 SETTING = 'ahListings'
 LAST = 'ahListingsLast'         # whose listings to show before the game says who you are
@@ -73,6 +74,12 @@ def key_of(l):
     return '%s:%s:%s:%s' % (l.get('it'), l.get('t'), l.get('n'), l.get('p'))
 
 
+def keys_of(l):
+    """A listing's own key, then the keys Sales status showed it under ('ks'):
+    for a sold slot the game sends another time (not when it was listed)."""
+    return [l['k']] + [k for k in l.get('ks') or [] if k != l['k']]
+
+
 def _locked(fn):
     # The FFXIAH check marks sales from a worker thread (PC page or phone) while
     # game frames update the same listings on the Tk thread: one at a time.
@@ -109,6 +116,7 @@ class AhBook:
         self.box_seen = set(str(b) for b in saved.get('box') or [])
         self.cleared = set(str(k) for k in saved.get('cleared') or [])
         self._merge_split()
+        self._merge_sold_doubles()
         self.rev += 1
 
     def _merge_split(self):
@@ -125,6 +133,37 @@ class AhBook:
                     break
         if drop:
             self.listings = [l for l in self.listings if not any(l is d for d in drop)]
+
+    def _merge_sold_doubles(self):
+        # 1.9.0 test builds: a sold slot in Sales status (sent with another time)
+        # was added as a second row, "Sold from game", next to the listing it
+        # was. Fold each such row back into that listing: same slot, item,
+        # quantity and price, listed no later. The listing keeps its own time.
+        drop = []
+        for b in self.listings:
+            if b['st'] != 'sold' or b.get('how') != 'game':
+                continue
+            for a in reversed(self.listings):
+                if (a is b or any(a is d for d in drop) or a['st'] in ('returned', 'gone')
+                        or not self._same(a, b.get('slot'), b['it'], b['n'], b['p'])
+                        or (a.get('t') or 0) > (b.get('t') or 0) or self._game_key(a)):
+                    continue
+                a['ks'] = [k for k in keys_of(a)[1:] + keys_of(b) if k != a['k']]
+                if a['st'] != 'sold':
+                    a['st'], a['how'], a['at'] = 'sold', 'game', a.get('at') or b.get('at')
+                drop.append(b)
+                break
+        if drop:
+            self.listings = [l for l in self.listings if not any(l is d for d in drop)]
+
+    @staticmethod
+    def _same(l, slot, it, n, p):
+        return l.get('slot') == slot and l['it'] == it and l['n'] == (n or 1) and l['p'] == (p or 0)
+
+    @staticmethod
+    def _game_key(l):
+        # already joined to a sold row from Sales status
+        return bool(l.get('ks'))
 
     def _save(self):
         load, save = _store['load'], _store['save']
@@ -163,7 +202,7 @@ class AhBook:
 
     def _find(self, k):
         for l in self.listings:
-            if l['k'] == k:
+            if k in keys_of(l):
                 return l
         return None
 
@@ -172,6 +211,17 @@ class AhBook:
         for l in reversed(self.listings):
             if (l['st'] in ('placing', 'on') and l.get('slot') == e['s'] and l['it'] == e['it']
                     and l['n'] == (e.get('n') or 1) and l['p'] == (e.get('p') or 0)):
+                return l
+        return None
+
+    def _sold_slot(self, e):
+        # Sales status shows a slot as sold, with a time that isn't when it was
+        # listed (it seems to be when it sold): it's the listing already on the
+        # list in that slot with that item, quantity and price, even one
+        # FFXIAH already marked sold. The latest one listed no later wins.
+        for l in reversed(self.listings):
+            if (l['st'] not in ('returned', 'gone') and self._same(l, e['s'], e['it'], e.get('n'), e.get('p'))
+                    and (l.get('t') or 0) <= (e.get('t') or 0) + 120 and not self._game_key(l)):
                 return l
         return None
 
@@ -195,6 +245,13 @@ class AhBook:
             if k in self.cleared:
                 continue
             l = self._find(k)
+            if l is None and e.get('st') == 'sold':
+                l = self._sold_slot(e)
+                if l is not None:
+                    if any(c in self.cleared for c in keys_of(l)):
+                        continue        # you cleared it: it doesn't come back
+                    l.setdefault('ks', []).append(k)      # keeps its own key and listing time
+                    changed = True
             if l is None:
                 l = self._same_slot(e)
                 if l is not None:
@@ -224,7 +281,7 @@ class AhBook:
                     changed = True
         # a slot that now holds another listing: the old one was collected
         for l in self.listings:
-            if l['st'] in ('on', 'placing') and l.get('slot') in slots_now and slots_now[l['slot']] != l['k']:
+            if l['st'] in ('on', 'placing') and l.get('slot') in slots_now and slots_now[l['slot']] not in keys_of(l):
                 l['st'] = 'ended'
                 changed = True
         for b in ahl.get('d') or []:
@@ -259,7 +316,8 @@ class AhBook:
         gone = [l for l in self.listings if l['st'] in FINISHED]
         if not gone:
             return 0
-        self.cleared.update(l['k'] for l in gone)
+        for l in gone:
+            self.cleared.update(keys_of(l))
         self.listings = [l for l in self.listings if l['st'] not in FINISHED]
         self.rev += 1
         self._save()
@@ -269,10 +327,11 @@ class AhBook:
     def remove(self, k):
         """Drops one listing from the list (it doesn't come back if the game
         shows it again). True if it was there."""
-        if self._find(k) is None:
+        l = self._find(k)
+        if l is None:
             return False
-        self.cleared.add(k)
-        self.listings = [l for l in self.listings if l['k'] != k]
+        self.cleared.update(keys_of(l))
+        self.listings = [x for x in self.listings if x is not l]
         self.rev += 1
         self._save()
         return True
@@ -283,23 +342,34 @@ class AhBook:
 
     @_locked
     def ffxiah_sold(self, l, sales, seller):
+        """Marks the listing sold if FFXIAH has a sale of yours that fits it:
+        at its price or more (a buyer's bid can be above the asking price, and
+        the seller gets the bid), at or after the time it was listed. The
+        earliest such sale counts, and a sale already matched to another
+        listing of the same item isn't used again."""
         me = (seller or '').lower()
-        for s in sales or []:
-            if s.get('seller', '').lower() == me and s.get('price') == l['p'] and (s.get('at') or 0) >= (l.get('t') or 0) - 120:
-                if self._sold(l, 'FFXIAH'):
-                    l['at'] = s.get('at')
-                    l['buyer'] = s.get('buyer')
-                    self.rev += 1
-                    self._save()
-                return True
-        return False
+        taken = {(o.get('at'), o.get('buyer')) for o in self.listings
+                 if o is not l and o.get('it') == l.get('it') and o.get('how') == 'FFXIAH'}
+        fits = [s for s in sales or []
+                if (s.get('seller') or '').lower() == me and _num(s.get('price')) and _num(l.get('p'))
+                and s['price'] >= l['p'] and (s.get('at') or 0) >= (l.get('t') or 0) - 120
+                and (s.get('at'), s.get('buyer')) not in taken]
+        if not fits:
+            return False
+        s = min(fits, key=lambda x: x.get('at') or 0)
+        if self._sold(l, 'FFXIAH'):
+            l['at'] = s.get('at')
+            l['buyer'] = s.get('buyer')
+            self.rev += 1
+            self._save()
+        return True
 
 
 def check_ffxiah(book, todo, seller):
     """Looks on FFXIAH for these listings (still up). Returns (sold found, error or None).
     Blocks: call it off the Tk thread."""
     found = 0
-    for l in todo:
+    for l in sorted(todo, key=lambda x: x.get('t') or 0):      # oldest listing first: it gets the earliest sale
         try:
             r = ffxiah.fetch(l['it'], stack=(l.get('n') or 1) > 1)
         except ffxiah.FfxiahError as e:
@@ -343,7 +413,7 @@ class AhListingsView(tk.Frame):
         tk.Label(self, text='From the game when you list an item or open Sales status at an Auction House counter, '
                             'and from your delivery box. Refresh (or opening this page) also looks for your sales on '
                             'FFXIAH. ' + ffxiah.CREDIT + '.', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8),
-                 anchor='w', justify='left', wraplength=620).pack(fill='x', padx=10, pady=(6, 10))
+                 anchor='w', justify='left', wraplength=fontsize.px(620)).pack(fill='x', padx=10, pady=(6, 10))
         self._sig = None
         self._checking = False
         self.refresh()

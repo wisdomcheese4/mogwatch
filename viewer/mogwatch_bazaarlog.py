@@ -23,6 +23,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_fontsize as fontsize
 
 SETTING = 'bazaarLog'
 KEEP = 500
@@ -180,7 +181,7 @@ class BazaarView(tk.Frame):
                             "put items in from Inventory: right-click > Bazaar...). Sold: from the game's notice "
                             'when something sells; the price is the one you set.',
                  bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
-                 justify='left', wraplength=600).pack(fill='x', padx=10, pady=(6, 10))
+                 justify='left', wraplength=fontsize.px(600)).pack(fill='x', padx=10, pady=(6, 10))
         self._rows = {}             # tree row -> For sale row
         self._sig = None
         self.refresh()

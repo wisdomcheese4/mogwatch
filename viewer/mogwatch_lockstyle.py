@@ -23,6 +23,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_fade as fade
+import mogwatch_fontsize as fontsize
 
 MAX_NAME = 30
 MAX_SETS = 200
@@ -281,7 +282,7 @@ class LockstyleDialog(tk.Toplevel):
         self.resizable(False, False)
         self.transient(master)
         lab = dict(bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 9))
-        muted = dict(bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9), justify='left', wraplength=420)
+        muted = dict(bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9), justify='left', wraplength=fontsize.px(420))
 
         tk.Label(self, text='SAVE WHAT YOU\'RE WEARING', bg=th['BG'], fg=th['GOLD_LIGHT'],
                  font=(th['FONT'], 9, 'bold')).pack(anchor='w', padx=12, pady=(12, 2))
@@ -328,7 +329,7 @@ class LockstyleDialog(tk.Toplevel):
         ttk.Button(buttons, text='Delete', command=self.delete).pack(side='left')
         ttk.Button(buttons, text='Close', command=self.destroy).pack(side='right')
         self.msg = tk.Label(self, text='', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
-                            justify='left', wraplength=420)
+                            justify='left', wraplength=fontsize.px(420))
         self.msg.pack(fill='x', padx=12, pady=(4, 10))
         self._fill()
         self._tick()

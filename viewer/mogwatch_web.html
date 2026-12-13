@@ -171,6 +171,7 @@ body.show-bts #battle .ts { display: inline; }
 .mrow .ahl-rm { margin-top: 6px; align-self: flex-start; }
 .mk-tabs { display: flex; gap: 6px; margin: 4px 0; } .mk-tabs button.on { border-color: var(--gold); color: var(--gold-l); }
 .mk-credit { color: var(--muted); font-size: 11px; margin-top: 4px; }
+.mk-stock { color: var(--text); font-size: 13px; margin: 4px 0 2px; }
 .tr-ah { margin-top: 6px; }
 .xtotals { color: var(--gold-l); font-size: 13px; margin: 4px 2px; }
 .search-row { display: flex; gap: 6px; flex: none; }
@@ -266,6 +267,9 @@ button.toss { color: #ffb0b0; border-color: #8a3a3a; }
 .ws-row { display: flex; gap: 10px; padding: 6px 8px; border-bottom: 1px solid rgba(59,77,128,.45); font-size: 15px; }
 .ws-row .n { flex: 1; } .ws-row .l { color: var(--muted); font-size: 13px; } .ws-row .d { color: var(--gold-l); min-width: 46px; text-align: right; }
 .ws-row.enemy .n { color: #ff8080; }
+.fs-note { font-size: 13px; margin-top: 4px; }
+#s-sc .doing { color: #d9c2ff; font-weight: bold; font-size: 13px; }
+.ws-row .hx { color: var(--muted); font-size: 12px; margin-left: 8px; }
 #sheet input.ws-q { font-size: 15px; letter-spacing: 0; }
 /* the tablet front page (mogwatch_web_home.js) */
 #home { display: none; }
@@ -757,6 +761,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
     <label class="check"><input type="checkbox" data-show="pc"><span class="dotkey" style="background:#3d7bff"></span>Players</label>
     <label class="check"><input type="checkbox" data-show="party"><span class="dotkey" style="background:#7fd8ff"></span>Party / trusts</label>
     <label class="check"><input type="checkbox" data-show="ws"><span class="ring" style="border-color:#ffd54f"></span>Widescan</label>
+    <label class="check"><input type="checkbox" data-show="hex">Hex ID <span class="muted">(widescan list and tapped dots)</span></label>
     <label class="check"><input type="checkbox" id="o-auto">Switch map floors automatically</label>
     <div class="label" style="margin-top:10px">Times</div>
     <label class="check"><input type="checkbox" id="o-12h">12-hour times in chat and the battle log</label>
@@ -811,6 +816,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/roecat.js"></script>
 <script src="/roefiling.js"></script>
 <script src="/roehide.js"></script>
+<script src="/fontsize.js"></script>
 <script src="/fights.js"></script>
 <script src="/temp.js"></script>
 <script src="/mhmove.js"></script>
@@ -1611,7 +1617,7 @@ function renderTargetExtras() {
   $('#t-sc').textContent = ''; if (full) $('#t-sc').appendChild(full);
   var strip = $('#s-sc'); strip.textContent = '';
   if (small) strip.appendChild(small);
-  else if (doing) strip.appendChild(el('div', null, d.textContent)).style.cssText = 'color:#d9c2ff;font-weight:bold;font-size:13px';
+  else if (doing) strip.appendChild(el('div', 'doing', d.textContent));
 }
 var slowTick = 0;
 setInterval(function () {
@@ -1729,6 +1735,7 @@ initBazaar();   // Bazaar: For sale, Sold, Bazaar… on items (mogwatch_web_baza
 initRoe();      // RoE > Records of Eminence (mogwatch_web_roe.js)
 initRoeFiling(); // ...tidied: limited-time first, Vanabout hidden when off (mogwatch_web_roefiling.js)
 initRoeHide();   // ...and Hide done (mogwatch_web_roehide.js)
+initFontSize();  // Settings > Text size (mogwatch_web_fontsize.js)
 initFights();    // Damage meter: saved fights by mob and Export (mogwatch_web_fights.js)
 initSort();     // the Sort Bag button (mogwatch_web_sort.js)
 
@@ -2328,7 +2335,7 @@ function draw(now) {
       var q = P(e.x, e.y), isT = e.i != null && e.i === targetIdx, w = watchMatches(e.n);
       if (w) circle(q[0], q[1], watchR, null, WATCH, 2);
       circle(q[0], q[1], 4, null, isT ? TARGET : (WS_KIND[e.k] || DOT.npc), 2, dash);
-      var t = (w ? '★ ' : '') + (e.n || '?') + (e.l > 0 ? '  Lv.' + e.l : '') + '  (scanned ' + fmtAge(age) + ' ago)';
+      var t = (w ? '★ ' : '') + (e.n || '?') + (wsHexOn(e.i) ? '  ' + wsHexOn(e.i) : '') + (e.l > 0 ? '  Lv.' + e.l : '') + '  (scanned ' + fmtAge(age) + ' ago)';
       drawn.push([q[0], q[1], t]);
     });
   }
@@ -2358,6 +2365,7 @@ function draw(now) {
     }
     circle(q[0], q[1], r, fill, stroke, width);
     var t = (w ? '★ ' : '') + (d.n || '?');
+    if (d.t === 'mob' && wsHexOn(d.i)) t += '  ' + wsHexOn(d.i);    // the hex ID, like 0C7, while Hex ID is ticked
     if (d.t === 'mob' && num(d.h)) t += '  ' + d.h + '%';
     if (isT) t += '  (target)';
     drawn.push([q[0], q[1], t]);
@@ -2397,7 +2405,7 @@ function draw(now) {
       }
     }
     circle(q[0], q[1], 5.5, MY_CHAR, '#ffffff', 2);
-    ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillStyle = MY_CHAR; ctx.textBaseline = 'middle';
+    ctx.font = 'bold ' + Math.round(12 * FS) + 'px system-ui, sans-serif'; ctx.fillStyle = MY_CHAR; ctx.textBaseline = 'middle';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(11,21,48,.85)';
     ctx.strokeText(c.n || '?', q[0] + 9, q[1] - 9); ctx.fillText(c.n || '?', q[0] + 9, q[1] - 9);
     drawn.push([q[0], q[1], (c.n || '?') + '  (your character' + (c.job ? ', ' + c.job : '') + ')']);

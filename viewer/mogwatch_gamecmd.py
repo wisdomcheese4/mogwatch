@@ -28,6 +28,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_fade as fade
+import mogwatch_fontsize as fontsize
 
 TAG = 'MOGCMD1'
 SEP = '\x1f'
@@ -358,13 +359,13 @@ class GameCommandsDialog(tk.Toplevel):
         self.cmds = cmds
         self.on_change = on_change
         self.title('MogWatch - Game commands')
-        self.geometry('480x520')
-        self.minsize(420, 420)
+        self.geometry(fontsize.geometry(self, 480, 520))
+        self.minsize(*fontsize.size(self, 420, 420))
         self.configure(bg=THEME['BG'])
         _label(self, 'GAME COMMANDS', fg=THEME['MUTED'], size=9).pack(anchor='w', padx=14, pady=(12, 2))
         _label(self, 'Chat, equip gear, use items, answer party invites and set a lockstyle from this '
                'window and your phone. Each tap runs the normal slash command once, as if you typed it: '
-               'nothing repeats or runs by itself.', wraplength=440, justify='left').pack(anchor='w', padx=14)
+               'nothing repeats or runs by itself.', wraplength=fontsize.px(440), justify='left').pack(anchor='w', padx=14)
         self.on_var = tk.BooleanVar(value=cmds.enabled())
         tk.Checkbutton(self, text='Let MogWatch send commands to the game', variable=self.on_var,
                        bg=THEME['BG'], fg=THEME['GOLD_LIGHT'], selectcolor=THEME['PANEL_BG'],
@@ -390,7 +391,7 @@ class GameCommandsDialog(tk.Toplevel):
                        font=(THEME['FONT'], 8)).pack(side='left')
         _label(self, 'Safety: commands only come from this PC or your home network, and the game runs '
                'nothing without the PIN. To turn it off in the game: //mogwatch commands off',
-               fg=THEME['MUTED'], size=8, wraplength=440, justify='left').pack(anchor='w', padx=14)
+               fg=THEME['MUTED'], size=8, wraplength=fontsize.px(440), justify='left').pack(anchor='w', padx=14)
         self.msg = _label(self, '', size=9)
         self.msg.pack(anchor='w', padx=14, pady=(8, 0))
         btns = tk.Frame(self, bg=THEME['BG'])

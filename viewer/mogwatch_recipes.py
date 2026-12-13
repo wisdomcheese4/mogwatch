@@ -24,6 +24,7 @@ import mogwatch_ffxiah as ffxiah
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
 import mogwatch_itemnames as itemnames
+import mogwatch_fontsize as fontsize
 
 SPEC_RE = re.compile(r'^\d+:\d+(,\d+:\d+){0,7}$')
 
@@ -119,7 +120,7 @@ class RecipeView(tk.Frame):
         self.choose = ttk.Combobox(head, state='readonly', width=34)
         self.choose.bind('<<ComboboxSelected>>', lambda e: self._show())
         self.skill = tk.Label(self, text='', bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 9), anchor='w',
-                              justify='left', wraplength=620)
+                              justify='left', wraplength=fontsize.px(620))
         self.skill.pack(fill='x', padx=10)
         wrap = tk.Frame(self, bg=th['BG'])
         wrap.pack(fill='both', expand=True, padx=10, pady=(4, 0))
@@ -137,7 +138,7 @@ class RecipeView(tk.Frame):
                             'one synthesis, once, only with game commands on and everything in your inventory. Each '
                             'recipe needs one synthesis done by hand in game first, so MogWatch can learn the game\'s '
                             'check for it.', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
-                 justify='left', wraplength=620).pack(fill='x', padx=10, pady=(6, 10))
+                 justify='left', wraplength=fontsize.px(620)).pack(fill='x', padx=10, pady=(6, 10))
         payload = payload_for() or {}
         itemnames.note_payload(payload)
         self._waiting_names = False

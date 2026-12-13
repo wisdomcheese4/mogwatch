@@ -23,6 +23,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_fontsize as fontsize
 
 SETTING = 'synthLog'
 KEEP = 500
@@ -189,14 +190,14 @@ class SynthLogView(tk.Frame):
         tk.Label(self, text='SYNTH LOG', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9, 'bold'),
                  anchor='w').pack(fill='x', padx=10, pady=(10, 2))
         self.summary = tk.Label(self, text='', bg=th['BG'], fg=th['GOLD_LIGHT'], font=(th['FONT'], 9),
-                                anchor='w', justify='left', wraplength=600)
+                                anchor='w', justify='left', wraplength=fontsize.px(600))
         self.summary.pack(fill='x', padx=10, pady=(0, 6))
         self.list = rows.RowList(self, 'box')      # boxed in, like the phone (mogwatch_rows.py)
         self.list.pack(fill='both', expand=True, padx=10)
         tk.Label(self, text='Read from the game\'s synthesis results. Rates count this session\'s finished synths; '
                             'the history is kept for each character. Lost materials also show in the Counter.',
                  bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w', justify='left',
-                 wraplength=600).pack(fill='x', padx=10, pady=(6, 10))
+                 wraplength=fontsize.px(600)).pack(fill='x', padx=10, pady=(6, 10))
         self._sig = None
         self.refresh()
 

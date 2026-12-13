@@ -9,7 +9,7 @@ sales, AH listings) and its AH price sheet get their data from here:
         .get(path, query)       -> (status, body) or None (not one of these)
         .post(path, body)       -> (status, body) or None
 
-    GET  /api/ahprice?item=&stack=     last 10 FFXIAH sales on your server
+    GET  /api/ahprice?item=&stack=     last 10 FFXIAH sales on your server, and how many are up now
     GET  /api/recipes/search?q=        item names (Windower's item list)
     GET  /api/recipes/item?item=       the recipes that make it (FFXIAH)
     POST /api/have {char, ids}         ask the addon what's in your bags
@@ -111,7 +111,8 @@ class Market:
                 return 200, {'error': 'No prices: %s.' % e}
             sales = [s for s in r['sales'] if s.get('price')][:10]
             return 200, {'server': ffxiah.server_name(), 'sales': sales, 'at': r['at'], 'stack': itemnames.stack(item),
-                         'name': itemnames.name(item) or r.get('name') or ''}
+                         'name': itemnames.name(item) or r.get('name') or '', 'stock': r.get('stock'),
+                         'stockText': ffxiah.stock_text(r, one('stack') == '1')}
         if path == '/api/recipes/search':
             if not itemnames.ready():
                 itemnames.ensure()

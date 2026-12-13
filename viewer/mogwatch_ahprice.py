@@ -3,7 +3,8 @@
 Tap an item's "AH price" (its menu in the Inventory and Counter, the AH
 Price button next to Lot and Pass in the Treasure pool) to see its last 10
 Auction House sales on your server from FFXIAH: price, when, seller and
-buyer, single and stack for items that stack. Nothing is looked up until
+buyer, single and stack for items that stack, and how many are up for sale
+now (FFXIAH's Stock count, 1.9.0). Nothing is looked up until
 you tap; answers are kept for 15 minutes (mogwatch_ffxiah.py). With no
 server picked, a popup says where to pick one (Menu > AH price server).
 
@@ -22,6 +23,7 @@ import mogwatch_ffxiah as ffxiah
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
 import mogwatch_itemnames as itemnames
+import mogwatch_fontsize as fontsize
 
 SHOW = 10
 NO_SERVER = ('Pick your server first, so the prices are from your server.\n\n'
@@ -71,8 +73,8 @@ class PricePopup(tk.Toplevel):
         self.item_id, self.name = item_id, name or itemnames.name(item_id) or ('Item #%d' % item_id)
         self.configure(bg=th['BG'])
         self.title('MogWatch - AH price - %s' % self.name)
-        self.geometry('560x400')
-        self.minsize(420, 300)
+        self.geometry(fontsize.geometry(self, 560, 400))
+        self.minsize(*fontsize.size(self, 420, 300))
         top = tk.Frame(self, bg=th['BG'])
         top.pack(fill='x', padx=12, pady=(12, 4))
         tk.Label(top, text=self.name, bg=th['BG'], fg=th['GOLD_LIGHT'], font=(th['FONT'], 11, 'bold')).pack(side='left')
@@ -94,6 +96,9 @@ class PricePopup(tk.Toplevel):
             self.tab_buttons[1].pack_forget()       # doesn't stack
         self.median = tk.Label(tabs, text='', bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 9))
         self.median.pack(side='right')
+        # how many are up for sale now, from FFXIAH's Stock row (1.9.0)
+        self.stock_label = tk.Label(self, text='', bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 9), anchor='w')
+        self.stock_label.pack(fill='x', padx=12, pady=(0, 4))
         wrap = tk.Frame(self, bg=th['BG'])
         wrap.pack(fill='both', expand=True, padx=12)
         cols = (('price', 'Price', 90), ('when', 'When', 110), ('seller', 'Seller', 120), ('buyer', 'Buyer', 120))
@@ -127,6 +132,7 @@ class PricePopup(tk.Toplevel):
             return
         self.tree.set_rows([])
         self.median.configure(text='')
+        self.stock_label.configure(text='')
         self.status.configure(text='Asking FFXIAH...')
         ffxiah.fetch_async(self, self.item_id, stack, lambda r, err, s=stack: self.fill(r, err) if s == self.stack.get()
                            else None)
@@ -134,8 +140,10 @@ class PricePopup(tk.Toplevel):
     def fill(self, result, error):
         self.tree.set_rows([])
         if error:
+            self.stock_label.configure(text='')
             self.status.configure(text='No prices: %s.' % error)
             return
+        self.stock_label.configure(text=ffxiah.stock_text(result, self.stack.get()))
         sales = [s for s in result['sales'] if s.get('price')][:SHOW]
         self.tree.set_rows([(ffxiah.gil(s['price']), ffxiah.when_text(s['at']), s['seller'], s['buyer']) for s in sales])
         self.median.configure(text=('Median of these: %s gil' % ffxiah.gil(
@@ -193,9 +201,10 @@ def attach_treasure(view, cmds, lot_w=56, lot_gap=6):
             c.tag_unbind(tag, seq)
         if not isinstance(item, int) or item <= 0:
             return
-        x = width - 10 - ((2 * (lot_w + lot_gap)) if cmds is not None and cmds.enabled() else 0)
-        c.create_rectangle(x - BUTTON_W, y, x, y + 22, fill=th['PANEL_BG'], outline=th['GOLD'], tags=(tag,))
-        c.create_text(x - BUTTON_W / 2, y + 11, text='AH Price', fill=th['GOLD_LIGHT'], font=(th['FONT'], 9, 'bold'),
+        bw, bh = fontsize.px(BUTTON_W), fontsize.px(22)         # grow with the font size, like Lot and Pass
+        x = width - 10 - (fontsize.px(2 * (lot_w + lot_gap)) if cmds is not None and cmds.enabled() else 0)
+        c.create_rectangle(x - bw, y, x, y + bh, fill=th['PANEL_BG'], outline=th['GOLD'], tags=(tag,))
+        c.create_text(x - bw / 2, y + bh / 2, text='AH Price', fill=th['GOLD_LIGHT'], font=(th['FONT'], 9, 'bold'),
                       tags=(tag,))
         name = entry.get('name')
         bound[tag] = [c.tag_bind(tag, '<Button-1>', lambda e, i=item, n=name: show(view, i, n)),
@@ -203,4 +212,4 @@ def attach_treasure(view, cmds, lot_w=56, lot_gap=6):
                       c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))]
 
     view.row_hook = hook
-    view.right_reserve = (view.right_reserve or 0) + BUTTON_W + GAP + (0 if view.right_reserve else 8)
+    view.right_reserve = (view.right_reserve or 0) + fontsize.px(BUTTON_W + GAP) + (0 if view.right_reserve else 8)

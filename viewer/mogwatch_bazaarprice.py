@@ -23,6 +23,7 @@ import mogwatch_bagmove as bagmove
 import mogwatch_dialogs as dialogs
 import mogwatch_favorites as favorites
 import mogwatch_gamecmd as gamecmd
+import mogwatch_fontsize as fontsize
 
 MAX_PRICE = 999999999
 PRICE_RE = re.compile(r'^\d{1,9}$')
@@ -166,12 +167,12 @@ class _Ask(tk.Toplevel):
         self.result = None
         what = '%s x%d' % (name, have) if have > 1 else name
         tk.Label(self, text=('Change the price of %s' if now else 'Put %s in your bazaar') % what, bg=th['BG'],
-                 fg=th['GOLD_LIGHT'], font=(th['FONT'], 11, 'bold'), wraplength=380,
+                 fg=th['GOLD_LIGHT'], font=(th['FONT'], 11, 'bold'), wraplength=fontsize.px(380),
                  justify='left').pack(anchor='w', padx=18, pady=(14, 2))
         note = 'Price for each one, in gil.'
         if bag_key != 'inventory':
             note += ' It goes to your inventory first (only your inventory can be in a bazaar).'
-        tk.Label(self, text=note, bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 10), wraplength=380,
+        tk.Label(self, text=note, bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 10), wraplength=fontsize.px(380),
                  justify='left').pack(anchor='w', padx=18)
         row = tk.Frame(self, bg=th['BG'])
         row.pack(fill='x', padx=18, pady=(10, 4))

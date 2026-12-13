@@ -16,6 +16,7 @@ from tkinter import ttk
 import mogwatch_dialogs as dialogs
 import mogwatch_fade as fade
 import mogwatch_gamecmd as gamecmd
+import mogwatch_fontsize as fontsize
 
 GEOMETRY_RE = re.compile(r'^(\d{2,5})x(\d{2,5})([+-]-?\d{1,6})([+-]-?\d{1,6})$')
 
@@ -182,7 +183,7 @@ class LayoutsDialog(tk.Toplevel):
                  font=(th['FONT'], 9, 'bold')).pack(anchor='w', padx=12, pady=(12, 2))
         tk.Label(self, text='Which pages are popped out into their own windows, and where each window is. '
                  'Save the ones you have open now under a name, and open it again later.',
-                 bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9), justify='left', wraplength=380).pack(
+                 bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9), justify='left', wraplength=fontsize.px(380)).pack(
             anchor='w', padx=12)
         self.restore = tk.BooleanVar(value=bool(layouts.load().get('popoutRestore', True)))
         tk.Checkbutton(self, text='Reopen my pop-outs as they were when MogWatch starts', variable=self.restore,

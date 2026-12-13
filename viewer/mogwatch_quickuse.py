@@ -20,6 +20,7 @@ import mogwatch_gamecmd as gamecmd
 import mogwatch_multi as multi
 import mogwatch_quicksets as quicksets
 import mogwatch_tempitems as tempitems
+import mogwatch_fontsize as fontsize
 
 LOW_AT = 3          # this many or fewer left counts as "only a few"
 MAX_ITEMS = 40
@@ -241,7 +242,7 @@ class QuickUseView(tk.Frame):
         if not rows:
             tk.Label(self.list, text='Your quick use list is empty. In Loot → Inventory, right-click food, medicine '
                      'or a warp ring and choose "Add to quick use".', bg=th['BG'], fg=th['MUTED'],
-                     font=(th['FONT'], 9), wraplength=420, justify='left').pack(anchor='w', pady=6)
+                     font=(th['FONT'], 9), wraplength=fontsize.px(420), justify='left').pack(anchor='w', pady=6)
             return
         on = self.cmds.enabled()
         have, out = quicksets.split_stock(rows)      # none left: at the bottom, grayed (Out of Stock)

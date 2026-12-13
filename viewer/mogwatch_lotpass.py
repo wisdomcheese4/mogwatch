@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
+import mogwatch_fontsize as fontsize
 
 
 def check(args):
@@ -90,15 +91,16 @@ def attach(view, cmds, current_char, open_settings, my_name):
             return
         mine = my_choice(entry, my_name())
         x = width - 10
+        bw, bh, gap = fontsize.px(BUTTON_W), fontsize.px(22), fontsize.px(GAP)     # grow with the font size
         for action, label in (('pass', 'Pass'), ('lot', 'Lot')):
             done = mine == action or (action == 'lot' and mine == 'pass')
             fill = th['PANEL_BG'] if not done else th['BG']
             fg = th['GOLD_LIGHT'] if not done else th['MUTED']
             tag = 'lp_%s_%d' % (action, entry['slot'])
             unbind(c, tag)
-            c.create_rectangle(x - BUTTON_W, y, x, y + 22, fill=fill, outline=th['GOLD'] if not done else th['MUTED'],
+            c.create_rectangle(x - bw, y, x, y + bh, fill=fill, outline=th['GOLD'] if not done else th['MUTED'],
                                tags=(tag,))
-            c.create_text(x - BUTTON_W / 2, y + 11, text={'lot': 'Lotted', 'pass': 'Passed'}[action] if mine == action else label,
+            c.create_text(x - bw / 2, y + bh / 2, text={'lot': 'Lotted', 'pass': 'Passed'}[action] if mine == action else label,
                           fill=fg, font=(th['FONT'], 9, 'bold'), tags=(tag,))
             if not done:
                 name = entry.get('name') or 'that item'
@@ -107,9 +109,9 @@ def attach(view, cmds, current_char, open_settings, my_name):
                                send(a, str(s), '%s on %s' % (a, n))),
                     c.tag_bind(tag, '<Enter>', lambda e: c.configure(cursor='hand2')),
                     c.tag_bind(tag, '<Leave>', lambda e: c.configure(cursor=''))]
-            x -= BUTTON_W + GAP
+            x -= bw + gap
 
     view.row_hook = row_hook
-    view.right_reserve = 2 * BUTTON_W + GAP + 8
+    view.right_reserve = fontsize.px(2 * BUTTON_W + GAP) + 8
     view.extra_sig = lambda: (state['on'], my_name())
     return bar

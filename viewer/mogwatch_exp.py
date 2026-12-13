@@ -19,6 +19,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_fontsize as fontsize
 
 KEYS = (('exp', 'Experience points'), ('lp', 'Limit points'), ('merits', 'Merit points earned'),
         ('cp', 'Capacity points'), ('jp', 'Job points earned'))
@@ -132,7 +133,7 @@ class ExpView(tk.Frame):
                                anchor='w', justify='left')
         self.totals.pack(fill='x', padx=10, pady=(8, 0))
         self.note = tk.Label(self, text='', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
-                             justify='left', wraplength=520)
+                             justify='left', wraplength=fontsize.px(520))
         self.note.pack(fill='x', padx=10, pady=(4, 10))
         self._sig = None
         self.refresh(force=True)

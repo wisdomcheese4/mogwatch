@@ -4,13 +4,21 @@
 // Widescan asks the game for one widescan, like its own Widescan menu. It's a
 // game command (PIN, local network only), and it never scans again by
 // itself. The results show on the map as rings, and in a list (List button):
-// name, level and how far away, nearest first. The list also shows scans you
+// name, hex ID, level and how far away, nearest first. The list also shows scans you
 // do in the game yourself.
 //
 // Only functions and plain values at load time: the page calls initScan()
 // once its own helpers exist.
 
 var WS_KINDS = { 0: '', 1: '', 2: 'enemy' };
+// A mob's hex ID as players write it: its zone index in hex, like 0C7 ('' when unknown).
+function wsHex(i) {
+  if (typeof i !== 'number' || i < 0 || i % 1) return '';
+  var h = i.toString(16).toUpperCase();
+  return h.length < 3 ? ('00' + h).slice(-3) : h;
+}
+// Only while Hex ID is ticked (Settings > Map: show), as on the PC. Suggested by Quetzalcoatl.Mrsnafu.
+function wsHexOn(i) { return prefs.show.hex ? wsHex(i) : ''; }
 var wsAsked = 0;
 function wsRows(q) {
   var p = S.payload || {}, ws = p.widescan, me = p.player || {};
@@ -19,7 +27,7 @@ function wsRows(q) {
   var out = ((ws && ws.d) || []).filter(function (e) { return e && (!q || String(e.n || '?').toLowerCase().indexOf(q) >= 0); })
     .map(function (e) {
       var d = mx !== null && typeof e.x === 'number' ? Math.hypot(e.x - mx, e.y - my) : null;
-      return { n: String(e.n || '?'), l: e.l > 0 ? e.l : '', d: d, k: WS_KINDS[e.k] || '' };
+      return { n: String(e.n || '?'), h: wsHexOn(e.i), l: e.l > 0 ? e.l : '', d: d, k: WS_KINDS[e.k] || '' };
     });
   out.sort(function (a, b) { return (a.d === null) - (b.d === null) || (a.d || 0) - (b.d || 0) || (a.n < b.n ? -1 : 1); });
   return out;
@@ -33,13 +41,15 @@ function wsFill() {
   var age = ws && typeof ws.s === 'number' ? ws.s : null;
   head.textContent = ws ? 'Widescan · ' + (ws.d || []).length + ' found · ' + (age < 60 ? age + 's' : Math.floor(age / 60) + 'm') + ' ago'
     : (performance.now() - wsAsked < 10000 ? 'Widescan · scanning…' : 'Widescan');
-  var sig = JSON.stringify([rows.map(function (r) { return [r.n, r.l, r.d === null ? null : Math.round(r.d)]; }), !!ws]);
+  var sig = JSON.stringify([rows.map(function (r) { return [r.n, r.h, r.l, r.d === null ? null : Math.round(r.d)]; }), !!ws]);
   if (sig === wsSig) return;
   wsSig = sig; list.textContent = '';
   if (!ws) list.appendChild(el('div', 'muted', 'No widescan results. Press Widescan (or scan in the game).'));
   rows.forEach(function (r) {
     var row = el('div', 'ws-row' + (r.k ? ' ' + r.k : ''));
-    row.appendChild(el('span', 'n', r.n)); row.appendChild(el('span', 'l', r.l ? 'Lv.' + r.l : ''));
+    var n = row.appendChild(el('span', 'n', r.n));
+    if (r.h) n.appendChild(el('span', 'hx', r.h));    // the hex ID, just after the name
+    row.appendChild(el('span', 'l', r.l ? 'Lv.' + r.l : ''));
     row.appendChild(el('span', 'd', r.d === null ? '' : Math.round(r.d) + ' y'));
     list.appendChild(row);
   });

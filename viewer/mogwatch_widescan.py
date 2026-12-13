@@ -2,7 +2,7 @@
 
 Press Widescan and the game does one widescan, the same as its own Widescan
 menu (addon: modules/widescancmd.lua). The results show on the map as rings
-(as before), and in a list over the map (press List): name, level and how far away,
+(as before), and in a list over the map (press List): name, hex ID, level and how far away,
 nearest first, with a box to narrow it down by name. It never scans again on its own. Sending the scan is a
 game command (needs game commands on and the PIN); the list also shows
 scans you do in the game yourself.
@@ -14,11 +14,16 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows_ui
+import mogwatch_fontsize as fontsize
+import mogwatch_hexid as hexid
 
 gamecmd.EXTRA_CHECKS['widescan'] = lambda args: None
 
 KINDS = {0: 'Other', 1: 'Friendly', 2: 'Enemy'}
 ENEMY = '#ff8080'           # enemies' names in the list
+
+
+hex_id = hexid.hex_id      # a mob's hex ID, like 0C7 (mogwatch_hexid.py)
 
 
 def rows(ws, me, query=''):
@@ -48,7 +53,7 @@ def message_line(map_view):
     if line is not None:
         return line
     top = map_view.options_btn.master
-    row = tk.Frame(top.master, bg=gamecmd.THEME['BG'], height=16)
+    row = tk.Frame(top.master, bg=gamecmd.THEME['BG'], height=fontsize.px(16))
     row.pack(fill='x', padx=8, pady=(0, 2), after=top)
     row.pack_propagate(False)      # the same height empty or not: the map doesn't move either
     line = gamecmd.ResultLabel(row, None)
@@ -77,12 +82,12 @@ def attach(map_view, cmds, current_char, open_settings):
     find.pack(fill='x', padx=6, pady=(0, 4))
     # Listed like the phone: the name (enemies in red), the level, and how
     # far away at the right, with a thin line under each.
-    tree = rows_ui.RowList(panel, 'line', width=240)
-    tree.canvas.configure(height=270)
+    tree = rows_ui.RowList(panel, 'line', width=fontsize.px(240))
+    tree.canvas.configure(height=fontsize.px(270))
     tree.pack(fill='both', expand=True, padx=6, pady=(0, 6))
     panel.widescan_list = tree
     note = tk.Label(panel, text='', bg=th['PANEL_BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
-                    justify='left', wraplength=230)
+                    justify='left', wraplength=fontsize.px(230))
     note.pack(fill='x', padx=6, pady=(0, 4))
     found = []
 
@@ -100,10 +105,13 @@ def attach(map_view, cmds, current_char, open_settings):
             return
         ws, me = state['ws'], state['me']
         found[:] = rows(ws, me, query.get())
-        sig = (repr([(r[0], r[1], None if r[2] is None else int(r[2])) for r in found]), query.get())
+        sig = (repr([(r[0], r[4].get('i'), r[1], None if r[2] is None else int(r[2])) for r in found]), query.get(),
+               hexid.enabled())
         if sig != state['sig']:
             state['sig'] = sig
-            tree.set_rows([{'key': str(i), 'name': name, 'kind': kind,
+            # a little wider while hex IDs show, so names keep their room
+            tree.canvas.configure(width=fontsize.px(280 if hexid.enabled() else 240))
+            tree.set_rows([{'key': str(i), 'name': name, 'kind': kind, 'after': hexid.label(_e.get('i')),     # only while Hex ID is ticked
                             'name_color': ENEMY if kind == 'Enemy' else None,
                             'tail': 'Lv %s' % lvl if lvl else '',
                             'right': '' if dist is None else '%d y' % dist}
@@ -120,6 +128,7 @@ def attach(map_view, cmds, current_char, open_settings):
                                                                      '%dm' % (age // 60)))
             note.config(text='Nearest first. The rings on the map show where each one was when scanned.')
 
+    hexid.on_change(panel, fill)        # ticking Hex ID on the map shows or hides the IDs here
     cb = query.trace_add('write', lambda *a: fill())
     # the trace's callback is kept by Tcl, not the page: drop it with the page, or a closed window stays in memory
     panel.bind('<Destroy>', lambda e, v=query, cb=cb: v.trace_remove('write', cb) if e.widget is panel else None,
