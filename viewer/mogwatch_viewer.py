@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.9.0'
+MOGWATCH_VERSION = '1.9.1'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -115,6 +115,7 @@ import mogwatch_roefiling  # noqa: F401  (limited-time first, Vanabout hidden wh
 import mogwatch_currencymenu as currencymenu
 import mogwatch_widescan as widescan
 import mogwatch_hexid as hexid
+import mogwatch_perfnotes as perfnotes
 import mogwatch_partymap as partymap
 import mogwatch_burstcolors as burstcolors
 import mogwatch_smoothmove as smoothmove
@@ -5555,6 +5556,8 @@ class ViewerApp:
                                       command=self.front.toggle)
         self.app_menu.add_command(label='Pop-out layouts...', command=self._show_layouts)
         self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
+        self.slow_notes = perfnotes.SlowNotes()          # the addon's slow-update notes (1.9.1)
+        perfnotes.install_menu(self, self.app_menu, self.slow_notes)
         self.app_menu.add_separator()
         self.app_menu.add_command(label='Report a bug...', command=lambda: self._open_feedback('bug'))
         self.app_menu.add_command(label='Suggest a change...', command=lambda: self._open_feedback('idea'))
@@ -6443,6 +6446,8 @@ class ViewerApp:
         if isinstance(payload.get('ffxiPath'), str) and payload['ffxiPath']:
             self._ffxi_path = payload['ffxiPath']
         self.game_cmds.feed(char.key, payload.get('gameCmd'))
+        if payload.get('perf'):         # slow updates: Menu > Slow updates, not the game's chat log
+            self.slow_notes.feed(payload.get('charName') or getattr(char, 'name', ''), payload.get('perf'))
         if self._tellbook(char.key).feed(payload.get('chat'), count_unread=True):
             self._update_chat_badge()
         gone = self.roster.prune()

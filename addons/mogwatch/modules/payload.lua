@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.9.0', run = function(mw) setfenv(1, mw)
+return { version = '1.9.1', run = function(mw) setfenv(1, mw)
 -- How long each part of the last status frame took, so a slow frame can
 -- say what was slow (see the prerender handler in mainloop.lua).
 send_parts = {}
@@ -88,7 +88,7 @@ local function build_status()
         stats = warmed_up and timed('gear stats', gearstats.frame) or nil,
         partyMembers = { playerData },
         target = warmed_up and timed('target', build_target, playerX, playerY) or nil,
-        mapDots = warmed_up and timed('map dots', map_dots_for_frame, playerX, playerY, info.zone) or nil,
+        mapDots = warmed_up and timed('map dots', map_dots_for_frame, playerX, playerY, info.zone, player.id) or nil,
         widescan = warmed_up and build_widescan() or nil,
         wsTrack = warmed_up and build_widescan_track() or nil,
         partyMarks = warmed_up and build_party_markers(playerX, playerY) or nil,
@@ -123,6 +123,8 @@ local function build_status()
         ahl = ah_listings.frame(),
         -- Saved fights for the damage meter: mob levels from /check and defeats (fights.lua).
         fgt = fight_log.frame(),
+        -- Slow updates (over 50 ms), for the app's Menu > Slow updates (perfnotes.lua).
+        perf = perf_notes.frame(),
         addonPath = windower.addon_path,
         ffxiPath = windower.ffxi_path,  -- the game's folder: the app reads item icons from its files
         addonVersion = _addon.version,
@@ -146,6 +148,7 @@ local function build_status()
         -- get_party() also reads live entity memory for each member -
         -- same reasoning as get_mob_by_target above.
         local party = timed('party', windower.ffxi.get_party)
+        dot_scan.party = party          -- the map dots tell your party's claims apart with it (dotscan.lua)
         if party then
             for idx = 1, 5 do
                 local memberData = build_party_member(party['p' .. idx])

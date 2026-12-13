@@ -45,6 +45,7 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **Asura.Hinox** (FFXIAH): saved pop-out layouts, a front page you lay out yourself, and asking about the font size.
 - **Quetzalcoatl.Mrsnafu**: Hide done on Records of Eminence, and hex IDs in the widescan list and on the map.
 - **Fenrir.Brimstonefox**: the damage meter's saved fights by mob and Export.
+- **Shiva.Paulu** (FFXIAH): reporting the slow-update messages in the chat log, which led to Menu > Slow updates and the lighter map dots in 1.9.1.
 
 ## Game data
 - **BG-Wiki**: how Helix and Kaustra tick (how often, how much, the caps, and Modus Veritas), for the damage meter's estimates of the damage the game doesn't print.

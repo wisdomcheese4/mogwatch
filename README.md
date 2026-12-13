@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-191">New in 1.9.1</a> ·
   <a href="#new-in-190">New in 1.9.0</a> ·
   <a href="#new-in-180">New in 1.8.0</a> ·
   <a href="#new-in-170">New in 1.7.0</a> ·
@@ -29,6 +30,18 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.9.1
+
+A bug fix release: no more slow-update messages in the game's chat log, and the map dots are much lighter on the game in crowded areas and on slower PCs. Thank you to **Shiva.Paulu** on FFXIAH for reporting it.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch, then reload the addon in game (`//lua reload mogwatch`).
+
+### Bug fixes
+- **Slow-update messages:** MogWatch no longer prints "a status update took N ms" or "handling the app's commands took N ms" in the game's chat log. Those notes now go to the app, under **Menu → Slow updates...** (it shows how many once there are some): newest first, with the time, how long it took and the slowest parts. No popup, and nothing on the pages. Kept for the session only, with a **Clear** button.
+- **Map dots:** reading everyone and everything nearby for the map could hold the game up for 40 ms or more at a time in a crowded zone or on a slower PC. MogWatch now reads a few at a time each frame (at most about 1.5 ms a frame), reuses what it already has instead of making new tables, and checks far-off and empty spots less often. The map shows the same dots as before; in a very crowded zone a dot can be up to about a second behind (the app glides them as before), and a mob that pops near you shows up within about a second.
 
 ---
 
@@ -1351,6 +1364,7 @@ MogWatch builds on a lot of community work:
 - **Item icons:** reading each item's icon straight from the game's own files is an idea from the **equipviewer** addon (by **Tako and Rubenator**); MogWatch's reader is its own code. If the game files can't be read, MogWatch uses the icons from the **LootPopup** addon (also by wisdomcheese4) when it's installed.
 - **Saved pop-out layouts, the front page and the font size:** ideas from **Asura.Hinox** on FFXIAH.
 - **RoE Hide done and widescan hex IDs:** asked for on the forums by **Quetzalcoatl.Mrsnafu**.
+- **Slow updates and lighter map dots (1.9.1):** reported on FFXIAH by **Shiva.Paulu**.
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
