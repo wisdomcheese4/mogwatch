@@ -2,6 +2,7 @@
 
 ## MogWatch
 - **MogWatch** (the Windower addon and the companion viewer) and **Counter** (item/gil tracker, now merged into MogWatch): **wisdomcheese4**
+- License: GNU General Public License v3.0 from 1.10.0 on (see `LICENSE`), since MogWatch ships the GPL-3.0 mob data below. Parts from others keep their own notices (Ivaar's skillchains table: BSD; LuaSocket: MIT).
 
 ## Maps
 The map images MogWatch displays are not part of MogWatch. They come from the community map pack:
@@ -32,10 +33,11 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **Checkparam** by **from20020516 and Kigen**: the Player panel's gear stats (adding up stats from the descriptions of the gear you have on).
 - **skillchains** by **Ivaar**: the skillchain helper (window timer and which weapon skills close it). Its trust and pet skill data is built into MogWatch (see Skillchain data below).
 - **targetinfo** by **Arcon**: showing what your target is casting or readying.
-- **Treasury** by **Ihina**: the Sort Bag button (asking the game for its own sort, with MogWatch's own code).
+- **Treasury** by **Ihina**: the Sort Bag button (asking the game for its own sort, with MogWatch's own code), and lists of items to lot, pass or drop, which MogWatch's auto loot / pass and auto toss lists follow (1.10.0, its own code).
 - **roe** by **Cair**: Accept and Cancel for Records of Eminence objectives (that addon does it with typed commands; MogWatch's are one tap each, sent once, with its own code).
 - **pointwatch** by **Byrth**: the EXP tracker (experience, limit, merit, capacity, job and exemplar points per hour), and which game messages carry exemplar points.
 - **Equipviewer** by **Tako and Rubenator**: showing item icons by reading them straight from the game's own files (MogWatch's reader of the item files is its own code).
+- **AAEV** ("Auto Attacks Easily Visualized") by **darkwaffle**: Live hits (1.10.0), a live bar chart of your own hits, with heals given to the enemy in their own color.
 - **craft** by **Mojo** (README by **Snaps**; its recipes are from BG-Wiki): which fields of the game's synthesis request a synthesis uses. MogWatch's Synth button is its own code: it learns the request's check from a synthesis you do yourself, rather than using craft's.
 
 ## Prices, sales and recipes
@@ -45,9 +47,12 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **Asura.Hinox** (FFXIAH): saved pop-out layouts, a front page you lay out yourself, and asking about the font size.
 - **Quetzalcoatl.Mrsnafu**: Hide done on Records of Eminence, and hex IDs in the widescan list and on the map.
 - **Fenrir.Brimstonefox**: the damage meter's saved fights by mob and Export.
+- **Row75** (GitHub issue #1): auto loot and auto pass lists with saved sets (1.10.0).
+- **macy85** (FFXIAH): live damage numbers with a clear alert when your attack heals the enemy (Live hits, 1.10.0).
 - **Shiva.Paulu** (FFXIAH): reporting the slow-update messages in the chat log, which led to Menu > Slow updates and the lighter map dots in 1.9.1.
 
 ## Game data
+- **LandSandBoat** (https://github.com/LandSandBoat/server, GPL-3.0): the mob facts on the map and the target panel (1.10.0): each mob's family, level range, whether it's aggressive and links, how it detects you, elemental weaknesses and resistances, and status immunities, from its `data/ecosystems.yaml` and `data/zones/*/mobs.yaml`; and the experience table behind "too weak to aggro". MogWatch's own `tools/build_mobdata.py` turns them into `viewer/mogwatch_mobdata.json.gz` (LandSandBoat commit ab5e722). That file is derived from GPL-3.0 data and is shared under GPL-3.0 with the rest of MogWatch.
 - **BG-Wiki**: how Helix and Kaustra tick (how often, how much, the caps, and Modus Veritas), for the damage meter's estimates of the damage the game doesn't print.
 
 ## Item icons

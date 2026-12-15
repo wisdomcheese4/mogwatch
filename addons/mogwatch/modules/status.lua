@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.9.1', run = function(mw) setfenv(1, mw)
+return { version = '1.10.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Game state -> status payload
 --
@@ -447,6 +447,7 @@ function build_target(player_x, player_y)
     return {
         name = mob.name,
         index = mob.index,
+        id = mob.id,                  -- entity ID: the app's mob facts (1.10.0)
         hpp = mob.hpp or 0,
         distance = distance,
         isNpc = mob.is_npc and true or false,

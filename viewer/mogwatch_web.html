@@ -519,6 +519,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
         <div class="label">Target</div>
         <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="name" id="t-name" style="font-size:17px">(no target)</span><span class="muted" id="t-dist"></span></div>
         <div class="bar" id="t-hp" style="--c:var(--bad)"><div class="fill"></div><span></span></div>
+        <div id="t-mob" hidden></div>
         <div id="t-doing" hidden></div>
         <div id="t-debuffs" hidden></div>
         <div id="t-sc"></div>
@@ -617,12 +618,14 @@ mark.hit.cur { background: #f0c040; color: #000; }
         <section class="pane" id="tab-treasure">
           <div class="row"><span class="label" style="margin:0">Treasure pool</span><span class="muted" id="tr-count" style="font-size:12px;flex:1"></span></div>
           <div class="row cmd-only tr-all"><button class="small" id="tr-lotall">Lot all</button><button class="small" id="tr-passall">Pass all</button></div>
+          <div class="row" id="auto-loot-row"></div>
           <div class="cmd-msg"></div>
           <div id="treasure"><div class="muted">Waiting for the game…</div></div>
         </section>
 
         <section class="pane" id="tab-inventory">
           <div class="row"><span class="label" style="margin:0">Inventory</span><span class="muted" id="inv-gil" style="flex:1;text-align:right"></span></div>
+          <div class="row" id="auto-toss-row"></div>
           <div class="searchbar"><input id="inv-q" type="search" placeholder="Search all bags" enterkeyhint="search" autocapitalize="off" autocomplete="off">
             <button id="inv-x" aria-label="Clear search">✕</button><span class="cnt" id="inv-count"></span></div>
           <div class="bagbar"><select id="inv-bag" aria-label="Bag"></select><span id="inv-free"></span></div>
@@ -823,6 +826,12 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/quicksets.js"></script>
 <script src="/market.js"></script>
 <script src="/bazaar.js"></script>
+<script src="/mobs.js"></script>
+<script src="/livehits.js"></script>
+<script src="/pins.js"></script>
+<script src="/autoloot.js"></script>
+<script src="/autoshare.js"></script>
+<script src="/countershare.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -1090,6 +1099,9 @@ function render() {
   renderParty(p.partyMembers || []);
   renderCmds();
   renderExp(false); renderCurrency(false); renderRoe(false);   // mogwatch_web_exp.js, _currency.js, _roe.js
+  if (typeof renderTargetMob === 'function') renderTargetMob();     // mobs.js (1.10.0)
+  if (typeof renderAutoLists === 'function') renderAutoLists();     // autoloot.js (1.10.0)
+  if (typeof renderLiveHits === 'function') renderLiveHits();       // livehits.js (1.10.0)
   renderMarket(false);    // Craft pages (mogwatch_web_market.js)
   renderCounter();
   if (paneShown('treasure')) renderTreasure();
@@ -1890,6 +1902,7 @@ function fillTreasure() {
     });
     if (lots.childNodes.length) card.appendChild(lots);
     lootTreasureCard(card, top, e);      // icon, Lot / Pass (mogwatch_web_loot.js)
+    if (typeof autoTreasureTap === 'function') autoTreasureTap(top, e);     // tap: auto loot / pass / toss (mogwatch_web_autoloot.js)
     box.appendChild(card);
   });
   var recent = tr.recent || [];
@@ -1930,7 +1943,13 @@ $('#c-clear').onclick = function () {
   if (confirm('Clear Item Drops, Personal Drops and Key Items? (Equipped Ammo is kept.) This can’t be undone.')) counterCmd({ action: 'clear' });
 };
 $('#c-load').onclick = function () { var n = $('#c-sets').value; if (n) counterCmd({ action: 'set', name: n }); };
-$('#c-save').onclick = function () { var n = prompt('Save the current items as a set named:', $('#c-sets').value || ''); if (n && n.trim()) counterCmd({ action: 'addset', name: n.trim() }); };
+$('#c-save').onclick = function () {
+  var n = prompt('Save the current items as a set named:', $('#c-sets').value || ''); if (!n || !n.trim()) return;
+  n = n.trim();
+  var have = (((S.counter || {}).savedSets) || []).filter(function (x) { return String(x).toLowerCase() === n.toLowerCase(); })[0];
+  if (have && !confirm('There is a set called "' + have + '" already. Replace it with the items now on the Counter?')) return;     // 1.10.0
+  counterCmd({ action: 'addset', name: have || n });
+};
 $('#c-del').onclick = function () { var n = $('#c-sets').value; if (n && confirm('Delete the set “' + n + '”?')) counterCmd({ action: 'deleteset', name: n }); };
 $('#c-unfocus').onclick = function () { counterCmd({ action: 'unfocus' }); };
 
@@ -1972,6 +1991,7 @@ function renderCounter() {
       if (s[3] || s[4] || ahId) {
         var acts = el('div', 'acts');
         if (ahId) { var ap = el('button', 'small', 'AH price'); ap.onclick = function (e) { e.stopPropagation(); ahSheet(ahId, it.displayName || name); }; acts.appendChild(ap); }
+        if (ahId && typeof autoSheet === 'function') { var au = el('button', 'small', 'Auto lists'); au.onclick = function (e) { e.stopPropagation(); autoSheet(ahId, it.displayName || name); }; acts.appendChild(au); }
         if (s[4]) { var r1 = el('button', 'small', 'Reset count'); r1.onclick = function (e) { e.stopPropagation(); counterCmd({ action: 'resetitem', name: name }); }; acts.appendChild(r1); }
         if (s[3]) { var r2 = el('button', 'small', 'Remove'); r2.onclick = function (e) { e.stopPropagation(); counterCmd({ action: 'remove', name: name }); }; acts.appendChild(r2); }
         row.appendChild(acts);
@@ -2253,7 +2273,10 @@ function endPointer(e) {
   var p = local(e); delete pts[e.pointerId];
   if (ptList().length) { beginGesture(); return; }
   gest = null;
-  if (down && !down.moved && !down.multi && performance.now() - down.t < 400 && e.type === 'pointerup') {
+  if (down && !down.moved && !down.multi && performance.now() - down.t >= 550 && e.type === 'pointerup'
+      && typeof mapLongPress === 'function') {
+    mapLongPress(p.x, p.y);         // press and hold: drop a map pin (pins.js)
+  } else if (down && !down.moved && !down.multi && performance.now() - down.t < 400 && e.type === 'pointerup') {
     var now = performance.now();
     if (lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
       lastTap = null; hideTip(); zoomAt(2, p.x, p.y);
@@ -2268,7 +2291,7 @@ document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 document.addEventListener('dblclick', function (e) { e.preventDefault(); });
 
 // tooltip
-var tipAt = null, drawn = [];
+var tipAt = null, drawn = [], mapNow = null;
 function showTipAt(x, y) { tipAt = { x: x, y: y }; dirty = true; }
 function hideTip() { tipAt = null; $('#tip').hidden = true; }
 function updateTip() {
@@ -2318,6 +2341,7 @@ function draw(now) {
   }
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, view.ox, view.oy, img.naturalWidth * view.s, img.naturalHeight * view.s);
+  mapNow = T ? { ax: ax, bx: bx, ay: ay, by: by, num: m && m.num } : null;    // for map pins (pins.js)
   if (!T || !num(px0) || !num(py0)) { updateTip(); return; }
   var P = function (x, y) { return [view.ox + (ax * x + bx) * view.s, view.oy + (ay * y + by) * view.s]; };
   var phase = (now / 1200 % 1) * 6, tri = function (ph) { ph = ph % 6; return ph <= 3 ? ph : 6 - ph; };
@@ -2357,6 +2381,7 @@ function draw(now) {
     else if (d.t === 'mob' && d.c === 2) fill = CLAIMED_OTHER;
     else if (d.t === 'mob' && d.c === 1) { stroke = '#ffffff'; width = 1.5; }
     var w = watchMatches(d.n);
+    var more = typeof mapDotHook === 'function' ? mapDotHook(d, q, fk) : '';     // aggro rings (mobs.js)
     if (w) circle(q[0], q[1], watchR, null, WATCH, 2);
     if (d.t === 'party' && !isT) {
       // Party/alliance: bigger, white ring with a dark edge, so they don't get lost in a crowd.
@@ -2368,8 +2393,10 @@ function draw(now) {
     if (d.t === 'mob' && wsHexOn(d.i)) t += '  ' + wsHexOn(d.i);    // the hex ID, like 0C7, while Hex ID is ticked
     if (d.t === 'mob' && num(d.h)) t += '  ' + d.h + '%';
     if (isT) t += '  (target)';
+    if (more) t += '\n' + more;
     drawn.push([q[0], q[1], t]);
   });
+  if (typeof mapAfterHook === 'function') mapAfterHook(P, filter, curIdx);       // map pins (pins.js)
   // party map markers: last known spot of members beyond live range
   if (prefs.show.party) {
     var mf = S.extra.markFloors || [];

@@ -212,7 +212,16 @@ class RecipeView(tk.Frame):
         if self.item is None:
             return
         if ffxiah.server() is None:
+            # 1.10.0: say so here too (the screen stayed blank after the box), and show the recipe by
+            # itself once a server is picked
             import mogwatch_ahprice as ahprice
+            self.title.configure(text=self.item[1])
+            self.skill.configure(text='Pick your AH price server first: Menu (top right) > AH price server. '
+                                      'The recipe shows here as soon as you do.')
+            self.tree.set_rows([])
+            self.choose.pack_forget()
+            self.synth_button.configure(state='disabled')
+            self._await_server(self.item[0])
             ahprice.need_server(self)
             return
         iid, name = self.item
@@ -222,6 +231,27 @@ class RecipeView(tk.Frame):
         self.choose.pack_forget()
         self.synth_button.configure(state='disabled')
         ffxiah.fetch_async(self, iid, False, lambda r, err, i=iid: self._got(i, r, err))
+
+    def _await_server(self, iid):
+        if getattr(self, '_awaiting', None) == iid:
+            return
+        self._awaiting = iid
+
+        def check():
+            try:
+                if not self.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            if self.item is None or self.item[0] != iid:
+                self._awaiting = None
+                return
+            if ffxiah.server() is not None:
+                self._awaiting = None
+                self.lookup()
+                return
+            self.after(1000, check)
+        self.after(1000, check)
 
     def _got(self, iid, result, error):
         if self.item is None or self.item[0] != iid:

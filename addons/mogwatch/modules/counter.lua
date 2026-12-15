@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.9.1', run = function(mw) setfenv(1, mw)
+return { version = '1.10.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Commands and lifecycle events
 -- ---------------------------------------------------------------------------
@@ -162,24 +162,46 @@ local function normalize_item_name(item_name)
     -- word exactly as-is. Previously this force-lowercased everything
     -- after the first letter, which mangled roman numerals and acronyms
     -- (e.g. "Moglophone II" was coming out as "Moglophone Ii").
-    return item_name:gsub("(%a)([%w_']*)", function(first, rest)
+    local name = item_name:gsub("(%a)([%w_']*)", function(first, rest)
         return first:upper() .. rest
     end)
+    -- Drop messages say "a pair of koga kyahan", but the item's log name is
+    -- just "koga kyahan" (1.10.0): use the real item's name, so the Counter
+    -- shows its short name and picture like the inventory does. Names whose
+    -- own log name starts with "pair of" are left alone.
+    if name:find('^Pairs? Of ') then
+        if name_cache_built == false then build_name_mappings() end
+        local rest = name:match('^Pairs? Of (.+)$')
+        if name_cache_built == true and not item_id_by_name[name] and item_id_by_name[rest] then
+            return rest
+        end
+    end
+    return name
 end
 
 -- Convert short name to full name if mapping exists
 local function get_full_name(item_name)
-    -- First check if we have a direct mapping
+    -- "Pair Of Koga Kyahan" saved by older versions: the same name a new
+    -- drop of it gets now ("Koga Kyahan"), so both are one row (1.10.0)
+    if item_name:find('^[Pp]airs? [Oo]f ') then
+        local fixed = normalize_item_name(item_name)
+        if not fixed:find('^Pairs? Of ') then return fixed end
+    end
+    -- The game's log name is often just the short name in lower case
+    -- ("sparkling stone"), but drop messages are stored capitalized
+    -- ("Sparkling Stone"). Return the capitalized form, the same name a
+    -- drop gets, or the item's drops never match its row and its current
+    -- run stays at 0 (1.10.0).
     local full_name = short_to_full_map[item_name]
     if full_name then
-        return full_name
+        return normalize_item_name(full_name)
     end
-    
+
     -- Check normalized version
     local normalized = normalize_item_name(item_name)
     full_name = short_to_full_map[normalized]
     if full_name then
-        return full_name
+        return normalize_item_name(full_name)
     end
     
     -- Return original if no mapping found
@@ -423,6 +445,7 @@ function build_name_mappings()
     if name_cache_built then
         return
     end
+    name_cache_built = 'building'     -- normalize_item_name doesn't start another build meanwhile
 
     full_to_short_map = {}
     short_to_full_map = {}
@@ -693,6 +716,15 @@ local function load_settings(silent)
 
                 -- Convert any short names to full names in tracked items
                 build_name_mappings()
+                -- Saved sets and the focus item get the same names too
+                for _, set_data in pairs(saved_sets) do
+                    for _, kind in ipairs({ 'drop', 'personal', 'usable' }) do
+                        local fixed = {}
+                        for item in pairs(set_data[kind] or {}) do fixed[get_full_name(item)] = true end
+                        set_data[kind] = fixed
+                    end
+                end
+                if focus_item_name then focus_item_name = get_full_name(focus_item_name) end
                 local items_to_convert = {}
                 for item_name, _ in pairs(tracked_items) do
                     local full_name = get_full_name(item_name)
@@ -878,6 +910,7 @@ function build_counter_status_now()
         ammoItems = ammo_list,
         keyItems = key_list,
         savedSets = set_names,
+        share = counter_share and counter_share.status() or nil,     -- Export / Import (countershare.lua)
         autoAddDrop = auto_add_drop,
         autoAddPersonal = auto_add_personal,
         autoAddUsable = auto_add_usable,
@@ -1264,6 +1297,15 @@ local function load_set(set_name)
     item_drop_times = {}
     recent_increments = {}
 
+    -- Names as a drop stores them (sets saved by older versions can hold
+    -- lower-case log names such as "sparkling stone", see get_full_name).
+    build_name_mappings()
+    for _, kind in ipairs({ 'drop', 'personal', 'usable' }) do
+        local fixed = {}
+        for item in pairs(set_data[kind] or {}) do fixed[get_full_name(item)] = true end
+        set_data[kind] = fixed
+    end
+
     local count = 0
     for item in pairs(set_data.drop or {}) do
         tracked_items[item] = true
@@ -1334,6 +1376,13 @@ local function delete_set(set_name)
     end
 end
 
+-- Export / Import of the saved sets (1.10.0): modules/countershare.lua
+-- reads and adds sets through these.
+if counter_share then
+    counter_share.sets = function() return saved_sets end
+    counter_share.save = function() save_settings() end
+end
+
 -- Strip FFXI text formatting codes
 local function strip_format(text)
     -- Remove auto-translate brackets and other formatting
@@ -1368,6 +1417,13 @@ end
 local announce = counter_chat
 
 local function check_for_drops(message, mode)
+    -- Never read what players type (1.10.0): say, shout, yell, tell, party,
+    -- linkshell, emote (9-15, and 1-7 for your own), linkshell 2, unity and
+    -- assist (211-214, 219-222). A line like "...steal and see what it gets"
+    -- in someone's chat was being counted as a personal drop.
+    if (mode >= 1 and mode <= 15 and mode ~= 8) or (mode >= 211 and mode <= 214) or (mode >= 219 and mode <= 222) then
+        return
+    end
     -- Skip our own messages and debug messages
     if message:find("^Counter:") or message:find("^DEBUG ALL:") or message:find("^Counter DEBUG:") then
         return
@@ -2394,6 +2450,10 @@ local function handle_counter_command(...)
             load_set(set_name)
         elseif command == 'listsets' then
             list_sets()
+        elseif command == 'exportsets' then
+            if counter_share then counter_share.export(args[1]) end
+        elseif command == 'importsets' then
+            if counter_share then counter_share.import() end
         elseif command == 'deleteset' then
             local set_name = table.concat(args, ' ')
             delete_set(set_name)

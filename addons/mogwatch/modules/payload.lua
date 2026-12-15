@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.9.1', run = function(mw) setfenv(1, mw)
+return { version = '1.10.0', run = function(mw) setfenv(1, mw)
 -- How long each part of the last status frame took, so a slow frame can
 -- say what was slow (see the prerender handler in mainloop.lua).
 send_parts = {}
@@ -107,6 +107,7 @@ local function build_status()
         -- Game commands from the app: on or off, the last outcome, and a
         -- party invite waiting for an answer.
         gameCmd = game_commands.status(),
+        autoLoot = auto_loot.status(),
         look = game_commands.look_frame(),
         -- EXP tracker, currencies and Records of Eminence (exptrack.lua,
         -- currency.lua, roe.lua): each changes only when something happens.
@@ -123,6 +124,8 @@ local function build_status()
         ahl = ah_listings.frame(),
         -- Saved fights for the damage meter: mob levels from /check and defeats (fights.lua).
         fgt = fight_log.frame(),
+        -- Live hits: your own hits one by one, and heals you gave an enemy (livehits.lua).
+        lh = live_hits.frame(),
         -- Slow updates (over 50 ms), for the app's Menu > Slow updates (perfnotes.lua).
         perf = perf_notes.frame(),
         addonPath = windower.addon_path,

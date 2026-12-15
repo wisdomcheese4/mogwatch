@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.9.1', run = function(mw) setfenv(1, mw)
+return { version = '1.10.0', run = function(mw) setfenv(1, mw)
 -- Addons run on the game's own thread, so a status update or the handling
 -- of the app's commands that takes over 50 ms holds the game up for that
 -- long. Until 1.9.0 MogWatch said so in the game's chat log; players found

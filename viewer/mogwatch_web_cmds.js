@@ -184,6 +184,7 @@ function itemSheet(name, bag, a, entry) {
   }
   if (lootItemSheet(box, name, bag, entry, closeSheet)) any = true;     // Move to, Toss (mogwatch_web_loot.js)
   if (favItemSheet(box, entry)) any = true;      // favorites (mogwatch_web_favorites.js)
+  if (typeof autoItemSheet === 'function' && autoItemSheet(box, a.id, name)) any = true;   // auto loot / pass / toss (mogwatch_web_autoloot.js)
   if (!any) box.appendChild(el('div', 'sub', 'Nothing to do with this item from this bag.'));
   var c = el('button', null, 'Cancel'); c.onclick = closeSheet; box.appendChild(c);
   $('#sheet').hidden = false;

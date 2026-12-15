@@ -1,5 +1,5 @@
 """Builds MogWatch-Addon.zip from the repo: mogwatch/mogwatch.lua, every
-mogwatch/modules/*.lua and mogwatch/CREDITS.md. Refuses to build if a module
+mogwatch/modules/*.lua, mogwatch/CREDITS.md and mogwatch/LICENSE. Refuses to build if a module
 the loader lists is missing or carries another version.
 usage: make_addon_zip.py <repo> <out.zip>"""
 import os, re, sys, zipfile
@@ -19,6 +19,7 @@ for n in present:
     assert v and v.group(1) == version, (n, v and v.group(1), version)
     files.append(('mogwatch/modules/' + n, os.path.join(mod_dir, n)))
 files.append(('mogwatch/CREDITS.md', os.path.join(repo, 'CREDITS.md')))
+files.append(('mogwatch/LICENSE', os.path.join(repo, 'LICENSE')))     # GPL-3.0 (1.10.0)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for arc, path in files:
         z.write(path, arc)

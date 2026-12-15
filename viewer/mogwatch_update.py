@@ -149,7 +149,8 @@ def module_version(data):
     return m.group(1).decode('ascii', 'replace') if m else None
 
 
-OTHER_NAME = re.compile(r'^[A-Za-z0-9_.-]+\.(md|txt|lua)$')
+# LICENSE: the GPL-3.0 text the addon zip carries from 1.10.0 on
+OTHER_NAME = re.compile(r'^([A-Za-z0-9_.-]+\.(md|txt|lua)|LICENSE)$')
 
 
 def read_addon_zip(zip_path):

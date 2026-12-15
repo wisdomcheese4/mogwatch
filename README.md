@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-1100">New in 1.10.0</a> ·
   <a href="#new-in-191">New in 1.9.1</a> ·
   <a href="#new-in-190">New in 1.9.0</a> ·
   <a href="#new-in-180">New in 1.8.0</a> ·
@@ -25,11 +26,97 @@
   <a href="#features">Features</a> ·
   <a href="#addon-commands">Commands</a> ·
   <a href="#bugs-and-suggestions">Report a bug</a> ·
-  <a href="#credits">Credits</a>
+  <a href="#credits">Credits</a> ·
+  <a href="#license">License</a>
 </p>
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.10.0
+
+Auto loot / pass and auto toss lists, how each mob finds you on the map, your target's weaknesses, map pins with notes, Export / Import for saved sets, and live hits with an alert when your attack heals the enemy.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch, then reload the addon in game (`//lua reload mogwatch`).
+
+MogWatch is now free software under the **GNU General Public License v3.0** (see [License](#license)), because the mob facts come from GPL-3.0 game data.
+
+### Auto loot and auto pass (PC and phone)
+Open it from the **Treasure pool** page with **Auto loot / pass...**. One screen, for the character on screen: the items to **Lot on** at the top, the items to **Pass on** below.
+
+- When an item on a list drops into the treasure pool, MogWatch lots or passes on it **once**, a moment after it drops. If you already lotted or passed on it yourself, it's left alone. An item can be on one list only: adding it to the other list moves it.
+- **Turn on...** asks first, then sends the lists to the game. **Turn off** stops it. The page shows whether it's on and what it did lately ("Lotted on O. Bronzepiece").
+- It stays on when you change areas, and turns off when you reload the addon.
+- Suggested by **Row75** (GitHub issue #1).
+
+![Auto loot / pass](docs/images/auto-loot.png)
+
+### Auto toss (PC and phone)
+Open it from the **Inventory** page with **Auto toss...**. Its own list and its own saved sets.
+
+- While it's on, every item on the list that's in your **Inventory** is thrown away, the whole stack, whether you just won it or had it already: right away when you turn it on, and whenever more come in. Only the Inventory bag: nothing in your Mog Safe, Satchel, Wardrobes or any other bag is touched.
+- Your favorites are never tossed (they can't be added to the list).
+- Items the game asks "Are you sure?" about are tossed too when they're on your list: the addon sends the drop request itself, so the game's question doesn't come up.
+- **Turn on...** asks first. It turns off when you reload the addon.
+- What it did is listed on the page, and in `addons/mogwatch/data/autotoss-log.txt`.
+
+![Auto toss](docs/images/auto-toss.png)
+<sub>A farming toss list: cheap drops you'd only drop anyway.</sub>
+
+### The lists (all three)
+- Each item shows its picture, like the rest of MogWatch, and the lists are in alphabetical order. **Add items...** picks from your **inventory**, the **Counter** or the **Treasure pool**, with a search box. **✕** takes one item off.
+- Or start from the item: click it in the **Counter**, the **Treasure pool** or your **Inventory** (on the phone, tap it, or **Auto lists** in the Counter) and pick **Add to auto loot**, **Add to auto pass** or **Add to auto toss** (**Take off ...** if it's on that list already).
+- **Saved sets:** **Save as...** keeps the lists under a name, **Load** brings them back, **Delete set** forgets one, **Clear lists** empties the lists (not the sets). Saving under a name you already have asks before replacing it. Taking an item off a list never changes a saved set.
+- Lists and sets are per character, and the same on the PC and the phone.
+- **Export...** saves the lists and every saved set of that screen (loot and pass together, or toss) to a `.json` file: a backup, another PC or character, or a friend. **Import...** adds a file's saved sets to this character's (the lists on screen in the file come in as the set **Imported**). Importing never changes the lists on screen and sends nothing to the game: load a set when you want to use it. A set with a name you already have comes in as "Name (2)", and one holding the same items is left out.
+
+### Counter sets: Export and Import (PC and phone)
+Under the Counter's **Sets** row, **Export...** saves every saved Counter set (Item Drops, Personal Drops and Usable Items of each) to a `.json` file, and **Import...** adds a file's sets to this character's. Nothing on the Counter changes until you load a set, and names work like the auto lists ("Name (2)" for a name you already have, the same set left out). The Counter's sets live in the addon, so both need the game running with the addon.
+
+![Counter sets: Export and Import](docs/images/counter-sets.png)
+<sub>A Dynamis - Jeuno run with the "Dyna Jeuno" set loaded, just after importing a friend's Odyssey and Sortie sets.</sub>
+
+### Live hits (PC and phone)
+Your own hits, one bar each, as they happen: melee and ranged swings, weapon skills, spells, abilities, enspells and skillchains (your pet's too), on the enemy you're fighting. Above the bars: the **biggest hit**, the **average**, your **hit rate** and your best weapon skill on that enemy. Misses show as a flat "miss"; swings that only take off an enemy's shadows aren't counted. Open it with **Menu > Live hits...** on the PC (tick **Keep on top** to keep it over other windows); on the phone it's at the top of the **Damage meter** tab.
+
+- **When your attack heals the enemy.** Some enemies absorb an element or a kind of damage (in the ROV battle *The Orb's Radiance*, **Cloud of Darkness** absorbs magic or physical damage for a while after Primordial Surge): the game says the enemy "recovers" HP. That hit is drawn **red, below the line**, and a red alert says what healed it: "Cloud of Darkness healed 812 HP from your Fire IV!". It counts spells, weapon skills, melee and ranged hits, enspells and skillchains. On the PC the Live hits window opens by itself for the alert (untick **Open when my attack heals an enemy** to stop that); on the phone the alert shows over any tab until you tap it.
+- It only reads the game's battle messages. Nothing is sent to the game and nothing is added to the chat log.
+- Inspired by the **AAEV** addon ("Auto Attacks Easily Visualized") by **darkwaffle**; asked for by **macy85** on FFXIAH. MogWatch's own code.
+
+![Live hits](docs/images/live-hits.png)
+<sub>A Lv.99 RDM/NIN on Cloud of Darkness in Reisenjima Sanctorium: melee hits, a crit, Enfire, Savage Blade, and a Fire IV that the boss absorbed after Primordial Surge.</sub>
+
+### Aggro on the map (PC and phone)
+Each mob dot shows how it finds you and whether it would aggro you:
+- A **red ring**: an aggressive mob that would aggro you at your level. A **dashed amber ring**: it might (its level range straddles "too weak"; a widescan of it settles it).
+- Letters next to the dot say how it detects you: **S** sight, **H** sound, **M** magic, **Sc** scent, **B** low HP, **A** job abilities, with **t** for true sight/sound, and **+** if it links.
+- Hover (PC) or tap (phone) a mob: "Goblin · aggressive · detects by sight · links · Lv.4-5 · would aggro you".
+- Turn the rings off in the map's **Options**: **Aggro rings and marks**.
+
+![Aggro on the map](docs/images/phone-map-aggro.png)
+
+### Target weaknesses (PC and phone)
+Under your target's HP bar: its **family**, whether it's aggressive and **links**, its level range, how it detects you, what it's **weak to** and **resists**, and what it's **immune to** (sleep, bind, gravity, silence, paralyze, slow, poison, blind, stun, elegy, requiem, petrify, terror).
+
+![Target weaknesses](docs/images/target-weak.png)
+
+### Map pins (PC and phone)
+Drop a pin with a note anywhere on the map: **right-click** the map on the PC, or **press and hold** on the phone. Right-click (or hold) near a pin to change its note or remove it. Pins are saved per zone (and per map, in zones with several) and show on the PC and the phone.
+
+![Map pins on the phone](docs/images/phone-map-pins.png)
+
+### Bug fixes
+- **Counter: chat showing up as drops.** Lines people typed (tells, party, linkshell, say, shout and so on) that used words like "steal" were added under Personal Drops. The Counter no longer reads anything players type.
+- **Counter: empty after Clear All (PC).** If the list was scrolled down when you pressed Clear All, a set you loaded next was drawn out of view, so the Counter looked empty. The list now scrolls back to fit what it holds.
+- **Recipes: no AH price server picked.** Picking an item only showed a popup, and the Recipes screen stayed blank. The screen now says to pick a server (Menu > AH price server), and the recipe comes up on its own once you do.
+- **Counter: Save As (PC).** It took the set's name from the "Item to track" box, so with that box empty it did nothing. It now asks for the name (starting with the selected set's), and saving under a name you already have asks before replacing that set, on the PC and the phone.
+- **Counter: "Pair of" items.** Drops the game calls "a pair of koga kyahan" showed as "Pair Of Koga Kyahan" with no picture. They now show like they do in your inventory (Koga Kyahan, Cleric's Pantaln.) with their picture, and counts saved under the old name move to the item's own row. Items whose real name starts with "pair of" keep it.
+- **Counter: this run stuck at 0 (e.g. Sparkling Stone).** Adding an item by name stored the game's lower-case log name ("sparkling stone"), which drops never matched, so the total went up but this run stayed at 0, and with auto-add on a second row appeared. Items are now stored under the same name their drops get, and lists and sets saved the old way are fixed when the addon loads.
+
+### Where the mob facts come from
+Mob families, levels, detection, linking, weaknesses and immunities come from the **[LandSandBoat](https://github.com/LandSandBoat/server)** project's game data, built into a small file that comes with MogWatch (`mogwatch_mobdata.json.gz`). Dots and your target are matched by their entity ID. That data is the community's best understanding of the game and can be off for some mobs; MogWatch doesn't read anything extra from the game for it.
 
 ---
 
@@ -1343,6 +1430,7 @@ viewer/          the desktop viewer and its build script
 tests/           checks to run before a release (e.g. tests/test_sortie_maps.py <Maps folder>)
 docs/images/     screenshots for this README
 CREDITS.md       everyone whose work MogWatch builds on
+LICENSE          the GNU General Public License v3.0
 ```
 The map images aren't stored in the repository itself because of their size. They're attached to each [release](../../releases/latest) as `MogWatch-Maps.zip`.
 
@@ -1365,6 +1453,9 @@ MogWatch builds on a lot of community work:
 - **Saved pop-out layouts, the front page and the font size:** ideas from **Asura.Hinox** on FFXIAH.
 - **RoE Hide done and widescan hex IDs:** asked for on the forums by **Quetzalcoatl.Mrsnafu**.
 - **Slow updates and lighter map dots (1.9.1):** reported on FFXIAH by **Shiva.Paulu**.
+- **Auto loot / pass (1.10.0):** suggested by **Row75** (GitHub issue #1). Lot, pass and drop lists are an idea the **Treasury** addon by **Ihina** had first; MogWatch's lists are its own code.
+- **Live hits and the heal alert (1.10.0):** asked for on FFXIAH by **macy85**. A live chart of your hits with heals in their own color is an idea the **AAEV** addon ("Auto Attacks Easily Visualized") by **darkwaffle** had first; MogWatch's chart is its own code.
+- **Mob facts (1.10.0):** families, levels, detection, linking, weaknesses and immunities come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_mobdata.json.gz` by MogWatch's own `tools/build_mobdata.py`; the "too weak" levels come from LandSandBoat's experience table.
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
@@ -1373,6 +1464,14 @@ MogWatch builds on a lot of community work:
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code); the same definitions name the requests behind the map's Party button and the currency lists.
 
 See [CREDITS.md](CREDITS.md) for the full list. The screenshots in this README use made-up character names.
+
+---
+
+## License
+
+MogWatch (the app and the addon) is free software, licensed under the **GNU General Public License v3.0** from 1.10.0 on: see [LICENSE](LICENSE). You may use, share and change it under those terms; if you share a changed version, it must stay under GPL-3.0 with its source available. MogWatch comes with no warranty.
+
+GPL-3.0 because MogWatch now ships mob facts built from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s GPL-3.0 game data (`viewer/mogwatch_mobdata.json.gz`, made by `tools/build_mobdata.py`). Parts that come from others keep their own notices: the skillchains table from Ivaar's addon (BSD licence, notice kept in the addon) and LuaSocket (MIT licence, comes with Windower). See [CREDITS.md](CREDITS.md).
 
 ---
 

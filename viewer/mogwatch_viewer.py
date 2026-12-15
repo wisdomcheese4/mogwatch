@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.9.1'
+MOGWATCH_VERSION = '1.10.0'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -116,6 +116,13 @@ import mogwatch_currencymenu as currencymenu
 import mogwatch_widescan as widescan
 import mogwatch_hexid as hexid
 import mogwatch_perfnotes as perfnotes
+import mogwatch_livehits as livehits
+import mogwatch_autoloot as autoloot          # 1.10.0: auto loot / pass, auto toss
+import mogwatch_autoshare as autoshare        # 1.10.0: export / import those lists
+import mogwatch_countershare as countershare  # 1.10.0: export / import Counter sets
+import mogwatch_mapaggro as mapaggro          # 1.10.0: aggro on the map
+import mogwatch_mappins as mappins            # 1.10.0: map pins
+import mogwatch_targetinfo as targetinfo      # 1.10.0: target weaknesses
 import mogwatch_partymap as partymap
 import mogwatch_burstcolors as burstcolors
 import mogwatch_smoothmove as smoothmove
@@ -1726,6 +1733,18 @@ class MapView(tk.Frame):
             tk.Label(key_box, text=text, bg=PANEL_BG, fg=color, anchor='w',
                      font=(UI_FONT, 8)).pack(fill='x', padx=8, pady=0)
         tk.Frame(key_box, bg=PANEL_BG, height=4).pack()
+        # Added by other files (1.10.0): dot_hooks fn(view, dot, px, py) ->
+        # an extra tooltip line or '' (drawn under the dot: aggro rings,
+        # mogwatch_mapaggro.py); after_dots_hooks fn(view, P, on_this_map)
+        # draws more on top (map pins, mogwatch_mappins.py), where P(x, y)
+        # gives canvas coordinates and on_this_map(x, y, z) says whether a
+        # spot is on the map shown; menu_hooks fn(view, menu, x, y, z) add
+        # to the right-click menu at that world spot.
+        self.dot_hooks = []
+        self.after_dots_hooks = []
+        self.menu_hooks = []
+        self._transform_now = None
+        self.canvas.bind('<Button-3>', self._on_right_click)
         self.canvas.bind('<Configure>', lambda e: self._draw())
         self.canvas.bind('<MouseWheel>', self._on_mousewheel_zoom)
         self.canvas.bind('<Control-MouseWheel>', self._on_mousewheel_zoom)
@@ -2473,6 +2492,14 @@ class MapView(tk.Frame):
                 outline, width = 'white', 1.5  # claimed by you / your party
             px = (ax * x + bx) * sx
             py = (ay * y + by) * sy
+            extra_lines = []
+            for hook in self.dot_hooks:
+                try:
+                    line = hook(self, d, px, py)
+                except Exception:
+                    line = ''
+                if line:
+                    extra_lines.append(line)
             watched = watch_matches(d.get('n'), self._watch_patterns)
             if watched:
                 self._draw_watch_ring(px, py)
@@ -2490,7 +2517,25 @@ class MapView(tk.Frame):
                 text += '  %d%%' % d['h']
             if is_target:
                 text += '  (target)'
+            if extra_lines:
+                text += '\n    ' + '\n    '.join(extra_lines)
             self._drawn_dots.append((px, py, text))
+
+        self._transform_now = (ax, bx, ay, by, sx, sy)
+        if self.after_dots_hooks:
+            def P(x, y):
+                return (ax * x + bx) * sx, (ay * y + by) * sy
+
+            def on_this_map(x, y, z=None):
+                if not filter_floors:
+                    return True
+                idx = map_index_for_position(self._map_ini, self._zone_id, x, y, z)
+                return idx is None or idx == current_idx
+            for hook in self.after_dots_hooks:
+                try:
+                    hook(self, P, on_this_map)
+                except Exception:
+                    pass
 
         if self.dot_vars['party'].get():
             self._draw_party_marks(filter_floors, current_idx, ax, bx, ay, by, sx, sy)
@@ -2606,6 +2651,29 @@ class MapView(tk.Frame):
         if self._player_pos is not None:
             text += '  %.0f yalms' % math.hypot(x - self._player_pos[0], y - self._player_pos[1])
         self._drawn_dots.append((px, py, text))
+
+    def _on_right_click(self, event):
+        """Right-click on the map: a menu for that spot (1.10.0: map pins)."""
+        t = self._transform_now
+        if not t or not self.menu_hooks or self._calibrating or self._finetuning:
+            return
+        ax, bx, ay, by, sx, sy = t
+        if not ax or not ay or not sx or not sy:
+            return
+        cx, cy = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+        x, y = (cx / sx - bx) / ax, (cy / sy - by) / ay
+        menu = tk.Menu(self, tearoff=0, bg=PANEL_BG, fg=TEXT, activebackground=GOLD, activeforeground=BG,
+                       bd=1, relief='solid', font=(UI_FONT, 9))
+        for hook in self.menu_hooks:
+            try:
+                hook(self, menu, x, y, self._player_height, (cx, cy))
+            except Exception:
+                pass
+        if menu.index('end') is not None:
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
 
     # -- Hover names -------------------------------------------------------
 
@@ -3411,6 +3479,8 @@ class PartyView(tk.Frame):
 
 
 class CounterView(tk.Frame):
+    item_menu_extra = None   # fn(menu, item id, name): auto loot / pass / toss (mogwatch_autoloot, 1.10.0)
+    share_buttons = None     # fn(view): Export / Import of the saved sets (mogwatch_countershare, 1.10.0)
     """Shows Counter's tracked state as a MogWatch tab. Counter is merged
     directly into mogwatch.lua now (no separate addon file), reporting its
     state as part of the same regular status payload as player/target/
@@ -3489,6 +3559,7 @@ class CounterView(tk.Frame):
         canvas.pack(side='left', fill='both', expand=True)
         self.body = tk.Frame(canvas, bg=INSET_BG)
         body_window = canvas.create_window((0, 0), window=self.body, anchor='nw')
+        self._list_canvas, self._list_window = canvas, body_window
         self.body.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
         canvas.bind('<Configure>', lambda e: canvas.itemconfig(body_window, width=e.width))
         # Wheel scrolls the list only while the pointer is over it -- a
@@ -3529,6 +3600,8 @@ class CounterView(tk.Frame):
         ttk.Button(sets_row, text='Load', command=self._load_set).pack(side='left')
         ttk.Button(sets_row, text='Save As...', command=self._save_set).pack(side='left', padx=(4, 0))
         ttk.Button(sets_row, text='Delete', command=self._delete_set).pack(side='left', padx=(4, 0))
+        if self.share_buttons is not None:
+            self.share_buttons(self)
 
         # Focus item
         focus_row = tk.Frame(self, bg=BG)
@@ -3572,12 +3645,26 @@ class CounterView(tk.Frame):
         if name:
             self._send('counter set %s' % name)
 
+    SET_NAME = re.compile(r"^[A-Za-z0-9 '\-.:,()&+#!?]{1,60}$")
+
     def _save_set(self):
-        name = self.add_entry.get().strip()
+        """Save As...: asks for the name (the selected set's, to start with), and
+        asks before replacing a set with that name (1.10.0: it used the "Item to
+        track" box, so with that empty nothing happened)."""
+        name = dialogs.ask_string(self, 'Save set', 'Save the items now on the Counter as a set named:',
+                                  self.sets_var.get().strip())
+        name = (name or '').strip()
         if not name:
             return
-        self._send('counter addset %s' % name)
-        self.add_entry.delete(0, 'end')
+        if not self.SET_NAME.match(name):
+            dialogs.show_error(self, 'Save set', 'Set names can use letters, numbers, spaces and basic punctuation.')
+            return
+        have = [n for n in (self.sets_combo.cget('values') or ()) if str(n).lower() == name.lower()]
+        if have and not dialogs.ask_yes_no(self, 'Save set', 'There is a set called "%s" already.\n\nReplace it with '
+                                           'the items now on the Counter?' % have[0], yes='Replace', no='Cancel'):
+            return
+        self._send('counter addset %s' % (have[0] if have else name))
+        self.sets_var.set(have[0] if have else name)
 
     def _delete_set(self):
         name = self.sets_var.get().strip()
@@ -3611,8 +3698,10 @@ class CounterView(tk.Frame):
             self.gil_var.set('Gil: %s' % gil)
             if not self.gil_label.winfo_ismapped():
                 self.gil_label.pack(anchor='w', padx=8, pady=(8, 6))
-        else:
+                self.after_idle(self._fit_list)
+        elif self.gil_label.winfo_manager():
             self.gil_label.pack_forget()
+            self.after_idle(self._fit_list)
 
         for key, is_on in (('drop', counter_data.get('autoAddDrop')),
                             ('personal', counter_data.get('autoAddPersonal')),
@@ -3673,6 +3762,27 @@ class CounterView(tk.Frame):
                               removable=False)
 
         self._has_rendered_once = True
+        self.after_idle(self._fit_list)
+
+    def _fit_list(self):
+        """Sizes the scroll area to what the list holds now, and brings the
+        view back into it (1.10.0). When the list got shorter (Clear All,
+        then Load a set), it kept its old height and stayed scrolled down,
+        so the rows were drawn above what you could see."""
+        try:
+            canvas, body = self._list_canvas, self.body
+            body.update_idletasks()
+            shown = [w for w in body.winfo_children() if w.winfo_manager()]
+            h = max(1, body.winfo_reqheight()) if shown else 1
+            canvas.itemconfigure(self._list_window, height=h)
+            canvas.configure(scrollregion=(0, 0, max(1, canvas.winfo_width()), h))
+            view_h = max(1, canvas.winfo_height())
+            if h <= view_h:
+                canvas.yview_moveto(0)
+            else:
+                canvas.yview_moveto(min(canvas.yview()[0], 1 - view_h / float(h)))
+        except tk.TclError:
+            pass        # closing
 
     def _flash_expiry_tick(self):
         try:
@@ -3826,6 +3936,8 @@ class CounterView(tk.Frame):
         if removable:
             menu.add_command(label='Remove',
                               command=lambda: self._send('counter remove "%s"' % item_name))
+        if self.item_menu_extra is not None and item_number is not None:
+            self.item_menu_extra(menu, item_number, shown_name or item_name)
         popups.popup_at(menu, event.x_root, event.y_root, self)
 
 
@@ -4638,6 +4750,7 @@ burstcolors.install(TargetView)    # burst elements in their colors (mogwatch_bu
 
 
 class TreasureView(tk.Frame):
+    item_menu_extra = None   # fn(menu, item id, name): auto loot / pass / toss (mogwatch_autoloot, 1.10.0)
     """The treasure pool: each item with a countdown until it drops, the
     highest lot, and who has lotted or passed (and who hasn't yet)."""
 
@@ -4755,6 +4868,20 @@ class TreasureView(tk.Frame):
         return [(e, (e.get('left') or 0) - elapsed if isinstance(e.get('left'), (int, float)) else None)
                 for e in (self.pool or [])]
 
+    def _auto_click(self, event):
+        hit = self.canvas.find_withtag('current')
+        found = self._auto_items.get(hit[0]) if hit else None
+        if found:
+            self._item_menu(event, found[0], found[1])
+
+    def _item_menu(self, event, item_id, name):
+        menu = self.item_menu_extra(None, item_id, name or '')
+        if menu is not None:
+            try:
+                popups.popup_at(menu, event.x_root, event.y_root, self)
+            finally:
+                menu.grab_release()
+
     def _draw(self):
         rows = self._rows()
         pool = self.pool or []
@@ -4777,6 +4904,7 @@ class TreasureView(tk.Frame):
         self._sig = sig
         top = c.canvasy(0)          # where you've scrolled to, in pixels
         c.delete('all')
+        self._auto_items = {}       # canvas item -> (item id, name), for clicks
         self._clocks = []
         width = max(self._width or c.winfo_width(), 120)
         y = [8]
@@ -4807,12 +4935,21 @@ class TreasureView(tk.Frame):
             icon = self.icon_for(e.get('item')) if self.icon_for and e.get('item') else None
             clock_w = c.tk.call('font', 'measure', (UI_FONT, 13, 'bold'), '00:00') + 16 if left is not None else 0
             row_top = y[0]
-            if icon:
-                c.create_image(20, row_top, anchor='nw', image=icon)
+            pic = c.create_image(20, row_top, anchor='nw', image=icon) if icon else None
             name_x = 20 + (40 if icon else 0)
             name = c.create_text(name_x, row_top + (16 if icon else 0), anchor='w' if icon else 'nw',
                                  text=e.get('name') or '?', font=(UI_FONT, 13), fill=GOLD_LIGHT,
                                  width=max(40, x1 - name_x - clock_w))
+            if self.item_menu_extra is not None and e.get('item'):
+                if not getattr(self, '_auto_bound', False):    # one binding for all (no callbacks per redraw)
+                    self._auto_bound = True
+                    c.tag_bind('autoitem', '<Button-1>', self._auto_click)
+                    c.tag_bind('autoitem', '<Enter>', lambda ev: c.configure(cursor='hand2'))
+                    c.tag_bind('autoitem', '<Leave>', lambda ev: c.configure(cursor=''))
+                for part in (pic, name):        # click the picture or the name: auto loot / pass / toss
+                    if part is not None:
+                        c.addtag_withtag('autoitem', part)
+                        self._auto_items[part] = (e.get('item'), e.get('name'))
             if left is not None:
                 clock = c.create_text(x1, row_top + (16 if icon else 0), anchor='e' if icon else 'ne',
                                       text=self.countdown(left), font=(UI_FONT, 13, 'bold'),
@@ -4856,6 +4993,7 @@ class TreasureView(tk.Frame):
 
 
 class InventoryView(tk.Frame):
+    item_menu_extra = None   # fn(menu, item id, name, report): auto loot / pass / toss (mogwatch_autoloot, 1.10.0)
     """Every bag (inventory, Mog Safe, Storage, Locker, Satchel, Sack,
     Case, Wardrobes) with its free slots, and a search across all of them."""
 
@@ -5038,6 +5176,9 @@ class InventoryView(tk.Frame):
             # Favorites and AH prices aren't game commands: they still work.
             menu = favorites.add_menu_item(None, self, row['entry'], self._fill_items)
             menu = ahprice.add_menu_item(menu, self, favorites.entry_id(row['entry']), str(row['entry'][0]))
+            if self.item_menu_extra is not None:
+                menu = self.item_menu_extra(menu, favorites.entry_id(row['entry']), str(row['entry'][0]),
+                                            self.lockstyle.result.show)
             if menu is not None:
                 try:
                     popups.popup_at(menu, event.x_root, event.y_root, self)
@@ -5056,6 +5197,9 @@ class InventoryView(tk.Frame):
                                            self.lockstyle.result.show)
         menu = favorites.add_menu_item(menu, self, row['entry'], self._fill_items)
         menu = ahprice.add_menu_item(menu, self, favorites.entry_id(row['entry']), str(row['entry'][0]))
+        if self.item_menu_extra is not None:
+            menu = self.item_menu_extra(menu, favorites.entry_id(row['entry']), str(row['entry'][0]),
+                                        self.lockstyle.result.show)
         if menu is None:
             return 'break'
         try:
@@ -5516,6 +5660,23 @@ class ViewerApp:
         for action in ('lslook', 'lsname', 'lsremove'):
             self.game_cmds.local_actions[action] = (
                 lambda char, args, a=action: self.lockstyle_names.phone_action(char or self._current_char_key(), a, args))
+        # Auto loot / pass and auto toss lists per character, and map pins per
+        # zone (1.10.0; mogwatch_autoloot.py, mogwatch_mappins.py).
+        self.auto_lists = autoloot.AutoLists(
+            load_viewer_settings, save_viewer_settings, self.game_cmds,
+            name_for=lambda key: getattr(self.roster.chars.get(key), 'name', None) or 'this character')
+        self.game_cmds.local_actions['autoswitch'] = (
+            lambda char, args: self.auto_lists.phone_switch(char or self._current_char_key(), args))
+        self.map_pins = mappins.Pins(load_viewer_settings, save_viewer_settings)
+        # Counter sets: export / import through the addon (mogwatch_countershare.py, 1.10.0)
+        self.counter_share = countershare.Share(
+            self._counter_addon_dir, lambda cmd, char: self.command_server.send_command(cmd, char=char),
+            lambda key: ((getattr(self.roster.chars.get(key), 'payload', None) or {}).get('counter') or {}).get('share'),
+            who=lambda key: getattr(self.roster.chars.get(key), 'name', None) or 'character',
+            default_char=self._current_char_key)
+        CounterView.share_buttons = staticmethod(lambda view: countershare.add_buttons(
+            view, view, self.counter_share, self._current_char_key,
+            lambda: getattr(self.roster.chars.get(self._current_char_key()), 'name', None) or 'character'))
         self.tellbooks = {}      # character key -> tells.TellBook (Chat > Tells, the Chat tab's unread count)
         # Item icons (mogwatch_icons.py): read from the game's own files once
         # per item and kept as PNGs in the icons folder next to MogWatch.
@@ -5558,6 +5719,10 @@ class ViewerApp:
         self.app_menu.add_command(label='Create desktop shortcut', command=self._make_shortcut)
         self.slow_notes = perfnotes.SlowNotes()          # the addon's slow-update notes (1.9.1)
         perfnotes.install_menu(self, self.app_menu, self.slow_notes)
+        # Live hits: your hits as bars, and an alert when one heals the enemy (1.10.0).
+        self.live_hits = livehits.LiveHits()
+        livehits.install_menu(self, self.app_menu, self.live_hits, lambda: getattr(self.roster.current, 'name', ''),
+                              load_viewer_settings, save_viewer_settings)
         self.app_menu.add_separator()
         self.app_menu.add_command(label='Report a bug...', command=lambda: self._open_feedback('bug'))
         self.app_menu.add_command(label='Suggest a change...', command=lambda: self._open_feedback('idea'))
@@ -5736,7 +5901,16 @@ class ViewerApp:
         char_for = lambda key: self.roster.chars.get(key) or self.roster.current     # noqa: E731
         fight_phone = fights.Phone(char_for, self.web.meter_summary)
         roe_phone = roehide.Phone(lambda key: char_for(key).name)
-        self.web.handlers.extend([fight_phone, roe_phone])
+        self.web.handlers.extend([fight_phone, roe_phone, self.auto_lists, self.map_pins,
+                                  autoshare.Phone(self.auto_lists), self.counter_share])
+        # 1.10.0: auto lists, map pins, aggro on the map, target weaknesses
+        self.web.extras.extend([
+            lambda key: self.auto_lists.extra_for(key),
+            lambda key: livehits.Phone(self.live_hits, lambda k: char_for(k).name).extra_for(key),
+            lambda key: self.map_pins.extra_for(char_for(key).payload),
+            lambda key: {'mobAggro': mapaggro.phone_extra(char_for(key).payload),
+                         'targetMob': targetinfo.for_phone((char_for(key).payload or {}).get('target'))},
+        ])
         self.web.extras.extend([lambda key: fight_phone.extra_for(char_for(key)),
                                 lambda key: roe_phone.extra_for(char_for(key).name)])
         self.web.icon_png = self.icon_store.png
@@ -5805,6 +5979,21 @@ class ViewerApp:
 
     def _current_char_key(self):
         return self.roster.current.key if self.roster.chars else None
+
+    def _auto_sources(self, char_key):
+        """Items to add to the auto lists: inventory, Counter, Treasure pool."""
+        char = self.roster.chars.get(char_key) or self.roster.current
+        items = []
+        try:
+            for bag in multi.inventory_bags(char.inventory):
+                items.extend(bag['it'] or [])
+        except Exception:
+            pass
+        return autoloot.item_sources(char.payload or {}, items)
+
+    def _open_auto_lists(self, group):
+        autoloot.open_window(self.root, self.auto_lists, group, self._current_char_key, self._auto_sources,
+                             self.tk_icons if self.icon_store.available() else None, self._show_game_commands)
 
     def _worn_look(self, char_key=None):
         """What a character is wearing on head, body, hands, legs and feet
@@ -5967,6 +6156,13 @@ class ViewerApp:
                            'MogWatch-Addon.zip from the MogWatch download page into Windower\'s addons '
                            'folder.' % (folder, names))
 
+    def _counter_addon_dir(self, key):
+        """The addon folder of `key`'s game (what it reports), or the saved one."""
+        payload = getattr(self.roster.chars.get(key), 'payload', None) or {}
+        path = payload.get('addonPath') if isinstance(payload.get('addonPath'), str) else None
+        path = path or load_viewer_settings().get('addonPath')
+        return path if path and os.path.isdir(path) else None
+
     def _remember_addon_path(self, payload):
         """Saves where the addon is, so a later update can find it even
         when it's not in one of the usual Windower folders."""
@@ -6117,11 +6313,14 @@ class ViewerApp:
             view.on_maps_folder_change = self._maps_folder_changed
             widescan.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands)
             partymap.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands)
+            mapaggro.install(view, load_viewer_settings, save_viewer_settings)
+            mappins.install(view, self.map_pins)
             return view
         if key == 'counter':
             view = CounterView(parent, self.command_target)
             view.icon_for = lambda item_id: self.tk_icons.get(item_id, countericons.SIZE)
             view.synth_book_for = lambda: self.roster.current.synth      # Lost in Synths (mogwatch_synthlog.py)
+            view.item_menu_extra = lambda menu, i, n, report=None: self._auto_menu(view, menu, i, n, report)
             return view
         if key == 'synthlog':
             return synthlog.SynthLogView(parent, lambda: self.roster.current.synth)
@@ -6162,7 +6361,9 @@ class ViewerApp:
         if key == 'player':
             return PlayerView(parent, on_popout=(lambda: self._toggle_popout('player')) if docked else None)
         if key == 'target':
-            return TargetView(parent, on_popout=(lambda: self._toggle_popout('target')) if docked else None)
+            view = TargetView(parent, on_popout=(lambda: self._toggle_popout('target')) if docked else None)
+            targetinfo.attach(view, {'PANEL_BG': PANEL_BG, 'MUTED': MUTED, 'TEXT': TEXT})
+            return view
         if key == 'battle':
             return BattleView(parent, self.battle_history, self.battle_style, self.time_style, self.player_names)
         if key == 'meter':
@@ -6184,13 +6385,26 @@ class ViewerApp:
             lotpass.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands,
                            lambda: self.roster.current.name)
             ahprice.attach_treasure(view, self.game_cmds)      # AH Price next to Lot and Pass
+            autoloot.add_button(view, self.auto_lists, 'loot', lambda: self._open_auto_lists('loot'),
+                                self._current_char_key).pack(fill='x', padx=10, pady=(0, 6), before=view.canvas)
+            view.item_menu_extra = lambda menu, i, n, report=None: self._auto_menu(view, menu, i, n, report)
             return view
         if key == 'inventory':
-            return InventoryView(parent, lambda: self.roster.current.inventory, game_cmds=self.game_cmds,
+            view = InventoryView(parent, lambda: self.roster.current.inventory, game_cmds=self.game_cmds,
                                  current_char=self._current_char_key, open_settings=self._show_game_commands,
                                  quick_use=self.quick_use, lockstyle_names=self.lockstyle_names,
                                  icons=self.tk_icons if self.icon_store.available() else None)
+            head = view.gil_label.master
+            autoloot.add_button(view, self.auto_lists, 'toss', lambda: self._open_auto_lists('toss'),
+                                self._current_char_key).pack(fill='x', padx=10, pady=(0, 6), after=head)
+            view.item_menu_extra = lambda menu, i, n, report=None: self._auto_menu(view, menu, i, n, report)
+            return view
         raise KeyError(key)
+
+    def _auto_menu(self, view, menu, item_id, name, report=None):
+        """Add to / take off the auto loot, pass and toss lists, on an item's
+        click menu in the Counter, Treasure pool and Inventory (1.10.0)."""
+        return autoloot.add_menu_items(menu, view, self.auto_lists, self._current_char_key(), item_id, name, report)
 
     def _clear_slot(self, key):
         for child in self.slots[key].winfo_children():
@@ -6446,6 +6660,9 @@ class ViewerApp:
         if isinstance(payload.get('ffxiPath'), str) and payload['ffxiPath']:
             self._ffxi_path = payload['ffxiPath']
         self.game_cmds.feed(char.key, payload.get('gameCmd'))
+        self.auto_lists.feed(char.key, payload.get('autoLoot'))
+        if payload.get('lh') and getattr(self, 'live_hits', None) is not None:     # Live hits (1.10.0)
+            self.live_hits.feed(payload.get('charName') or getattr(char, 'name', ''), payload.get('lh'))
         if payload.get('perf'):         # slow updates: Menu > Slow updates, not the game's chat log
             self.slow_notes.feed(payload.get('charName') or getattr(char, 'name', ''), payload.get('perf'))
         if self._tellbook(char.key).feed(payload.get('chat'), count_unread=True):
