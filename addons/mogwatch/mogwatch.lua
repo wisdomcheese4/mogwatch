@@ -60,7 +60,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.10.0'
+_addon.version = '1.11.0'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 -- ---------------------------------------------------------------------------
@@ -82,10 +82,10 @@ _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 local MODULES = {
     'text', 'protocol', 'crypto', 'transport', 'bridge', 'connection', 'status', 'dotscan', 'widescan',
-    'partymarkers', 'battle', 'fights', 'livehits', 'treasure', 'inventory', 'pinstore', 'gamecmd', 'partytarget', 'lookset', 'lotpass', 'bagmove',
+    'partymarkers', 'battle', 'fights', 'livehits', 'treasure', 'inventory', 'pinstore', 'gamecmd', 'partytarget', 'lookset', 'trustset', 'kowatch', 'instancetimer', 'lotpass', 'bagmove',
     'toss', 'putback', 'mhmove', 'tossany', 'autoloot', 'tempitems', 'widescancmd', 'partymapcmd', 'autosort', 'exptrack', 'exemplar', 'currency', 'currencymenu', 'roe', 'roecmd', 'synthlog', 'craftskills',
     'synthcmd', 'bagcount', 'bazaarlog', 'bazaarcmd', 'ahlist', 'gearstats', 'perfnotes', 'payload',
-    'countershare', 'counter', 'chat',
+    'countershare', 'counteradd', 'counter', 'chat',
     'mainloop',
 }
 

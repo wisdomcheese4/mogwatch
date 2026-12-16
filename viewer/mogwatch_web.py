@@ -543,7 +543,9 @@ SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js
            '/fontsize.js': 'mogwatch_web_fontsize.js',
            '/mobs.js': 'mogwatch_web_mobs.js', '/pins.js': 'mogwatch_web_pins.js',
            '/autoloot.js': 'mogwatch_web_autoloot.js', '/autoshare.js': 'mogwatch_web_autoshare.js',
-           '/countershare.js': 'mogwatch_web_countershare.js', '/livehits.js': 'mogwatch_web_livehits.js'}
+           '/countershare.js': 'mogwatch_web_countershare.js', '/livehits.js': 'mogwatch_web_livehits.js',
+           '/trustsets.js': 'mogwatch_web_trustsets.js', '/runvalue.js': 'mogwatch_web_runvalue.js',
+           '/instancetimer.js': 'mogwatch_web_instancetimer.js'}
 ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
 
 

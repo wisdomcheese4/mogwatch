@@ -11,7 +11,8 @@
 // its level); small letters = how it detects you (S sight, H sound, M magic,
 // Sc scent, B low HP, A job abilities; a leading t = true detection, sees
 // through Sneak and Invisible); a trailing + = it links. Tap a dot for the
-// full line. Only reads: nothing here goes to the game.
+// full line. The letters can be hidden in Settings > Map: show > Aggro
+// letters (the rings stay). Only reads: nothing here goes to the game.
 
 (function () {
   var css = document.createElement('style');
@@ -22,7 +23,6 @@
 })();
 
 var AGGRO_RING = { yes: '#ff5252', maybe: '#ffb74d' };
-var AGGRO_MARK = { yes: '#ffb3b3', maybe: '#ffd9a0', no: '#b0b8cc', '': '#b0b8cc' };
 
 // Called by the map for each live dot before it's drawn; returns the extra tip line.
 function mapDotHook(d, q, key) {
@@ -31,11 +31,17 @@ function mapDotHook(d, q, key) {
   if (!a) return '';
   var v = a[0], mark = a[1];
   if (AGGRO_RING[v]) circle(q[0], q[1], 7, null, AGGRO_RING[v], 2, v === 'maybe' ? [3, 2] : null);
-  if (mark) {
-    ctx.font = 'bold ' + Math.round(9 * (typeof FS === 'number' ? FS : 1)) + 'px system-ui, sans-serif';
-    ctx.textBaseline = 'top'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(11,21,48,.85)';
-    ctx.fillStyle = AGGRO_MARK[v] || AGGRO_MARK[''];
-    ctx.strokeText(mark, q[0] + 6, q[1] + 4); ctx.fillText(mark, q[0] + 6, q[1] + 4);
+  if (mark && prefs.show.marks !== false) {    // Settings > Map: show > Aggro letters (1.11.0)
+    // 1.11.0: white, bold, dark outline, set off to the right of the ring
+    // (radius 7) so it's readable on the tan map and never on the red ring.
+    var fs = typeof FS === 'number' ? FS : 1;
+    ctx.save();
+    ctx.font = 'bold ' + Math.round(12 * fs) + 'px system-ui, sans-serif';
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#0b1530';
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeText(mark, q[0] + 11, q[1] + 2); ctx.fillText(mark, q[0] + 11, q[1] + 2);
+    ctx.restore();
   }
   return a[3] || '';
 }

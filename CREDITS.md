@@ -41,7 +41,7 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **craft** by **Mojo** (README by **Snaps**; its recipes are from BG-Wiki): which fields of the game's synthesis request a synthesis uses. MogWatch's Synth button is its own code: it learns the request's check from a synthesis you do yourself, rather than using craft's.
 
 ## Prices, sales and recipes
-- **FFXIAH.com**: the AH price popup, the recipe lookup's recipes and median prices, and the AH listings' sale check all read FFXIAH's public item pages (only those pages, which its robots.txt allows), only when you tap, at most one page every 2 seconds, and keep each answer for 15 minutes. Thank you, FFXIAH!
+- **FFXIAH.com**: the AH price popup, the recipe lookup's recipes and median prices, the AH listings' sale check and the Counter's Run value (1.11.0) all read FFXIAH's public item pages (only those pages, which its robots.txt allows), only when you tap, at most one page every 2 seconds, and keep each answer for 15 minutes. Thank you, FFXIAH!
 
 ## Ideas from players
 - **Asura.Hinox** (FFXIAH): saved pop-out layouts, a front page you lay out yourself, and asking about the font size.
@@ -63,7 +63,7 @@ The skillchain properties and window timing of trust and pet skills come from th
 
 ## Platform and tools
 - **Windower's resource files** (`res/roe_objectives.lua` and `res/roe_categories.lua`): the names, goals, categories and rewards of Records of Eminence objectives, read by MogWatch on your PC.
-- **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code. The same definitions name the requests behind the map's Party button (Party Marker Request) and the currency lists (Currency Menu).
+- **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code. The same definitions name the requests behind the map's Party button (Party Marker Request) and the currency lists (Currency Menu). The Counter (1.11.0) uses them to tell drops from items you bought, traded for, took from the delivery box, moved in from another bag or synthesized (Move Item, Buy Item, Shop Buy Response, the bazaar, Auction House, delivery box and trade packets, Synth and Synth Result).
 - **Inventory sort order:** how the game's sort groups items (usable items first, then weapons, then armor from head to feet) follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
 - **LuaSocket** by **Diego Nehab** (MIT licence), which comes with Windower: the addon uses it to send its updates to MogWatch on your PC.
 - The viewer is written in **Python** with **Tkinter**, uses **Pillow** for map images, and is packaged into `MogWatch.exe` with **PyInstaller**.

@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.10.0', run = function(mw) setfenv(1, mw)
+return { version = '1.11.0', run = function(mw) setfenv(1, mw)
 -- The lists are kept by the MogWatch app, per character (Treasure pool >
 -- Auto loot / pass, Inventory > Auto toss). Turning one on is a game
 -- command: the app asks "Turn on...?" first, then sends the lists here with
@@ -15,6 +15,10 @@ return { version = '1.10.0', run = function(mw) setfenv(1, mw)
 --   a second or so after it drops, one item at a time. Items already in
 --   the pool when it's turned on are handled the same way, if you haven't
 --   lotted or passed on them yet. Nothing else is ever lotted or passed.
+--   Changing the lists while it's on takes effect right away: the app sends
+--   the new lists, items already in the pool are looked at again with them,
+--   and a Lot or Pass still waiting its turn goes by the list as it is then
+--   (taken off the list: nothing is sent).
 --
 --   Auto toss: while it's on, any item on the toss list that is in your
 --   inventory (the Inventory bag only: never Mog Safe, Satchel, Wardrobes or
@@ -37,6 +41,9 @@ local A = auto_loot
 local st = { on = false, toss = false, loot = {}, pass = {}, tosslist = {}, nl = 0, np = 0, nt = 0 }
 local handled = {}          -- pool slot -> 'item:ts' already lotted / passed (or decided not to)
 local slot_item = {}        -- pool slot -> item id (from 0x0D2), for when it leaves the pool
+local acted = {}            -- pool slot -> item id auto loot lotted or passed on
+local queued = {}           -- pool slot -> item id whose Lot / Pass is waiting its turn
+local list_rev = 0          -- goes up each time the lists come from the app
 local pending = {}          -- inventory slot -> true while its toss is waiting its turn
 local queue, queue_busy = {}, false
 local done = {}             -- recent automatic actions, newest first, for the app
@@ -114,19 +121,27 @@ local function pool_item(slot)
     return (id and id > 0) and id or nil
 end
 
--- Decide once for a pool slot holding `id`.
+local function list_kind(id)
+    return st.loot[id] and 'lot' or (st.pass[id] and 'pass') or nil
+end
+
+-- Decide once for a pool slot holding `id` (looked at again when the lists change).
 local function consider(slot, id, key, delay)
     if not st.on or handled[slot] == key then return end
-    local kind = st.loot[id] and 'lot' or (st.pass[id] and 'pass') or nil
     handled[slot] = key
-    if not kind then return end
+    if not list_kind(id) or acted[slot] == id or queued[slot] == id then return end
+    queued[slot] = id
     push(function()
+        if queued[slot] == id then queued[slot] = nil end
         if not st.on then return end
+        local kind = list_kind(id)                           -- the list as it is now
+        if not kind then return end                          -- taken off the list meanwhile
         if pool_item(slot) ~= id then return end            -- gone, or another item now
-        if my_choice(slot) then return end                   -- you lotted or passed already
+        if acted[slot] == id or my_choice(slot) then return end   -- lotted or passed already
         local f = windower.ffxi[kind == 'lot' and 'lot_item' or 'pass_item']
         if not f then note(kind, id, 1, false, 'this Windower can\'t lot or pass'); return end
         f(slot)
+        acted[slot] = id
         note(kind, id, 1, true)
     end, delay or FIRST_DELAY)
 end
@@ -140,8 +155,10 @@ local function sweep_pool()
         local t = tr[slot]
         local id = type(t) == 'table' and tonumber(t.item_id) or nil
         if id and id > 0 then
-            slot_item[slot] = { id = id, c = math.max(1, tonumber(t.count) or 1) }
-            consider(slot, id, id .. ':start', d)
+            local old = slot_item[slot]
+            slot_item[slot] = { id = id, c = math.max(1, tonumber(t.count) or 1),
+                                key = old and old.id == id and old.key or nil }
+            consider(slot, id, id .. ':list' .. list_rev, d)
             d = d + STEP_GAP
         end
     end
@@ -209,10 +226,11 @@ function G.actions.autoloot(onoff, loot_ids, pass_ids)
     end
     return {
         steps = { function()
-            local was = st.on
             st.loot, st.pass, st.nl, st.np = loot, pass, nl, np
             st.on = onoff == 'on'
-            if st.on and not was then handled = {}; sweep_pool() end
+            list_rev = list_rev + 1
+            -- turned on, or new lists while on: look at the pool again
+            if st.on then sweep_pool() end
             return true
         end },
         what = onoff == 'on' and ('auto loot / pass is on: %d to lot, %d to pass'):format(nl, np)
@@ -240,7 +258,7 @@ local function left_pool(p)
     local slot = p['Index']
     if slot and (tonumber(p['Drop']) or 0) ~= 0 then
         slot_item[slot] = nil
-        handled[slot] = nil
+        handled[slot], acted[slot], queued[slot] = nil, nil, nil
     end
 end
 
@@ -249,8 +267,13 @@ windower.register_event('incoming chunk', function(id, original)
     if id == 0x0D2 then
         local ok, p = pcall(packets.parse, 'incoming', original)
         if ok and p and p['Item'] and p['Item'] ~= 0 and p['Index'] then
-            slot_item[p['Index']] = { id = p['Item'], c = math.max(1, tonumber(p['Count']) or 1) }
-            consider(p['Index'], p['Item'], p['Item'] .. ':' .. tostring(p['Timestamp']))
+            local key = p['Item'] .. ':' .. tostring(p['Timestamp'])
+            local old = slot_item[p['Index']]
+            if old and (old.id ~= p['Item'] or (old.key and old.key ~= key)) then
+                acted[p['Index']], queued[p['Index']] = nil, nil     -- a new item in that slot
+            end
+            slot_item[p['Index']] = { id = p['Item'], c = math.max(1, tonumber(p['Count']) or 1), key = key }
+            consider(p['Index'], p['Item'], key)
         end
     elseif id == 0x0D3 then
         local ok, p = pcall(packets.parse, 'incoming', original)
@@ -266,7 +289,7 @@ windower.register_event('incoming chunk', function(id, original)
 end)
 
 windower.register_event('zone change', function()
-    handled, slot_item, queue, pending = {}, {}, {}, {}
+    handled, slot_item, queue, pending, acted, queued = {}, {}, {}, {}, {}, {}
 end)
 
 -- For the status frame: on/off, how many items on each list, and the last

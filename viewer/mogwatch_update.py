@@ -19,7 +19,8 @@ files, then (only once everything is downloaded and checked) installs:
 
 If anything fails, nothing is left half-updated: a failed exe swap puts
 the addon back too (files the update added are removed again). Maps, settings, watch lists, calibration and phone
-pairing are separate files and are never touched.
+pairing are separate files and are never touched. (A map image the map pack lacked ships inside
+MogWatch.exe instead, and the new MogWatch adds it to your Maps folder when it starts: mogwatch_mapadd.py.)
 """
 
 import hashlib

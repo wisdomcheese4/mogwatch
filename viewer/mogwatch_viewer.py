@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.10.0'
+MOGWATCH_VERSION = '1.11.0'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -90,6 +90,8 @@ import mogwatch_combat as combat
 from mogwatch_sidebar import ScrollingSidebar
 import mogwatch_multi as multi
 import mogwatch_healer as healer
+import mogwatch_kowatch as kowatch
+kowatch.install()     # KO watch in the Healer view, PC and phone (1.11.0)
 import mogwatch_gamecmd as gamecmd
 import mogwatch_tells as tells
 import mogwatch_quickuse as quickuse
@@ -117,10 +119,14 @@ import mogwatch_widescan as widescan
 import mogwatch_hexid as hexid
 import mogwatch_perfnotes as perfnotes
 import mogwatch_livehits as livehits
+import mogwatch_trustsets as trustsets          # 1.11.0: Trust sets on the Party tab
+import mogwatch_runvalue as runvalue            # 1.11.0: Run value in the Counter
+import mogwatch_instancetimer as instancetimer  # 1.11.0: time left in an instance
 import mogwatch_autoloot as autoloot          # 1.10.0: auto loot / pass, auto toss
 import mogwatch_autoshare as autoshare        # 1.10.0: export / import those lists
 import mogwatch_countershare as countershare  # 1.10.0: export / import Counter sets
 import mogwatch_mapaggro as mapaggro          # 1.10.0: aggro on the map
+import mogwatch_mapadd as mapadd              # 1.11.0: maps added after the map pack
 import mogwatch_mappins as mappins            # 1.10.0: map pins
 import mogwatch_targetinfo as targetinfo      # 1.10.0: target weaknesses
 import mogwatch_partymap as partymap
@@ -184,6 +190,32 @@ def bundled_asset_dir():
     if getattr(sys, 'frozen', False):
         return getattr(sys, '_MEIPASS', app_dir())
     return app_dir()
+
+
+def flow_row(frame, gap=4):
+    """Lays out a row of widgets (packed side by side) like words: what
+    doesn't fit in the frame's width goes on the next line, so nothing is
+    cut off in a narrow window (the map's Show row, 1.11.0)."""
+    kids = frame.pack_slaves()
+    for k in kids:
+        k.pack_forget()
+    seen = {'w': None}
+
+    def relayout(_e=None):
+        width = frame.winfo_width()
+        if width <= 1 or width == seen['w']:
+            return
+        seen['w'] = width
+        x = y = line_h = 0
+        for k in kids:
+            w, h = k.winfo_reqwidth(), k.winfo_reqheight()
+            if x and x + w > width:
+                x, y, line_h = 0, y + line_h, 0
+            k.place(x=x, y=y)
+            x, line_h = x + w + gap, max(line_h, h)
+        frame.configure(height=y + line_h)
+    frame.configure(height=max([k.winfo_reqheight() for k in kids] or [1]))
+    frame.bind('<Configure>', relayout, add='+')
 
 
 class ImageLoadError(Exception):
@@ -893,6 +925,10 @@ def maps_for_zone(found, key):
     return sorted(result, key=lambda e: (e['num'], e['version']))
 
 
+# Maps folders the bundled maps were already offered to (once each).
+_MAPS_ADDED_TO = set()
+
+
 def scan_maps_folder():
     """Returns {normalized_area_name: [{'label', 'path', 'num', 'version'}, ...]},
     each inner list sorted by (map number, version), built by matching every
@@ -900,6 +936,9 @@ def scan_maps_folder():
     found = {}
     if not os.path.isdir(MAPS_FOLDER):
         return found
+    if MAPS_FOLDER not in _MAPS_ADDED_TO and looks_like_maps_folder(MAPS_FOLDER):
+        _MAPS_ADDED_TO.add(MAPS_FOLDER)
+        mapadd.add_missing(MAPS_FOLDER, MAP_FILENAME_RE, normalize_zone_name)
     for fname in sorted(os.listdir(MAPS_FOLDER)):
         match = MAP_FILENAME_RE.match(fname)
         if not match:
@@ -1675,6 +1714,10 @@ class MapView(tk.Frame):
         hexid.add_checkbox(dots_row, self._draw, load_viewer_settings, save_viewer_settings,   # mogwatch_hexid.py
                            bg=BG, fg=TEXT, selectcolor=PANEL_BG, activebackground=BG,
                            activeforeground=TEXT, font=(UI_FONT, 8))
+        mapaggro.add_marks_checkbox(dots_row, self._draw, load_viewer_settings, save_viewer_settings,  # mogwatch_mapaggro.py
+                                    bg=BG, fg=TEXT, selectcolor=PANEL_BG, activebackground=BG,
+                                    activeforeground=TEXT, font=(UI_FONT, 8))
+        flow_row(dots_row)          # wraps onto a second line in a narrow map window
         body = tk.Frame(self, bg=BG)
         body.pack(fill='both', expand=True, padx=8, pady=8)
         hbar = ttk.Scrollbar(body, orient='horizontal')
@@ -3481,6 +3524,7 @@ class PartyView(tk.Frame):
 class CounterView(tk.Frame):
     item_menu_extra = None   # fn(menu, item id, name): auto loot / pass / toss (mogwatch_autoloot, 1.10.0)
     share_buttons = None     # fn(view): Export / Import of the saved sets (mogwatch_countershare, 1.10.0)
+    run_value_row = None     # fn(view): Run value at AH prices (mogwatch_runvalue, 1.11.0)
     """Shows Counter's tracked state as a MogWatch tab. Counter is merged
     directly into mogwatch.lua now (no separate addon file), reporting its
     state as part of the same regular status payload as player/target/
@@ -3602,6 +3646,8 @@ class CounterView(tk.Frame):
         ttk.Button(sets_row, text='Delete', command=self._delete_set).pack(side='left', padx=(4, 0))
         if self.share_buttons is not None:
             self.share_buttons(self)
+        if self.run_value_row is not None:     # Run value (mogwatch_runvalue.py, 1.11.0)
+            self.run_value_row(self)
 
         # Focus item
         focus_row = tk.Frame(self, bg=BG)
@@ -4635,7 +4681,8 @@ class HealerView(tk.Frame):
     beside the spell that removes it."""
 
     ROW_H = 46
-    KIND_COLOR = {'na': '#9fd6ff', 'erase': '#c7b3ff', 'hint': MUTED, None: MUTED}
+    KIND_COLOR = {'na': '#9fd6ff', 'erase': '#c7b3ff', 'hint': MUTED, None: MUTED,
+                  'ko': kowatch.KO_COLOR}       # KO watch (mogwatch_kowatch.py, 1.11.0)
 
     def __init__(self, master):
         super().__init__(master, bg=BG)
@@ -4684,7 +4731,7 @@ class HealerView(tk.Frame):
             return
         hurt = sum(1 for r in rows if r['hpp'] < 75 and not r['away'])
         ailing = sum(1 for r in rows if r['ails'])
-        bits = []
+        bits = kowatch.summary_bits(rows)
         if hurt:
             bits.append('%d hurt' % hurt)
         if ailing:
@@ -4700,6 +4747,8 @@ class HealerView(tk.Frame):
         for r in rows:
             dim = r['away'] or r['far']
             name_fg = MUTED if dim else (GOLD_LIGHT if r['hpp'] < 50 else TEXT)
+            if r.get('ko'):
+                name_fg = kowatch.KO_COLOR      # KO'd: red, at the top (mogwatch_kowatch.py)
             c.create_text(P(10), y + P(2), anchor='nw', text=r['name'], fill=name_fg, font=(UI_FONT, 11, 'bold'))
             sub = r['job'] + (' (trust)' if r['trust'] else '')
             if r['away']:
@@ -4726,10 +4775,10 @@ class HealerView(tk.Frame):
             line_y = y + P(2)
             if r['ails']:
                 for a in r['ails']:
-                    text = a['name'].title() + ('  →  ' + a['spell'] if a['spell'] else '')
+                    text = (a['name'] if a['kind'] == 'ko' else a['name'].title()) + ('  →  ' + a['spell'] if a['spell'] else '')
                     fg = self.KIND_COLOR.get(a['kind'], MUTED)
                     item = c.create_text(ax, line_y, anchor='nw', text=text, fill=fg,
-                                         font=(UI_FONT, 10, 'bold' if a['kind'] == 'na' else 'normal'))
+                                         font=(UI_FONT, 10, 'bold' if a['kind'] in ('na', 'ko') else 'normal'))
                     bx = c.bbox(item)
                     if bx and bx[2] > width - P(10) and ax > bar_x + bar_w + P(14):
                         c.delete(item)
@@ -5677,6 +5726,15 @@ class ViewerApp:
         CounterView.share_buttons = staticmethod(lambda view: countershare.add_buttons(
             view, view, self.counter_share, self._current_char_key,
             lambda: getattr(self.roster.chars.get(self._current_char_key()), 'name', None) or 'character'))
+        # 1.11.0: Trust sets (Party tab), Run value (Counter), Instance timer.
+        self.trust_sets = trustsets.TrustSets(load_viewer_settings, save_viewer_settings)
+        for action in ('tsave', 'tremove'):
+            self.game_cmds.local_actions[action] = (
+                lambda char, args, a=action: self.trust_sets.phone_action(char or self._current_char_key(), a, args))
+        self.run_value = runvalue.RunValue(load_settings=load_viewer_settings, save_settings=save_viewer_settings)
+        CounterView.run_value_row = staticmethod(lambda view: runvalue.add_row(view, self.run_value,
+                                                                               self._current_char_key))
+        self.inst_timers = instancetimer.Timers()
         self.tellbooks = {}      # character key -> tells.TellBook (Chat > Tells, the Chat tab's unread count)
         # Item icons (mogwatch_icons.py): read from the game's own files once
         # per item and kept as PNGs in the icons folder next to MogWatch.
@@ -5712,6 +5770,7 @@ class ViewerApp:
         self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
         self.app_menu.add_command(label='Game commands...', command=self._show_game_commands)
         ahprice.install_menu(self, self.app_menu)     # AH price server (FFXIAH)
+        runvalue.install_menu(self.app_menu, self.run_value)   # Run value in Counter on/off (1.11.0)
         fontsize.install_menu(self, self.app_menu, load_viewer_settings, save_viewer_settings, dialogs, None)
         self.app_menu.add_checkbutton(label='Front page (Home tab)', variable=self.front.on_var,
                                       command=self.front.toggle)
@@ -5732,6 +5791,7 @@ class ViewerApp:
         self.menu_btn = ttk.Button(header, text='Menu ▾', command=self._show_app_menu)
         self.menu_btn.pack(side='right', padx=(0, 10))
         tk.Frame(root, bg=INSET_BORDER, height=1).pack(fill='x', padx=12)
+        self.inst_timer_bar = instancetimer.install(root, header, self.inst_timers, self._current_char_key)  # 1.11.0
 
         # One tab per character when you play more than one (multi-box);
         # hidden with a single character.
@@ -5910,6 +5970,14 @@ class ViewerApp:
             lambda key: self.map_pins.extra_for(char_for(key).payload),
             lambda key: {'mobAggro': mapaggro.phone_extra(char_for(key).payload),
                          'targetMob': targetinfo.for_phone((char_for(key).payload or {}).get('target'))},
+        ])
+        # 1.11.0: Trust sets, Run value, Instance timer
+        self.web.handlers.append(self.run_value.phone(
+            lambda key: ((char_for(key).payload or {}).get('counter') or {}), self._current_char_key))
+        self.web.extras.extend([
+            lambda key: self.trust_sets.extra_for(key, self.game_cmds.enabled()),
+            lambda key: self.run_value.extra_for(key),
+            lambda key: self.inst_timers.extra_for(key),
         ])
         self.web.extras.extend([lambda key: fight_phone.extra_for(char_for(key)),
                                 lambda key: roe_phone.extra_for(char_for(key).name)])
@@ -6357,6 +6425,15 @@ class ViewerApp:
                              stretch=not docked)
             gamecmd.attach_invite_banner(view, self.game_cmds, self._current_char_key, self._show_game_commands)
             partytarget.attach_party_target(view, self.game_cmds, self._current_char_key)
+            # Trust sets (1.11.0): in the Party tab's own row of page buttons (no
+            # taller page); a popped-out party window has them above the list.
+            row = self.sub_buttons['party'].master if docked and 'party' in self.sub_buttons else None
+            if row is None:
+                trustsets.attach(view, self.game_cmds, self.trust_sets, self._current_char_key,
+                                 self._show_game_commands)
+            elif getattr(self, '_trust_bar', None) is None or not self._trust_bar.winfo_exists():
+                self._trust_bar = trustsets.attach_row(row, self.game_cmds, self.trust_sets, self._current_char_key,
+                                                       self._show_game_commands)
             return view
         if key == 'player':
             return PlayerView(parent, on_popout=(lambda: self._toggle_popout('player')) if docked else None)
@@ -6661,6 +6738,9 @@ class ViewerApp:
             self._ffxi_path = payload['ffxiPath']
         self.game_cmds.feed(char.key, payload.get('gameCmd'))
         self.auto_lists.feed(char.key, payload.get('autoLoot'))
+        self.trust_sets.feed(char.key, payload.get('tru'))          # the trusts you know (1.11.0)
+        self.trust_sets.feed_out(char.key, payload.get('tro'))      # and the ones out now
+        self.inst_timers.feed(char.key, payload.get('itm'))         # time left in an instance (1.11.0)
         if payload.get('lh') and getattr(self, 'live_hits', None) is not None:     # Live hits (1.10.0)
             self.live_hits.feed(payload.get('charName') or getattr(char, 'name', ''), payload.get('lh'))
         if payload.get('perf'):         # slow updates: Menu > Slow updates, not the game's chat log

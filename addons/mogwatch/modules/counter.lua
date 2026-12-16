@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.10.0', run = function(mw) setfenv(1, mw)
+return { version = '1.11.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Commands and lifecycle events
 -- ---------------------------------------------------------------------------
@@ -72,7 +72,12 @@ local personal_counts = {}
 -- Sortie, one Dynamis...). The count starts over at the first item you get
 -- after changing zone, so last run's numbers stay up until the next run's
 -- first drop.
-local session_baselines = { drop = {}, personal = {}, run = {}, visit = 0, run_visit = -1 }
+-- run: Drops (and ammo); prun: Personal drops (1.11.0: kept apart, so an item
+-- on both lists counts only where it came from).
+-- run_zone: the zone this run is in. 1.11.0: the run counts are saved with it
+-- (run_now in the settings file), so reloading the addon in the middle of a
+-- run picks them up again instead of starting over from 0.
+local session_baselines = { drop = {}, personal = {}, run = {}, prun = {}, visit = 0, run_visit = -1 }
 
 -- Separate auto-add settings for each category
 local auto_add_drop = false
@@ -561,6 +566,11 @@ local function refresh_inventory_counts()
     for k, n in pairs(extra) do
         inventory_cache[k] = n
     end
+    -- 1.11.0: Counter adds from how much each tracked item's count went up
+    -- (counteradd.lua), not from each drop message.
+    if counter_add then
+        counter_add.saw(st.per_bag, counter_inv_tracked, counter_inv_gain, counter_inv_norm)
+    end
 
     -- A count that went down: wait until every bag has been read again
     -- before showing it as used up, so moving an item to another bag
@@ -594,6 +604,21 @@ local function get_inventory_count(item_name)
         end
     end
     return inventory_cache[item_name] or 0
+end
+
+-- counteradd.lua reads the bags every second through this, so counts keep
+-- coming while the app is closed.
+function counter_refresh_inventory()
+    get_inventory_count('Gil')
+end
+
+function counter_inv_norm(raw)
+    local norm = inv_state.norm[raw]
+    if not norm then
+        norm = normalize_item_name(raw)
+        inv_state.norm[raw] = norm
+    end
+    return norm
 end
 
 -- Save settings to file
@@ -650,7 +675,21 @@ function save_settings()
     data = data .. '    window_x = ' .. tostring(window_x) .. ',\n'
     data = data .. '    window_y = ' .. tostring(window_y) .. ',\n'
     data = data .. '    focus_item_name = ' .. (focus_item_name and ('"' .. focus_item_name:gsub('"', '\\"') .. '"') or 'nil') .. ',\n'
-    data = data .. '    focus_item_category = ' .. (focus_item_category and ('"' .. focus_item_category .. '"') or 'nil') .. '\n'
+    data = data .. '    focus_item_category = ' .. (focus_item_category and ('"' .. focus_item_category .. '"') or 'nil') .. ',\n'
+    -- This run's counts (1.11.0), so a reload in the middle of a run keeps them.
+    local sb = session_baselines
+    if sb.run_zone and (next(sb.run) or next(sb.prun)) then
+        data = data .. '    run_now = { zone = ' .. tonumber(sb.run_zone) .. ', at = ' .. os.time()
+            .. ', stale = ' .. tostring(sb.run_visit ~= sb.visit) .. ',\n'
+        for _, part in ipairs({ 'run', 'prun' }) do
+            data = data .. '        ' .. part .. ' = {\n'
+            for item, count in pairs(sb[part]) do
+                data = data .. '            ["' .. item:gsub('"', '\\"') .. '"] = ' .. count .. ',\n'
+            end
+            data = data .. '        },\n'
+        end
+        data = data .. '    },\n'
+    end
     data = data .. '}'
 
     local file = files.new(get_settings_filename())
@@ -713,6 +752,18 @@ local function load_settings(silent)
                 window_y = data.window_y
                 focus_item_name = data.focus_item_name
                 focus_item_category = data.focus_item_category
+                -- 1.11.0: reloaded in the middle of a run (same zone, no zone
+                -- change since it was saved): carry on with its counts.
+                local rn, sb = data.run_now, session_baselines
+                if type(rn) == 'table' and not rn.stale and tonumber(rn.at)
+                        and os.time() - rn.at < 6 * 3600 and not next(sb.run) and not next(sb.prun) then
+                    local ok, info = pcall(windower.ffxi.get_info)
+                    if ok and type(info) == 'table' and info.zone and info.zone == rn.zone then
+                        sb.run = type(rn.run) == 'table' and rn.run or {}
+                        sb.prun = type(rn.prun) == 'table' and rn.prun or {}
+                        sb.run_visit, sb.run_zone = sb.visit, rn.zone
+                    end
+                end
 
                 -- Convert any short names to full names in tracked items
                 build_name_mappings()
@@ -833,8 +884,8 @@ end
 
 function build_counter_status_now()
     -- First number: what you got this run (see session_baselines above).
-    local function gain(_, item_name)
-        return session_baselines.run[item_name] or 0
+    local function gain(personal, item_name)
+        return (personal and session_baselines.prun or session_baselines.run)[item_name] or 0
     end
     -- The item's number, so the app can show its icon (the same icons as
     -- the Treasure pool and Inventory); nil when the name isn't an item.
@@ -863,7 +914,7 @@ function build_counter_status_now()
             displayName = get_display_name(item_name),
             id = id_of(item_name),
             count = inv_count,
-            sessionCount = gain(nil, item_name),
+            sessionCount = gain(true, item_name),
         })
     end
 
@@ -920,14 +971,17 @@ function build_counter_status_now()
 end
 
 -- Track recent increment
-local function track_increment(item_name, amount)
+local function track_increment(item_name, amount, personal)
     counter_status_changed()
     if amount > 0 and item_name ~= 'Gil' then
         local sb = session_baselines
         if sb.run_visit ~= sb.visit then
-            sb.run, sb.run_visit = {}, sb.visit
+            sb.run, sb.prun, sb.run_visit = {}, {}, sb.visit
         end
-        sb.run[item_name] = (sb.run[item_name] or 0) + amount
+        local ok, info = pcall(windower.ffxi.get_info)
+        if ok and type(info) == 'table' and info.zone then sb.run_zone = info.zone end
+        local run = personal and sb.prun or sb.run
+        run[item_name] = (run[item_name] or 0) + amount
     end
     if recent_increments[item_name] then
         -- If there's already a recent increment, add to it
@@ -964,6 +1018,61 @@ local function get_item_category(item_name)
         return "key"
     end
     return nil
+end
+
+-- 1.11.0 (counteradd.lua): the name a bag item is on the Counter under (or
+-- nil), and its list when it's on just one (nil when it's on Drops and
+-- Personal both: then only a message can say which).
+function counter_inv_tracked(raw)
+    local norm = counter_inv_norm(raw)
+    for _, name in ipairs({ norm, raw, get_full_name(norm) }) do
+        local lists = {}
+        if tracked_items[name] then lists[#lists + 1] = 'drop' end
+        if personal_items[name] then lists[#lists + 1] = 'personal' end
+        if ammo_items[name] then lists[#lists + 1] = 'ammo' end
+        if usable_items[name] then lists[#lists + 1] = 'usable' end
+        if #lists > 0 then return name, (#lists == 1 and lists[1] or nil) end
+    end
+    return nil
+end
+
+-- 1.11.0 (counteradd.lua): `n` more of an item came into your bags for
+-- `list`: Drops ('drop'), Personal ('personal'), ammo or usable. Added only
+-- there, and only if the item is on that list: a party drop never counts
+-- under Personal, an item you obtain never under Drops.
+function counter_inv_gain(item_name, n, list)
+    local t = os.time()
+    if list == 'drop' and tracked_items[item_name] then
+        item_counts[item_name] = (item_counts[item_name] or 0) + n
+        item_drop_times[item_name] = t
+    elseif list == 'personal' and personal_items[item_name] then
+        personal_counts[item_name] = (personal_counts[item_name] or 0) + n
+        personal_drop_times[item_name] = t
+    elseif list == 'usable' and usable_items[item_name] then
+        usable_drop_times[item_name] = t
+    elseif list == 'ammo' and ammo_items[item_name] then
+        ammo_drop_times[item_name] = t
+    else
+        return
+    end
+    track_increment(item_name, n, list == 'personal')
+    save_settings()
+    update_display()
+end
+
+-- 1.11.0: a drop message: `n` of an item for `list` ('drop' for a party drop,
+-- 'personal' for one you obtain, 'ammo'). True when the inventory count does
+-- the adding (counteradd.lua): the message only says where its rise counts.
+-- False (the message adds, as before) for anything that isn't an item, or
+-- right after zoning while the bags load.
+function counter_from_message(item_name, list, n)
+    if not (counter_add and counter_add.ready()) then return false end
+    build_name_mappings()
+    if not (item_id_by_name[item_name] or item_id_by_name[normalize_item_name(item_name)]) then
+        return false
+    end
+    counter_add.expect(item_name, list, n or 1)
+    return true
 end
 
 -- Add item to tracking list
@@ -1131,6 +1240,7 @@ function reset_item(item_name)
         -- (session_baselines.run): that's the count Reset count puts back
         -- to 0. The number in [ ] is what you have, so it stays.
         session_baselines.run[full_name] = nil
+        session_baselines.prun[full_name] = nil
         counter_status_changed()
     end
     if tracked_items[full_name] then
@@ -1497,10 +1607,12 @@ local function check_for_drops(message, mode)
                         personal_items[item_name] = true
                     end
                     
-                    personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
-                    personal_drop_times[item_name] = os.time()
-                    track_increment(item_name, 1)
-                    announce('Counter: Steal - ' .. get_display_name(item_name) .. '! Total: ' .. personal_counts[item_name])
+                    if not counter_from_message(item_name, 'personal', 1) then
+                        personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
+                        personal_drop_times[item_name] = os.time()
+                        track_increment(item_name, 1, true)
+                    end
+                    announce('Counter: Steal - ' .. get_display_name(item_name) .. '! Total: ' .. (personal_counts[item_name] or 0))
                 end
                 
                 save_settings()
@@ -1580,10 +1692,12 @@ local function check_for_drops(message, mode)
                     personal_items[item_name] = true
                 end
                 
-                personal_counts[item_name] = (personal_counts[item_name] or 0) + count
-                personal_drop_times[item_name] = os.time()
-                track_increment(item_name, count)
-                announce('Counter: Obtained ' .. count .. ' ' .. get_display_name(item_name) .. '! Total: ' .. personal_counts[item_name])
+                if not counter_from_message(item_name, 'personal', count) then
+                    personal_counts[item_name] = (personal_counts[item_name] or 0) + count
+                    personal_drop_times[item_name] = os.time()
+                    track_increment(item_name, count, true)
+                end
+                announce('Counter: Obtained ' .. count .. ' ' .. get_display_name(item_name) .. '! Total: ' .. (personal_counts[item_name] or 0))
             end
             
             save_settings()
@@ -1659,10 +1773,12 @@ local function check_for_drops(message, mode)
                     personal_items[item_name] = true
                 end
 
-                personal_counts[item_name] = (personal_counts[item_name] or 0) + obtained_amount
-                personal_drop_times[item_name] = os.time()
-                track_increment(item_name, obtained_amount)
-                announce('Counter: Personal drop - ' .. get_display_name(item_name) .. '! Total: ' .. personal_counts[item_name])
+                if not counter_from_message(item_name, 'personal', obtained_amount) then
+                    personal_counts[item_name] = (personal_counts[item_name] or 0) + obtained_amount
+                    personal_drop_times[item_name] = os.time()
+                    track_increment(item_name, obtained_amount, true)
+                end
+                announce('Counter: Personal drop - ' .. get_display_name(item_name) .. '! Total: ' .. (personal_counts[item_name] or 0))
             end
             
             save_settings()
@@ -1714,10 +1830,12 @@ local function check_for_drops(message, mode)
                 if not personal_items[item_name] then
                     personal_items[item_name] = true
                 end
-                personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
-                personal_drop_times[item_name] = os.time()
-                track_increment(item_name, 1)
-                announce('Counter: Personal drop - ' .. get_display_name(item_name) .. '! Total: ' .. personal_counts[item_name])
+                if not counter_from_message(item_name, 'personal', 1) then
+                    personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
+                    personal_drop_times[item_name] = os.time()
+                    track_increment(item_name, 1, true)
+                end
+                announce('Counter: Personal drop - ' .. get_display_name(item_name) .. '! Total: ' .. (personal_counts[item_name] or 0))
             end
 
             save_settings()
@@ -1841,12 +1959,19 @@ local function check_for_drops(message, mode)
                     end
                 end
                 
+                -- 1.11.0: a party drop: its rise counts under Drops (or the
+                -- equipped ammo), never Personal, even when it isn't on Drops.
+                local by_bag = counter_from_message(normalized_item,
+                    (ammo_items[normalized_item] and not tracked_items[normalized_item]) and 'ammo' or 'drop', 1)
+
                 -- Check if we're tracking this item
                 if tracked_items[normalized_item] then
-                    item_counts[normalized_item] = (item_counts[normalized_item] or 0) + 1
-                    item_drop_times[normalized_item] = os.time()  -- Record drop time for color
-                    track_increment(normalized_item, 1)
-                    announce('Counter: ' .. get_display_name(normalized_item) .. ' dropped! Total: ' .. item_counts[normalized_item])
+                    if not by_bag then
+                        item_counts[normalized_item] = (item_counts[normalized_item] or 0) + 1
+                        item_drop_times[normalized_item] = os.time()  -- Record drop time for color
+                        track_increment(normalized_item, 1)
+                    end
+                    announce('Counter: ' .. get_display_name(normalized_item) .. ' dropped! Total: ' .. (item_counts[normalized_item] or 0))
                     save_settings()
                     update_display()
                 elseif usable_items[normalized_item] then
@@ -1856,8 +1981,10 @@ local function check_for_drops(message, mode)
                     save_settings()
                     update_display()
                 elseif ammo_items[normalized_item] then
-                    ammo_drop_times[normalized_item] = os.time()
-                    track_increment(normalized_item, 1)
+                    if not by_bag then
+                        ammo_drop_times[normalized_item] = os.time()
+                        track_increment(normalized_item, 1)
+                    end
                     announce('Counter: Ammo ' .. get_display_name(normalized_item) .. ' dropped!')
                     save_settings()
                     update_display()
@@ -1880,6 +2007,8 @@ end
 -- Each zone change starts a new stay (run) for the per-run counts.
 windower.register_event('zone change', function()
     session_baselines.visit = session_baselines.visit + 1
+    -- the saved run counts belong to the run just left (see run_now)
+    if next(session_baselines.run) or next(session_baselines.prun) then save_settings() end
 end)
 
 -- Timer to update display colors
@@ -2416,7 +2545,7 @@ local function handle_counter_command(...)
             local item_name = table.concat(args, ' ')
             if item_name == '' then
                 -- No item specified, reset all (the run counts too: see reset_item)
-                session_baselines.run = {}
+                session_baselines.run, session_baselines.prun = {}, {}
                 counter_status_changed()
                 item_counts["Gil"] = 0
                 item_drop_times["Gil"] = nil
@@ -2542,8 +2671,8 @@ local function handle_counter_command(...)
                 personal_items[item_name] = true
                 personal_counts[item_name] = (personal_counts[item_name] or 0) + 1
                 personal_drop_times[item_name] = os.time()
-                track_increment(item_name, 1)
-                counter_chat('Counter: TEST - Added personal drop ' .. item_name .. '. Total: ' .. personal_counts[item_name])
+                track_increment(item_name, 1, true)
+                counter_chat('Counter: TEST - Added personal drop ' .. item_name .. '. Total: ' .. (personal_counts[item_name] or 0))
                 save_settings()
                 update_display()
             end

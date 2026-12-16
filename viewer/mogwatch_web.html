@@ -225,6 +225,10 @@ body.show-bts #battle .ts { display: inline; }
 .hl-ail.na { border-color: #6fa8d6; color: #9fd6ff; }
 .hl-ail.erase { border-color: #8b78c9; color: #c7b3ff; }
 .hl-ail.hint, .hl-ail.none { color: var(--muted); }
+/* KO watch (1.11.0, mogwatch_kowatch.py): a KO'd member in red at the top, how long they've been down and the Raise to use */
+.hl.ko { border-color: #ff4d4d; }
+.hl-name.ko { color: #ff4d4d; }
+.hl-ail.ko { border-color: #ff4d4d; color: #ff4d4d; font-weight: bold; background: rgba(255,77,77,.12); }
 .tr-item { background: var(--inset); border: 1px solid var(--inset-b); border-radius: 4px; padding: 10px 12px; margin-bottom: 8px; }
 .tr-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .tr-name { color: var(--gold-l); font-size: 17px; }
@@ -765,6 +769,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
     <label class="check"><input type="checkbox" data-show="party"><span class="dotkey" style="background:#7fd8ff"></span>Party / trusts</label>
     <label class="check"><input type="checkbox" data-show="ws"><span class="ring" style="border-color:#ffd54f"></span>Widescan</label>
     <label class="check"><input type="checkbox" data-show="hex">Hex ID <span class="muted">(widescan list and tapped dots)</span></label>
+    <label class="check"><input type="checkbox" data-show="marks">Aggro letters <span class="muted">(S+, Sc+… beside mobs)</span></label>
     <label class="check"><input type="checkbox" id="o-auto">Switch map floors automatically</label>
     <div class="label" style="margin-top:10px">Times</div>
     <label class="check"><input type="checkbox" id="o-12h">12-hour times in chat and the battle log</label>
@@ -832,13 +837,16 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/autoloot.js"></script>
 <script src="/autoshare.js"></script>
 <script src="/countershare.js"></script>
+<script src="/trustsets.js"></script>
+<script src="/runvalue.js"></script>
+<script src="/instancetimer.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
 var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
 var KEY_STORE = 'mogwatch.key', PREF_STORE = 'mogwatch.prefs';
 var key = localStorage.getItem(KEY_STORE) || '';
-var prefs = { show: { npc: true, mob: true, pc: true, party: true, ws: true }, autoMap: true, tab: 'map' };
+var prefs = { show: { npc: true, mob: true, pc: true, party: true, ws: true, marks: true }, autoMap: true, tab: 'map' };
 try { var saved = JSON.parse(localStorage.getItem(PREF_STORE) || '{}');
   if (saved.show) Object.assign(prefs.show, saved.show);
   if (typeof saved.autoMap === 'boolean') prefs.autoMap = saved.autoMap;
@@ -1102,6 +1110,9 @@ function render() {
   if (typeof renderTargetMob === 'function') renderTargetMob();     // mobs.js (1.10.0)
   if (typeof renderAutoLists === 'function') renderAutoLists();     // autoloot.js (1.10.0)
   if (typeof renderLiveHits === 'function') renderLiveHits();       // livehits.js (1.10.0)
+  if (typeof renderTrustSets === 'function') renderTrustSets();     // trustsets.js (1.11.0)
+  if (typeof renderRunValue === 'function') renderRunValue();       // runvalue.js (1.11.0)
+  if (typeof renderInstanceTimer === 'function') renderInstanceTimer();   // instancetimer.js (1.11.0)
   renderMarket(false);    // Craft pages (mogwatch_web_market.js)
   renderCounter();
   if (paneShown('treasure')) renderTreasure();
@@ -1762,16 +1773,16 @@ function renderHealer() {
   healerSig = sig;
   box.textContent = '';
   if (!h || !h.rows) { box.appendChild(el('div', 'muted', 'Waiting for the game…')); $('#hl-sum').textContent = ''; $('#hl-esuna').textContent = ''; return; }
-  var rows = h.rows, hurt = 0, ailing = 0;
-  rows.forEach(function (r) { if (r.hpp < 75 && !r.away) hurt++; if (r.ails.length) ailing++; });
-  var bits = []; if (hurt) bits.push(hurt + ' hurt'); if (ailing) bits.push(ailing + ' with ailments');
+  var rows = h.rows, hurt = 0, ailing = 0, ko = 0;
+  rows.forEach(function (r) { if (r.ko) ko++; if (r.hpp < 75 && !r.away) hurt++; if (r.ails.length) ailing++; });
+  var bits = []; if (ko) bits.push(ko + ' KO’d'); if (hurt) bits.push(hurt + ' hurt'); if (ailing) bits.push(ailing + ' with ailments');
   $('#hl-sum').textContent = bits.join('  ·  ') || 'everyone OK';
   var es = h.esuna;
   $('#hl-esuna').textContent = es ? es.ail.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + ' on ' + es.who.join(', ') +
     ': Esuna clears it from all of them (needs Afflatus Misery, or you having it too)' : '';
   rows.forEach(function (r) {
-    var card = el('div', 'hl' + (r.away ? ' dim' : r.far ? ' far' : '')), top = el('div', 'hl-top');
-    top.appendChild(el('span', 'hl-name' + (r.hpp < 50 ? ' low' : ''), r.name));
+    var card = el('div', 'hl' + (r.ko ? ' ko' : '') + (r.away ? ' dim' : r.far ? ' far' : '')), top = el('div', 'hl-top');
+    top.appendChild(el('span', 'hl-name' + (r.ko ? ' ko' : r.hpp < 50 ? ' low' : ''), r.name));   // KO watch (1.11.0): red, at the top
     top.appendChild(el('span', 'hl-job', r.job + (r.trust ? ' (trust)' : '')));
     var where = r.away ? 'other zone' : (r.dist ? r.dist.toFixed(1) + '’' + (r.far ? ' out of range' : '') : '');
     top.appendChild(el('span', 'hl-where' + (r.far ? ' far' : ''), where));
@@ -1786,7 +1797,7 @@ function renderHealer() {
       var ails = el('div', 'hl-ails');
       r.ails.forEach(function (a) {
         var chip = el('span', 'hl-ail ' + (a.kind || 'none'));
-        chip.appendChild(document.createTextNode(a.name.replace(/\b\w/g, function (c) { return c.toUpperCase(); })));
+        chip.appendChild(document.createTextNode(a.kind === 'ko' ? a.name : a.name.replace(/\b\w/g, function (c) { return c.toUpperCase(); })));
         if (a.spell) { chip.appendChild(document.createTextNode('  →  ')); chip.appendChild(el('b', null, a.spell)); }
         ails.appendChild(chip);
       });

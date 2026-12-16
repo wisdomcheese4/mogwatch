@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-1110">New in 1.11.0</a> ·
   <a href="#new-in-1100">New in 1.10.0</a> ·
   <a href="#new-in-191">New in 1.9.1</a> ·
   <a href="#new-in-190">New in 1.9.0</a> ·
@@ -32,6 +33,84 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.11.0
+
+Trust sets you call with one tap, KO watch in the Healer view, what this run's drops are worth at AH prices, a big countdown of the time left in Dynamis, Sortie, Odyssey and Ambuscade, and a tick box for the map's aggro letters.
+
+To update, download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), or use **Install now** in MogWatch, then reload the addon in game (`//lua reload mogwatch`).
+
+### Trust sets (PC and phone)
+Save lineups of trusts by name (**Sortie**, **Dyna**...) and call one with a single tap. It's on the **Party** tab: on the PC next to **Party list / Healer view** (a popped-out party window has it above the list), on the phone above the party list. Pick a set, then **Call**.
+
+- **Edit...** (on the phone, **Edit**): a name and up to five trusts, in the order to call them, picked from the trusts this character has learned. Saving under a name you already have replaces that set; **Delete** (✕ on the phone) removes one. Sets are per character, and the same on the PC and the phone.
+- **Save trusts out now** (in the editor) saves the trusts you have out right now, in party order, as a set: it asks for a name, and that lineup is saved.
+- **Call** goes down the list **once**, typing `/ma "<trust>" <me>` for each, like lockstyle **Set**. A trust takes a few seconds to cast and the game won't start another spell until it's done, so each next trust goes **a second after the one before has been cast** (or after a few seconds if the game never starts casting it, e.g. because you have hate).
+- Trusts already in your party, not learned yet or still on recast are left out, and it stops once the party is full; the result line says which. Only the party leader (or someone alone) can call trusts.
+- It runs only when you tap **Call**, and never repeats. It needs game commands on (**Menu > Game commands**), like the other game commands.
+
+![Trust sets on the Party tab, PC and phone](docs/images/trust-sets.png)
+<sub>The <b>Sortie</b> set picked on the PC and <b>Dyna</b> on the phone, each showing its lineup before <b>Call</b>.</sub>
+
+### KO watch in the Healer view (PC and phone)
+In **Party > Healer view**, a party member who is KO'd moves **to the top in red**, with **how long they've been down** and the **Raise** to use: **KO'd 1:42 → Raise II**. The summary at the top says how many are KO'd.
+
+- The Raise is the strongest one you can cast right now: **Arise**, **Raise III**, **Raise II** or **Raise**, from the spells you've learned and your main and support jobs' levels. If you can't raise, it just says **Raise**.
+- "Down for" counts from when MogWatch first saw them at 0 HP. Once they're raised they go back to their place.
+- Someone in another area is never shown as KO'd, and neither is someone whose HP the game hasn't sent yet.
+
+![KO watch in the Healer view, PC and phone](docs/images/ko-watch.png)
+<sub>Rhaek is KO'd in Dynamis - Jeuno: moved to the top in red with how long they've been down and <b>Raise III</b> for a WHM/SCH at Lv.99.</sub>
+
+### Run value in the Counter (PC and phone)
+What this run's drops are worth at Auction House prices. Tap **Run value** (under the Counter's **Sets** row) and MogWatch reads each item's prices from FFXIAH for your server (**Menu > AH price server**) and adds it up: **≈ 184,300 gil**. **Details** lists each item: how many, how it's priced, and what it's worth.
+
+- **The price:** the average of the item's **last 10 sales**, after leaving out any sale **over 3x or under 1/3 of the median** of those 10, so one 10x typo buy doesn't skew it.
+- **Stacks:** each full stack is priced at the **stack price**, and what's left over at the **single price**: 25 of a 12-stack item is 2 stacks + 1 single. With no stack sales, the stacks are priced as singles (and the other way round), and Details says so.
+- The counts are the Counter's **this run** numbers (the first number on each row), from Item Drops and Personal Drops. Items with no sales (Rare/Ex) count as nothing; gil you picked up isn't added.
+- Prices are read only when you tap, one page at a time, and kept for 15 minutes, like **AH price**.
+- **Don't want it?** Untick **Menu > Run value in Counter (AH prices)**: it's hidden in the Counter on the PC and the phone, and no prices are read for it.
+
+![Run value in the Counter, PC and phone](docs/images/run-value.png)
+<sub>A Dynamis - Jeuno run: 130 1 Byne Bills (one stack at the stack price, 31 singles), 45 Ordelle Bronzepieces and 22 Tukuku Whiteshells. The phone has <b>Details</b> open.</sub>
+
+![Menu > Run value in Counter (AH prices)](docs/images/run-value-menu.png)
+<sub><b>Menu > Run value in Counter (AH prices)</b> turns it on or off on the PC and the phone.</sub>
+
+### Instance timer (PC and phone)
+A **big countdown** of the time left in **Dynamis**, **Sortie**, **Odyssey** and **Ambuscade** (and other battlefields with a time limit), in MogWatch's title row on the PC and across the top of the phone page while you're in one. It turns **red** under 5 minutes.
+
+- Where the game shows its own on-screen timer, MogWatch shows **that same time**, extensions included (each Dynamis - Divergence statue's extra minute, for example), straight from the game's timer data.
+- Where it doesn't (regular Dynamis, for example), the time comes from the **game's own messages** ("You will be expelled from Dynamis in 10 minutes", "Your stay in Dynamis has been extended by 20 minutes", "Time remaining: 30 minutes"), so it shows up with the first one of those after you go in. In between, it counts down on its own.
+- It goes away when you leave the area.
+- It only reads system messages: nothing players type is read, nothing is sent to the game, and nothing is added to the chat log.
+
+![Instance timer, PC and phone](docs/images/instance-timer.png)
+<sub>29 minutes and change left in Dynamis: in the PC's title row, and across the top of the phone page.</sub>
+
+### Map: aggro letters on or off (PC and phone)
+The letters beside each mob on the map (**S+**, **Sc+**, **HB** and so on: how it finds you and whether it links) now have their own tick box, so you can hide them and keep the aggro rings.
+
+- **PC:** **Aggro letters** in the map's **Show** row, next to **Hex ID**. In a narrow map window the row wraps onto a second line so no box is cut off. A popped-out map follows the same choice.
+- **Phone:** **Settings → Map: show → Aggro letters**, kept on that phone or tablet.
+- On by default. With it off, the red rings and the aggro line in a dot's tooltip stay; **Options > Aggro rings and marks** still turns everything off.
+
+![Aggro letters on the map, PC and phone](docs/images/aggro-letters.png)
+<sub>South Gustaberg at Lv.5: a Goblin Thug (<b>S+</b>, sight, links), a Black Wolf (<b>HB</b>, sound and low HP), a Carnero and your target Tococo. Left: the PC's <b>Show</b> row with <b>Aggro letters</b>; right: the phone setting.</sub>
+
+### Bug fixes
+- **Counter: missed counts when a lot dropped at once.** Counter added one for each drop message, and when many items dropped together some of those messages never reached it. It now watches how many of each item on its list are in your inventory (and temporary items) and adds however much that went up. A rise isn't added when it comes from buying (Auction House, NPC shop, a player's bazaar), a trade with another player, the delivery box, moving items in from your Mog Safe, Satchel, Sack, Case, Wardrobes or the Porter Moogle, or synthesis. Items still go on the list from their drop messages, only with **Drop** / **Personal** on, as before; gil, key items and anything that isn't an item still count from their messages. Each item counts once, and never more than your inventory actually went up: when the game takes a stack away and puts it back (merging stacks as it sorts, an NPC handing back what you tried to trade), that isn't counted again, and trading items to an NPC is skipped like a trade with a player.
+- **Counter: Drops and Personal counted together.** An item on both lists shared one "this run" number, so obtaining one yourself also raised its Drops count. The two are now counted apart: Drops counts only what drops for the party, and an item you obtain counts only under Personal, never both.
+- **Counter: reloading the addon reset this run's counts.** The first number on each row (what you got this run) started over from 0 after `//lua r mogwatch` in the middle of a run, so the run came up short. It's now kept through a reload as long as you're still in the same zone, and still starts over when you change zones, as before.
+- **Auto loot / pass: list changes waited for the next drop.** Adding an item to the loot or pass list while auto loot / pass was on only worked for items that dropped later; ones already in the treasure pool were left alone. Changes to the lists now take effect right away, including for items already in the pool you haven't lotted or passed on, and an item taken off a list before its turn isn't lotted or passed.
+- **Map: aggro letters hard to read.** The small pink **S+** / **Sc+** marks blended into the tan map and the red rings. They're now bigger, bold and white with a dark outline, set a little to the right of the ring so they never sit on it (PC and phone).
+- **Map: no map for Windurst Walls.** The map pack had no picture for Windurst Walls, so the map stayed blank there. It's now in **MogWatch-Maps.zip**, and MogWatch 1.11.0 adds it to your Maps folder by itself when it starts, so you don't need to download the map pack again. It's only added if your Maps folder has no Windurst Walls map yet; a map you already have is never replaced.
+- **Live hits: heal alert for friendly targets.** Curing your trusts (or anyone on your side) could set off the "healed the enemy" alert. It now only goes off when the one healed is an enemy mob: never a player, trust, pet, charmed mob or other friendly target.
+
+### Where the prices and times come from
+Run value's prices come from **[FFXIAH.com](https://www.ffxiah.com)**'s item pages, read only when you tap. The instance timer reads only the game's own timer and its time messages. Trust sets and KO watch use what the game already tells the addon (your spells, party and HP).
 
 ---
 
@@ -91,7 +170,7 @@ Your own hits, one bar each, as they happen: melee and ranged swings, weapon ski
 ### Aggro on the map (PC and phone)
 Each mob dot shows how it finds you and whether it would aggro you:
 - A **red ring**: an aggressive mob that would aggro you at your level. A **dashed amber ring**: it might (its level range straddles "too weak"; a widescan of it settles it).
-- Letters next to the dot say how it detects you: **S** sight, **H** sound, **M** magic, **Sc** scent, **B** low HP, **A** job abilities, with **t** for true sight/sound, and **+** if it links.
+- Letters next to the dot (white with a dark outline, beside the ring) say how it detects you: **S** sight, **H** sound, **M** magic, **Sc** scent, **B** low HP, **A** job abilities, with **t** for true sight/sound, and **+** if it links.
 - Hover (PC) or tap (phone) a mob: "Goblin · aggressive · detects by sight · links · Lv.4-5 · would aggro you".
 - Turn the rings off in the map's **Options**: **Aggro rings and marks**.
 
@@ -1165,6 +1244,8 @@ Under your target's HP bar:
 
 -na spells are listed first. Members farther than about 20 yalms are marked **out of range**, and members in another zone are grayed out. When two or more of you in range share the same -na ailment, a line at the top suggests **Esuna**. The game only reports status effects for your own party, so alliance members aren't listed.
 
+**KO watch (1.11.0):** someone KO'd moves to the top in red, with how long they've been down and the Raise you can cast (**KO'd 1:42 → Raise II**). See [New in 1.11.0](#new-in-1110).
+
 ![Healer view](docs/images/healer.png)
 
 ### Treasure pool
@@ -1459,7 +1540,7 @@ MogWatch builds on a lot of community work:
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).
-- **Prices, sales and recipes:** from **[FFXIAH.com](https://www.ffxiah.com)**'s item pages, read only when you tap (AH price, Recipes, AH listings' Refresh).
+- **Prices, sales and recipes:** from **[FFXIAH.com](https://www.ffxiah.com)**'s item pages, read only when you tap (AH price, Recipes, AH listings' Refresh, the Counter's Run value).
 - **Synth button:** which fields of the game's synthesis request a synthesis uses, from the **craft** addon by **Mojo** (MogWatch's own code; it learns the request's check from a synthesis you do yourself).
 - **Built on** Windower and its Lua libraries, Python, Tkinter, Pillow and PyInstaller. Party invites are read using the invite packet's layout from the field definitions in Windower's packets library (with MogWatch's own code); the same definitions name the requests behind the map's Party button and the currency lists.
 

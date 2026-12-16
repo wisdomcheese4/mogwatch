@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.10.0', run = function(mw) setfenv(1, mw)
+return { version = '1.11.0', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Live hits: every result of YOUR actions (and your pet's) on an enemy, as
 -- it happens: melee and ranged swings, weapon skills, spells, abilities,
@@ -39,6 +39,51 @@ live_hits = (function()
     -- Enemies (and NPCs) have IDs from 0x01000000 up; players are below.
     local function is_mob(id)
         return type(id) == 'number' and id >= 0x01000000 and id < 0x02000000
+    end
+
+    -- Pets of your party and alliance (looked up at most once a second), and
+    -- of every player in view (only when a heal needs it, at most every 5 s).
+    local pets = { party_at = -10, party = {}, all_at = -10, all = {} }
+    local function party_pets()
+        local now = os.clock()
+        if now - pets.party_at > 1 or now < pets.party_at then
+            pets.party_at, pets.party = now, {}
+            local ok, party = pcall(windower.ffxi.get_party)
+            if ok and type(party) == 'table' then
+                for _, m in pairs(party) do
+                    if type(m) == 'table' and type(m.mob) == 'table' and m.mob.pet_index then
+                        pets.party[m.mob.pet_index] = true
+                    end
+                end
+            end
+        end
+        return pets.party
+    end
+    local function anyones_pets()
+        local now = os.clock()
+        if now - pets.all_at > 5 or now < pets.all_at then
+            pets.all_at, pets.all = now, {}
+            local ok, arr = pcall(windower.ffxi.get_mob_array)
+            if ok and type(arr) == 'table' then
+                for _, m in pairs(arr) do
+                    if type(m) == 'table' and m.spawn_type ~= 16 and m.pet_index then pets.all[m.pet_index] = true end
+                end
+            end
+        end
+        return pets.all
+    end
+
+    -- An enemy: a monster (spawn type 16) that isn't in your party or
+    -- alliance, isn't charmed and isn't anyone's pet. Players (1, 9, 13),
+    -- trusts (14) and NPCs (2, 34) never are, so curing a trust, a party
+    -- member or a pet never counts as healing the enemy (1.10.0).
+    -- heal: also rule out pets of players outside your party.
+    local function is_enemy(m, heal)
+        if type(m) ~= 'table' or not is_mob(m.id) or m.spawn_type ~= 16 then return false end
+        if m.in_party or m.in_alliance or m.charmed then return false end
+        if m.index and party_pets()[m.index] then return false end
+        if heal and m.index and anyones_pets()[m.index] then return false end
+        return true
     end
 
     -- You and your pet (looked up at most once a second).
@@ -117,13 +162,14 @@ live_hits = (function()
         local what = (kind ~= 'm' and kind ~= 'r') and name_of_action(act.category, act.param) or nil
         local added = 0
         for _, target in ipairs(act.targets) do
-            if is_mob(target.id) then
-                local tn
-                local ok, m = pcall(windower.ffxi.get_mob_by_id, target.id)
-                tn = (ok and m and m.name and m.name ~= '') and m.name or '?'
+            local ok, m = false, nil
+            if is_mob(target.id) then ok, m = pcall(windower.ffxi.get_mob_by_id, target.id) end
+            if ok and is_enemy(m, false) then
+                local tn = (m.name and m.name ~= '') and m.name or '?'
                 for _, a in ipairs(target.actions or {}) do
                     local tpl = template(a.message)
                     local r = tpl and result_of(tpl)
+                    if r == 'heal' and not is_enemy(m, true) then r = nil end
                     if r then
                         local e = { k = kind, v = (r ~= 'miss') and (tonumber(a.param) or 0) or 0,
                                     ti = target.id, tn = tn, w = what, t = os.time() }
@@ -137,6 +183,7 @@ live_hits = (function()
                     if a.has_add_effect and a.add_effect_message and a.add_effect_message > 0 then
                         local etpl = template(a.add_effect_message)
                         local er = etpl and result_of(etpl)
+                        if er == 'heal' and not is_enemy(m, true) then er = nil end
                         if er == 'dmg' or er == 'heal' then
                             local sc = etpl:find('^Skillchain') ~= nil
                             local e = { k = sc and 'c' or 'e', v = tonumber(a.add_effect_param) or 0,

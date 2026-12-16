@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.10.0', run = function(mw) setfenv(1, mw)
+return { version = '1.11.0', run = function(mw) setfenv(1, mw)
 -- How long each part of the last status frame took, so a slow frame can
 -- say what was slow (see the prerender handler in mainloop.lua).
 send_parts = {}
@@ -126,6 +126,12 @@ local function build_status()
         fgt = fight_log.frame(),
         -- Live hits: your own hits one by one, and heals you gave an enemy (livehits.lua).
         lh = live_hits.frame(),
+        -- 1.11.0: trusts you know (trustset.lua), the Raise you can cast (kowatch.lua),
+        -- and time left in an instance (instancetimer.lua).
+        tru = warmed_up and game_commands.trust_frame() or nil,
+        tro = warmed_up and game_commands.trust_out_frame() or nil,
+        kow = warmed_up and ko_watch.frame() or nil,
+        itm = instance_timer.frame(),
         -- Slow updates (over 50 ms), for the app's Menu > Slow updates (perfnotes.lua).
         perf = perf_notes.frame(),
         addonPath = windower.addon_path,
