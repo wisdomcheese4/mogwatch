@@ -36,6 +36,17 @@
 
 ---
 
+## New in 1.11.1
+
+A bug fix release for the damage meter's saved fights.
+
+To update, use **Install now** in MogWatch, or download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), then reload the addon in game (`//lua reload mogwatch`). Only the app changed; the addon is the same as 1.11.0 apart from its version number.
+
+### Bug fixes
+- **Damage meter: one mob saved as two or three fights.** The game marks an enemy dead a moment before the last hits reach the battle log (the killing blow, the rest of a multi-hit, a skillchain), so those hits started a second, one-second fight against the same mob (two "Gere" fights a second apart, for example). Hits that land within 5 seconds of an enemy's defeat now count in the fight that just ended. Fights already saved that were split this way are joined back into one when MogWatch opens, with everyone's numbers added together.
+
+---
+
 ## New in 1.11.0
 
 Trust sets you call with one tap, KO watch in the Healer view, what this run's drops are worth at AH prices, a big countdown of the time left in Dynamis, Sortie, Odyssey and Ambuscade, and a tick box for the map's aggro letters.

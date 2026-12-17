@@ -7,7 +7,11 @@ the enemy's ID and name (addon battle.lua); the addon's fights.lua adds
 the level (when you've /checked it) and when it was defeated. A fight ends
 only when the enemy is defeated, despawns (fights.lua sees it gone while
 it was near you) or you leave the zone; never after a quiet spell, so a
-slept enemy or one a pet is holding stays one fight. Helix and Kaustra
+slept enemy or one a pet is holding stays one fight. The game marks an
+enemy dead a moment before the last hits reach the battle log (the killing
+blow, the rest of a multi-hit, a skillchain), so hits on an enemy within
+LATE_HITS seconds of its defeat go to the fight that just ended, not a new
+one (1.11.1; fights saved before that are joined up when they're loaded). Helix and Kaustra
 ticks the game doesn't print are estimated (mogwatch_dotest.py) and saved
 with each fight, marked as estimated.
 
@@ -49,6 +53,7 @@ import time
 
 import mogwatch_combat as combat
 
+LATE_HITS = 5       # hits this soon after a defeat belong to that fight (they arrive after it)
 LATE_DEFEAT = 60     # a defeat this soon after a fight ended as despawned means it was defeated
 REOPEN = 1800       # after a restart, a hit on an enemy whose fight never ended carries it on (within 30 minutes)
 KEEP = 300          # saved fights per character
@@ -138,12 +143,13 @@ def merge_stats(into, a):
 
 
 class Fight:
-    __slots__ = ('mob', 'name', 'zone', 'zone_name', 'level', 'start', 'end', 'why', 'actors')
+    __slots__ = ('mob', 'name', 'zone', 'zone_name', 'level', 'start', 'end', 'why', 'actors', 'ended_at')
 
     def __init__(self, mob, name, zone, zone_name, level, start):
         self.mob, self.name, self.zone, self.zone_name = mob, name or '?', zone, zone_name or ''
         self.level, self.start, self.end, self.why = level, start, start, None
         self.actors = {}
+        self.ended_at = None        # when MogWatch saw it end (not saved)
 
     @property
     def key(self):
@@ -175,6 +181,26 @@ class Fight:
             if isinstance(a, dict):
                 f.actors[str(n)] = stats_from_saved(str(n), a)
         return f
+
+
+def join_late_hits(fights):
+    """Sorted by start, with each tiny fight made of a defeated enemy's last
+    hits (saved before 1.11.1 as a fight of its own, starting within
+    LATE_HITS seconds of the defeat) added back into the fight it ended."""
+    out, last = [], {}
+    for f in sorted(fights, key=lambda f: f.start):
+        prev = last.get((f.mob, f.zone))
+        if prev is not None and prev.why == 'defeated' and -1 <= f.start - prev.end <= LATE_HITS:
+            for n, a in f.actors.items():
+                st = prev.actors.get(n)
+                if st is None:
+                    st = prev.actors[n] = combat.ActorStats(n)
+                merge_stats(st, a)
+            prev.end = max(prev.end, f.end)
+            continue
+        out.append(f)
+        last[(f.mob, f.zone)] = f
+    return out
 
 
 def short_id(mob):
@@ -216,8 +242,10 @@ class FightBook:
         with _lock:
             saved = _all().get(self.name) or {}
         fights = [Fight.from_saved(d) for d in (saved.get('fights') or [])] if isinstance(saved, dict) else []
-        self.fights = [f for f in fights if f is not None][-KEEP:] + self.fights
-        self.fights.sort(key=lambda f: f.start)
+        both = [f for f in fights if f is not None][-KEEP:] + self.fights
+        self.fights = join_late_hits(both)
+        if len(self.fights) < len(both):
+            self._dirty = True          # saved again, joined up, at the next save
         del self.fights[:-KEEP]
         self.rev += 1
         self._cache = {}
@@ -258,6 +286,11 @@ class FightBook:
                 last = [x for x in reversed(self.fights[-50:]) if x.mob == mob and x.zone == zone_id][:1]
                 if last and last[0].why is None and t - last[0].end <= REOPEN:
                     f = self.open[(mob, zone_id)] = last[0]
+            if f is None:       # the last hits of a fight, arriving just after its defeat
+                last = self._last_fight(mob, zone_id)
+                if last is not None and last.why == 'defeated' and last.start <= t \
+                        and t - max(last.end, last.ended_at or 0) <= LATE_HITS:
+                    f = last
             if f is None:
                 f = Fight(mob, line.get('tn') or '?', zone_id, zone_name, self.levels.get((mob, zone_id)), t)
                 self.open[(mob, zone_id)] = f
@@ -294,6 +327,7 @@ class FightBook:
                     ended = [f for f in ended if f.why == 'despawned' and now - f.end <= LATE_DEFEAT]
                 for f in ended:
                     f.why = 'defeated' if e['k'] == 'd' else 'despawned'
+                    f.ended_at = now
                     changed = defeated = True
         if changed:
             self.rev += 1
@@ -301,6 +335,12 @@ class FightBook:
             self._dirty = True
         self.save(force=defeated)
         return changed
+
+    def _last_fight(self, mob, zone_id):
+        for f in reversed(self.fights[-50:]):
+            if f.mob == mob and f.zone == zone_id:
+                return f
+        return None
 
     def _new_events(self, fgt):
         if not isinstance(fgt, dict) or not isinstance(fgt.get('e'), list):

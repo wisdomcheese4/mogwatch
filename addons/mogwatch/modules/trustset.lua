@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.11.0', run = function(mw) setfenv(1, mw)
+return { version = '1.11.1', run = function(mw) setfenv(1, mw)
 -- The app keeps named lineups of trusts for each character (Sortie, Dyna...).
 -- A tap on Call sends the trusts' spell numbers here, and each one is called
 -- once, in order, with the normal /ma "<trust>" <me>, like typing it:

@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.11.0', run = function(mw) setfenv(1, mw)
+return { version = '1.11.1', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Live hits: every result of YOUR actions (and your pet's) on an enemy, as
 -- it happens: melee and ranged swings, weapon skills, spells, abilities,
