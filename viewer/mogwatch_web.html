@@ -706,6 +706,17 @@ mark.hit.cur { background: #f0c040; color: #000; }
           <div class="muted" style="font-size:12px;flex:none">Every currency, read from the game’s own Currencies lists when the addon loads and when this page opens; between those, updated from the lines the game prints when you gain one.</div>
         </section>
 
+        <!-- RoE > Checklist (mogwatch_web_checklist.js, 1.12.0) -->
+        <section class="pane" id="tab-checklist">
+          <div id="chk-bar"><select id="chk-sec" aria-label="Section"></select><select id="chk-st" aria-label="Show"></select></div>
+          <div class="search-row"><input id="chk-q" type="search" placeholder="Search" autocomplete="off"><button class="small" id="chk-x" aria-label="Clear search">✕</button></div>
+          <div id="chk-sum"></div>
+          <div id="chk-add" hidden><input id="chk-new" placeholder="New to-do" autocomplete="off" maxlength="80"><select id="chk-every"><option value="daily">Daily</option><option value="weekly">Weekly</option></select><input id="chk-ki" placeholder="Key item that ticks it (optional)" autocomplete="off"><button class="small" id="chk-add-b">Add</button><select id="chk-wd" aria-label="Weekly reset day"></select></div>
+          <div class="cmd-msg" id="chk-msg"></div>
+          <div id="chk-list"><div class="muted">Waiting for the game…</div></div>
+          <div class="muted" id="chk-note" style="font-size:12px;flex:none"></div>
+        </section>
+
         <!-- Craft: synth log, craft skills, recipes, bazaar sales, AH listings (mogwatch_web_market.js) -->
         <section class="pane" id="tab-synthlog">
           <div class="row"><span class="label" style="margin:0">Synth log</span></div>
@@ -840,6 +851,7 @@ mark.hit.cur { background: #f0c040; color: #000; }
 <script src="/trustsets.js"></script>
 <script src="/runvalue.js"></script>
 <script src="/instancetimer.js"></script>
+<script src="/checklist.js"></script>
 <script>
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
@@ -908,7 +920,7 @@ var GROUPS = [
   ['battle', [['battle', 'Battle log'], ['meter', 'Damage meter'], ['exp', 'EXP'], ['timers', 'Recast timers']]],
   ['loot', [['treasure', 'Treasure'], ['counter', 'Counter'], ['inventory', 'Inventory'], ['quickuse', 'Quick use'], ['lockstyle', 'Lockstyle'],
             ['bazaar', 'Bazaar sales'], ['ahlist', 'AH listings']]],
-  ['roe', [['roe', 'Records of Eminence'], ['currency', 'Currency']]],
+  ['roe', [['roe', 'Records of Eminence'], ['currency', 'Currency'], ['checklist', 'Checklist']]],
   ['chat', [['chat', 'Chat'], ['tells', 'Tells']]],
   ['craft', [['synthlog', 'Synth log'], ['skills', 'Craft skills'], ['recipes', 'Recipes']]]];
 function groupOf(t) {
@@ -965,6 +977,7 @@ function paneOpened(t) {
   if (t === 'meter') renderMeter(true);
   if (t === 'exp') renderExp(true);
   if (t === 'currency') renderCurrency(true);
+  if (t === 'checklist' && typeof renderChecklist === 'function') renderChecklist(true);   // checklist.js (1.12.0)
   marketOpened(t);       // Craft pages (mogwatch_web_market.js)
   if (t === 'roe') renderRoe(true);
   if (t === 'treasure') { treasureSig = ''; renderTreasure(); }
@@ -1113,6 +1126,7 @@ function render() {
   if (typeof renderTrustSets === 'function') renderTrustSets();     // trustsets.js (1.11.0)
   if (typeof renderRunValue === 'function') renderRunValue();       // runvalue.js (1.11.0)
   if (typeof renderInstanceTimer === 'function') renderInstanceTimer();   // instancetimer.js (1.11.0)
+  if (typeof renderChecklist === 'function') renderChecklist(false);       // checklist.js (1.12.0)
   renderMarket(false);    // Craft pages (mogwatch_web_market.js)
   renderCounter();
   if (paneShown('treasure')) renderTreasure();
@@ -1753,6 +1767,7 @@ initBurstColors(); // burst elements in their colors (mogwatch_web_burst.js)
 initHome();     // the tablet front page (mogwatch_web_home.js)
 initExp();      // Battle > EXP (mogwatch_web_exp.js)
 initCurrency(); // RoE > Currency (mogwatch_web_currency.js)
+if (typeof initChecklist === 'function') initChecklist();   // RoE > Checklist (mogwatch_web_checklist.js, 1.12.0)
 initMarket();   // Craft pages and AH price (mogwatch_web_market.js)
 initBazaar();   // Bazaar: For sale, Sold, Bazaar… on items (mogwatch_web_bazaar.js)
 initRoe();      // RoE > Records of Eminence (mogwatch_web_roe.js)
@@ -2152,6 +2167,12 @@ $('#m-select').onchange = function () {
 // Your zoom, relative to "fit", carried over when the map changes (zoning,
 // changing floors, picking another map). null = fitted. Only Fit resets it.
 var keepZoom = null;
+// A picture drawn in parts (Riverne #B01, mogwatch_mapparts.py): the part you're in.
+function mapT(m, me) {
+  var y = (me || {}).locationY;
+  if (m.parts && num(y)) for (var i = 0; i < m.parts.length; i++) if (y >= m.parts[i][0] && y < m.parts[i][1]) return m.parts[i][2];
+  return m.transform;
+}
 function currentZoom() { return (!img || view.fit) ? null : view.s / fitScale(); }
 function showImage(im, m, keep) {
   img = im; imgFor = m.id;
@@ -2159,7 +2180,7 @@ function showImage(im, m, keep) {
   else {
     view.fit = false;
     view.s = Math.max(fitScale() * 0.5, Math.min(MAX_S, fitScale() * keep));
-    var me = (S.payload || {}).player || {}, T = m.transform;
+    var me = (S.payload || {}).player || {}, T = mapT(m, me);
     if (T && num(me.locationX) && num(me.locationY)) {   // center on you
       view.ox = W / 2 - (T[0] * me.locationX + T[1]) * view.s;
       view.oy = H / 2 - (T[2] * me.locationY + T[3]) * view.s;
@@ -2344,7 +2365,7 @@ function draw(now) {
   if (!img) { updateTip(); return; }
   var m = S.maps && S.maps.maps[S.mapIdx], p = S.payload || {}, me = p.player || {};
   var px0 = me.locationX, py0 = me.locationY;
-  var T = m && m.transform;
+  var T = m && mapT(m, me);
   var ax, bx, ay, by;
   if (T) { ax = T[0]; bx = T[1]; ay = T[2]; by = T[3]; }
   if (follow && T && num(px0) && num(py0)) {

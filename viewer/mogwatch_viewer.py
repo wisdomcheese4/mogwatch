@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.11.1'
+MOGWATCH_VERSION = '1.12.0'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -127,6 +127,9 @@ import mogwatch_autoshare as autoshare        # 1.10.0: export / import those li
 import mogwatch_countershare as countershare  # 1.10.0: export / import Counter sets
 import mogwatch_mapaggro as mapaggro          # 1.10.0: aggro on the map
 import mogwatch_mapadd as mapadd              # 1.11.0: maps added after the map pack
+import mogwatch_mapparts as mapparts          # 1.12.0: one picture, several map.ini lines (Riverne #B01)
+import mogwatch_checklist as checklist        # 1.12.0: Checklist
+import mogwatch_tailscale as tailscale        # 1.12.0: phone & tablet page over Tailscale (off to start with)
 import mogwatch_mappins as mappins            # 1.10.0: map pins
 import mogwatch_targetinfo as targetinfo      # 1.10.0: target weaknesses
 import mogwatch_partymap as partymap
@@ -2111,7 +2114,7 @@ class MapView(tk.Frame):
         manual, manual_reason = solve_calibration(points)
         if manual is not None and not raw_ini:
             return manual, 'manual', None
-        ini = self._map_ini.get((self._zone_id, entry['num'] - 1)) if self._zone_id is not None else None
+        ini = mapparts.ini_row(self._map_ini, self._zone_id, entry['num'], self._player_pos)   # mogwatch_mapparts.py
         if ini is None:
             return None, None, ('no map.ini entry for this map' if not points else manual_reason)
         size = self._base_sizes.get(entry['path'])
@@ -5362,14 +5365,15 @@ class PhoneDialog(tk.Toplevel):
         super().__init__(master)
         self.app = app
         self.title('MogWatch - Phone & tablet')
-        self.geometry(fontsize.geometry(self, 460, 640))
+        self.geometry(fontsize.geometry(self, 460, 700))
         self.minsize(*fontsize.size(self, 420, 400))
         self.configure(bg=BG)
 
         tk.Label(self, text='PHONE & TABLET', bg=BG, fg=MUTED,
                  font=(UI_FONT, 9, 'bold')).pack(anchor='w', padx=14, pady=(12, 2))
         tk.Label(self, text='See MogWatch on any phone or tablet on your home Wi-Fi, '
-                 'in its web browser. Nothing is sent over the internet.',
+                 'in its web browser, or anywhere through Tailscale if you allow it below. '
+                 'The page is never open to the internet.',
                  bg=BG, fg=TEXT, font=(UI_FONT, 9), wraplength=fontsize.px(420),
                  justify='left').pack(anchor='w', padx=14)
 
@@ -5377,7 +5381,12 @@ class PhoneDialog(tk.Toplevel):
         tk.Checkbutton(self, text='Let phones and tablets connect', variable=self.enabled_var,
                        command=self._toggle, bg=BG, fg=GOLD_LIGHT, selectcolor=PANEL_BG,
                        activebackground=BG, activeforeground=GOLD_LIGHT,
-                       font=(UI_FONT, 10)).pack(anchor='w', padx=10, pady=(10, 4))
+                       font=(UI_FONT, 10)).pack(anchor='w', padx=10, pady=(10, 0))
+        # Also answer Tailscale addresses, away from home (mogwatch_tailscale.py; off to start with)
+        self.tailscale = tailscale.PhoneSection(self, load_viewer_settings, save_viewer_settings,
+                                                {'BG': BG, 'PANEL_BG': PANEL_BG, 'TEXT': TEXT, 'MUTED': MUTED},
+                                                UI_FONT)
+        self.tailscale.pack(anchor='w', padx=30, pady=(0, 4))
 
         self.body = tk.Frame(self, bg=PANEL_BG, highlightbackground=PANEL_BORDER, highlightthickness=1)
         self.body.pack(fill='both', expand=True, padx=14, pady=(4, 14))
@@ -5415,14 +5424,17 @@ class PhoneDialog(tk.Toplevel):
                      'that enter your pairing code.', bg=PANEL_BG, fg=MUTED,
                      font=(UI_FONT, 9), wraplength=fontsize.px(400), justify='left').pack(anchor='w', padx=12, pady=12)
             return
-        urls = web.urls()
-        main_url = urls[0]
+        main_url, urls, ts_note = self.tailscale.urls(web, web.urls())
+        self.tailscale.chooser(self.body)
+        if ts_note:
+            tk.Label(self.body, text=ts_note, bg=PANEL_BG, fg=HP_LOW_COLOR, font=(UI_FONT, 8), wraplength=fontsize.px(400),
+                     justify='left').pack(anchor='w', padx=12, pady=(8, 0))
         tk.Label(self.body, text='Scan with your phone\'s camera:', bg=PANEL_BG, fg=MUTED,
                  font=(UI_FONT, 9)).pack(anchor='w', padx=12, pady=(10, 4))
         self._draw_qr(main_url + '#code=' + web.code)
         tk.Label(self.body, text='Or open this in the phone\'s browser:', bg=PANEL_BG, fg=MUTED,
                  font=(UI_FONT, 9)).pack(anchor='w', padx=12, pady=(8, 0))
-        for i, url in enumerate(urls[:3]):
+        for i, url in enumerate(urls[:4]):
             entry = tk.Entry(self.body, bg=PANEL_BG, fg=GOLD_LIGHT if i == 0 else MUTED,
                              relief='flat', readonlybackground=PANEL_BG, highlightthickness=0,
                              font=(UI_FONT, 13 if i == 0 else 9))
@@ -5436,9 +5448,11 @@ class PhoneDialog(tk.Toplevel):
         tk.Label(code_row, text='%s %s' % (web.code[:3], web.code[3:]), bg=PANEL_BG, fg=TEXT,
                  font=(UI_FONT, 18)).pack(side='left', padx=(10, 0))
         ttk.Button(code_row, text='New code', command=self._new_code).pack(side='right')
-        tk.Label(self.body, text='The phone needs to be on the same Wi-Fi as this PC. If it '
-                 'can\'t connect, Windows Firewall may be blocking MogWatch: allow it on '
-                 'private networks. On iPhone, Share > Add to Home Screen makes it open '
+        help_text = (self.tailscale.help_text() or      # the QR code is for Tailscale (mogwatch_tailscale.py)
+                     'The phone needs to be on the same Wi-Fi as this PC. If it '
+                     'can\'t connect, Windows Firewall may be blocking MogWatch: allow it on '
+                     'private networks.')
+        tk.Label(self.body, text=help_text + ' On iPhone, Share > Add to Home Screen makes it open '
                  'like an app.', bg=PANEL_BG, fg=MUTED, font=(UI_FONT, 8),
                  wraplength=fontsize.px(400), justify='left').pack(anchor='w', padx=12, pady=(6, 12))
 
@@ -5735,6 +5749,7 @@ class ViewerApp:
         CounterView.run_value_row = staticmethod(lambda view: runvalue.add_row(view, self.run_value,
                                                                                self._current_char_key))
         self.inst_timers = instancetimer.Timers()
+        self.checklist = checklist.Checklist(load_viewer_settings, save_viewer_settings, app_dir())     # 1.12.0
         self.tellbooks = {}      # character key -> tells.TellBook (Chat > Tells, the Chat tab's unread count)
         # Item icons (mogwatch_icons.py): read from the game's own files once
         # per item and kept as PNGs in the icons folder next to MogWatch.
@@ -5947,6 +5962,7 @@ class ViewerApp:
                 {k: settings[k] for k in ('webCode', 'webKey') if k in settings},
                 self._web_save_settings, self._web_send_command,
                 lambda names: self.queue.put(('watch_names', names)))
+        self.web.tailscale = tailscale.enabled(load_viewer_settings())     # off to start with (mogwatch_tailscale.py)
         self.web.chat_colors = dict(self.chat_style.colors)
         self.web.battle_colors = dict(self.battle_style.colors)
         self.web.on_meter_reset = lambda char: self.queue.put(('meter_reset', char))
@@ -5972,6 +5988,8 @@ class ViewerApp:
                          'targetMob': targetinfo.for_phone((char_for(key).payload or {}).get('target'))},
         ])
         # 1.11.0: Trust sets, Run value, Instance timer
+        self.web.handlers.append(checklist.Phone(self.checklist, lambda key: char_for(key).name))     # 1.12.0
+        self.web.extras.append(lambda key: {'chkRev': self.checklist.rev})
         self.web.handlers.append(self.run_value.phone(
             lambda key: ((char_for(key).payload or {}).get('counter') or {}), self._current_char_key))
         self.web.extras.extend([
@@ -6357,6 +6375,7 @@ class ViewerApp:
         'meter': ('Damage Meter', '800x360'),
         'exp': ('EXP Tracker', '520x370'),
         'roe': ('Records of Eminence', '640x680'),
+        'checklist': ('Checklist', '640x700'),
         'currency': ('Currency', '540x560'),
         'timers': ('Timers', '480x360'),
         'party': ('Party', '560x240'),
@@ -6451,6 +6470,9 @@ class ViewerApp:
             return exp_page.ExpView(parent, lambda: self.roster.current.exp, self._reset_exp)
         if key == 'currency':
             return currency.CurrencyView(parent, lambda: self.roster.current.currency)
+        if key == 'checklist':      # 1.12.0 (mogwatch_checklist.py)
+            return checklist.ChecklistView(parent, self.checklist,
+                                           lambda: self.roster.current.name if self.roster.chars else None)
         if key == 'roe':
             return roe.RoeView(parent, self.game_cmds, self._current_char_key, self._show_game_commands,
                                lambda: self.roster.current.payload, self.roe_book)
@@ -6530,14 +6552,14 @@ class ViewerApp:
               ('party', 'Party', ('party', 'healer')),
               ('battle', 'Battle', ('battle', 'meter', 'exp', 'timers')),
               ('loot', 'Loot', ('treasure', 'counter', 'inventory', 'quickuse')),
-              ('roe', 'RoE', ('roe', 'currency')),
+              ('roe', 'RoE', ('roe', 'currency', 'checklist')),
               ('chat', 'Chat', ('chat', 'tells')),
               ('craft', 'Craft', ('synthlog', 'craftskills', 'recipes')),
               ('market', 'Market', ('bazaar', 'ahlist')))
     PAGE_LABELS = {'map': 'Map', 'party': 'Party list', 'healer': 'Healer view', 'battle': 'Battle log', 'meter': 'Damage meter',
                    'timers': 'Recast timers', 'treasure': 'Treasure pool', 'counter': 'Counter',
                    'inventory': 'Inventory', 'quickuse': 'Quick use', 'chat': 'Chat', 'tells': 'Tells',
-                   'exp': 'EXP', 'roe': 'Records of Eminence', 'currency': 'Currency',
+                   'exp': 'EXP', 'roe': 'Records of Eminence', 'currency': 'Currency', 'checklist': 'Checklist',
                    'synthlog': 'Synth log', 'craftskills': 'Craft skills', 'recipes': 'Recipes',
                    'bazaar': 'Bazaar sales', 'ahlist': 'AH listings'}
     TAB_KEYS = tuple(k for _g, _l, pages in GROUPS for k in pages)
@@ -6741,6 +6763,8 @@ class ViewerApp:
         self.trust_sets.feed(char.key, payload.get('tru'))          # the trusts you know (1.11.0)
         self.trust_sets.feed_out(char.key, payload.get('tro'))      # and the ones out now
         self.inst_timers.feed(char.key, payload.get('itm'))         # time left in an instance (1.11.0)
+        if payload.get('chk'):      # quest/mission log, key items, spells for the Checklist (1.12.0)
+            self.checklist.feed(payload.get('charName') or getattr(char, 'name', ''), payload.get('chk'))
         if payload.get('lh') and getattr(self, 'live_hits', None) is not None:     # Live hits (1.10.0)
             self.live_hits.feed(payload.get('charName') or getattr(char, 'name', ''), payload.get('lh'))
         if payload.get('perf'):         # slow updates: Menu > Slow updates, not the game's chat log
@@ -6808,8 +6832,8 @@ class ViewerApp:
         current = self.roster.current
         self.char_var.set(self.roster.selected or '')
         for key in ('chat', 'battle', 'meter', 'counter', 'party', 'timers', 'healer', 'treasure', 'inventory',
-                    'tells', 'quickuse', 'exp', 'roe', 'currency', 'synthlog', 'craftskills', 'recipes', 'bazaar',
-                    'ahlist'):
+                    'tells', 'quickuse', 'exp', 'roe', 'currency', 'checklist', 'synthlog', 'craftskills', 'recipes',
+                    'bazaar', 'ahlist'):
             self._rebuild_view(key)
         self._update_chat_badge()
         self.front.rebuild()
@@ -6841,7 +6865,7 @@ class ViewerApp:
         # payload; _feed routes each part to whichever copy of each view
         # (docked or popped out) is live.
         for key in ('player', 'target', 'party', 'counter', 'chat', 'battle', 'meter', 'timers', 'healer', 'treasure',
-                    'exp', 'roe', 'currency', 'synthlog', 'craftskills', 'recipes', 'bazaar', 'ahlist'):
+                    'exp', 'roe', 'currency', 'checklist', 'synthlog', 'craftskills', 'recipes', 'bazaar', 'ahlist'):
             self._feed(key, payload)
         map_payload = self.roster.map_payload()
         self._feed('map', dict(map_payload, chat=[], battle=[]) if map_payload is not None else payload)
@@ -6850,6 +6874,7 @@ class ViewerApp:
 
     def on_close(self):
         self.side_party.app_closing()
+        self.checklist.flush()
         self.stop_event.set()
         self.command_server.stop()
         self._stop_web()

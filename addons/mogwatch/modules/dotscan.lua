@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.11.1', run = function(mw) setfenv(1, mw)
+return { version = '1.12.0', run = function(mw) setfenv(1, mw)
 -- Until 1.9.0 the map dots came from one get_mob_array() call every 0.4 s.
 -- That call copies every entity in the zone out of game memory in one go,
 -- on the game's own thread, so in a crowded town or on a slower PC it held

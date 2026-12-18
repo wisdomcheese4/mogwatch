@@ -40,6 +40,8 @@ try:
 except ImportError:  # pragma: no cover
     roecatalog = None
 
+import mogwatch_tailscale as tailscale           # 1.12.0: home network only, plus Tailscale if allowed
+import mogwatch_mapparts as mapparts               # 1.12.0: Riverne #B01's picture in two parts
 try:
     import mogwatch_healer as healer
 except ImportError:  # pragma: no cover
@@ -186,6 +188,7 @@ class WebServer:
         self.roe_book = None        # Records of Eminence objective names (mogwatch_roe.ObjectiveBook)
         self.icon_png = None        # fn(item id) -> PNG bytes or None: item icons (mogwatch_icons.py)
         self.get_inventory = None   # character key -> {'rev', 'gil', 'bags': [...]} (or None)
+        self.tailscale = False      # also answer Tailscale addresses (Menu > Phone & tablet..., mogwatch_tailscale.py)
         self.game_commands = None   # mogwatch_gamecmd.GameCommands: chat, equip, use, invites, lockstyle, target, quick use
         self._map_paths = {}        # map id -> image path (only files from the Maps folder)
         self._ensure_secrets()
@@ -407,6 +410,11 @@ class WebServer:
                          'version': e['version'], 'size': size,
                          'transform': transform, 'source': source,
                          'ext': os.path.splitext(e['path'])[1].lower()})
+            if source == 'ini':     # one picture drawn in parts (mogwatch_mapparts.py): the phone picks by your y
+                dx, dy = v.load_ini_offset(e['path'])
+                parts = mapparts.phone_parts(ini, zone_id, e['num'], size[0] / 256.0, dx, dy)
+                if parts:
+                    maps[-1]['parts'] = parts
         result = {'zone': zone_name, 'zoneKey': key, 'maps': maps,
                   'floorAware': zone_id is not None and
                   sum(1 for (zid, _i) in ini if zid == zone_id) > 1}
@@ -545,7 +553,7 @@ SCRIPTS = {'/cmds.js': 'mogwatch_web_cmds.js', '/loot.js': 'mogwatch_web_loot.js
            '/autoloot.js': 'mogwatch_web_autoloot.js', '/autoshare.js': 'mogwatch_web_autoshare.js',
            '/countershare.js': 'mogwatch_web_countershare.js', '/livehits.js': 'mogwatch_web_livehits.js',
            '/trustsets.js': 'mogwatch_web_trustsets.js', '/runvalue.js': 'mogwatch_web_runvalue.js',
-           '/instancetimer.js': 'mogwatch_web_instancetimer.js'}
+           '/instancetimer.js': 'mogwatch_web_instancetimer.js', '/checklist.js': 'mogwatch_web_checklist.js'}
 ICON_PATH = re.compile(r'^/icon/(\d{1,5})\.png$')
 
 
@@ -576,6 +584,14 @@ class RequestHandler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def _allowed(self):
+        """This PC and the home network only, plus Tailscale while it's allowed (mogwatch_tailscale.py)."""
+        if tailscale.allowed(self.client_address[0], self.owner.tailscale):
+            return True
+        self._send(403, {'error': tailscale.REFUSED}) if self.path.startswith('/api/') else \
+            self._send(403, tailscale.REFUSED, 'text/plain; charset=utf-8')
+        return False
+
     def _authed(self):
         if self.owner.key_ok(self.headers.get('X-MogWatch-Key')):
             return True
@@ -593,6 +609,8 @@ class RequestHandler(BaseHTTPRequestHandler):
     # -- routes --
 
     def do_GET(self):
+        if not self._allowed():
+            return
         url = urlparse(self.path)
         q = parse_qs(url.query)
         owner = self.owner
@@ -712,6 +730,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._send(404, {'error': 'not found'})
 
     def do_POST(self):
+        if not self._allowed():
+            return
         owner = self.owner
         url = urlparse(self.path)
         body = self._body()
@@ -735,7 +755,9 @@ class RequestHandler(BaseHTTPRequestHandler):
             if owner.game_commands is None:
                 self._send(403, {'ok': False, 'error': 'Game commands are off on the PC.'})
             else:
-                status, reply = owner.game_commands.phone_request(body, self.client_address[0])
+                status, reply = owner.game_commands.phone_request(
+                    body, self.client_address[0],
+                    trusted=owner.tailscale and tailscale.is_tailscale(self.client_address[0]))
                 self._send(status, reply)
         elif url.path == '/api/favorite':
             # Favorites (mogwatch_favorites.py): not a game command, so no PIN;

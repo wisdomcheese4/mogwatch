@@ -283,10 +283,11 @@ class GameCommands:
             return False, 'The game isn\'t connected to MogWatch right now (reload the addon?).'
         return True, 'Sent...'
 
-    def phone_request(self, body, address):
+    def phone_request(self, body, address, trusted=False):
         """A request from the phone page (a server thread). Returns
-        (http status, {'ok', 'error'})."""
-        if not is_local_address(address):
+        (http status, {'ok', 'error'}). `trusted`: a Tailscale address while
+        Tailscale is allowed (mogwatch_tailscale.py); the PIN is still needed."""
+        if not trusted and not is_local_address(address):
             return 403, {'ok': False, 'error': 'Game commands only work on your local network.'}
         if not self.enabled():
             return 403, {'ok': False, 'error': 'Game commands are off. Turn them on on the PC: Menu > Game commands.'}

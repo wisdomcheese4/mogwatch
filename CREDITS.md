@@ -37,6 +37,7 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **roe** by **Cair**: Accept and Cancel for Records of Eminence objectives (that addon does it with typed commands; MogWatch's are one tap each, sent once, with its own code).
 - **pointwatch** by **Byrth**: the EXP tracker (experience, limit, merit, capacity, job and exemplar points per hour), and which game messages carry exemplar points.
 - **Equipviewer** by **Tako and Rubenator**: showing item icons by reading them straight from the game's own files (MogWatch's reader of the item files is its own code).
+- **Chronicle** by **Jintawk**, **FFXI Hub** by **Odin.Safa**, **FFXI Task Tracker** by **Cerberus.Warviper**, and **BG-Wiki**'s checklists: the idea of the Checklist (1.12.0), a list of quests, missions, key items, spells and trusts that fills itself in from the game, with your own daily and weekly to-dos. MogWatch's Checklist is its own code; nothing was copied.
 - **AAEV** ("Auto Attacks Easily Visualized") by **darkwaffle**: Live hits (1.10.0), a live bar chart of your own hits, with heals given to the enemy in their own color.
 - **craft** by **Mojo** (README by **Snaps**; its recipes are from BG-Wiki): which fields of the game's synthesis request a synthesis uses. MogWatch's Synth button is its own code: it learns the request's check from a synthesis you do yourself, rather than using craft's.
 
@@ -44,7 +45,7 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 - **FFXIAH.com**: the AH price popup, the recipe lookup's recipes and median prices, the AH listings' sale check and the Counter's Run value (1.11.0) all read FFXIAH's public item pages (only those pages, which its robots.txt allows), only when you tap, at most one page every 2 seconds, and keep each answer for 15 minutes. Thank you, FFXIAH!
 
 ## Ideas from players
-- **Asura.Hinox** (FFXIAH): saved pop-out layouts, a front page you lay out yourself, and asking about the font size.
+- **Asura.Hinox** (FFXIAH): saved pop-out layouts, a front page you lay out yourself, and asking about the font size; and a checklist of quests, missions, key items and more that fills itself in (Checklist, 1.12.0).
 - **Quetzalcoatl.Mrsnafu**: Hide done on Records of Eminence, and hex IDs in the widescan list and on the map.
 - **Fenrir.Brimstonefox**: the damage meter's saved fights by mob and Export.
 - **Row75** (GitHub issue #1): auto loot and auto pass lists with saved sets (1.10.0).
@@ -53,6 +54,7 @@ These addons inspired MogWatch features. MogWatch's versions are its own code, b
 
 ## Game data
 - **LandSandBoat** (https://github.com/LandSandBoat/server, GPL-3.0): the mob facts on the map and the target panel (1.10.0): each mob's family, level range, whether it's aggressive and links, how it detects you, elemental weaknesses and resistances, and status immunities, from its `data/ecosystems.yaml` and `data/zones/*/mobs.yaml`; and the experience table behind "too weak to aggro". MogWatch's own `tools/build_mobdata.py` turns them into `viewer/mogwatch_mobdata.json.gz` (LandSandBoat commit ab5e722). That file is derived from GPL-3.0 data and is shared under GPL-3.0 with the rest of MogWatch.
+- **LandSandBoat** (the same project, GPL-3.0): the names and numbers of quests and missions for the Checklist (1.12.0), from its `scripts/globals/quests.lua` and `scripts/globals/missions.lua`. MogWatch's own `tools/build_checklist.py` turns them into `viewer/mogwatch_checklist_data.json` (LandSandBoat commit 38d0a40), shared under GPL-3.0 with the rest of MogWatch. How the game's quest and mission log packet is laid out was checked against LandSandBoat's server code and Windower's packets library.
 - **BG-Wiki**: how Helix and Kaustra tick (how often, how much, the caps, and Modus Veritas), for the damage meter's estimates of the damage the game doesn't print.
 
 ## Item icons
@@ -63,8 +65,10 @@ The skillchain properties and window timing of trust and pet skills come from th
 
 ## Platform and tools
 - **Windower's resource files** (`res/roe_objectives.lua` and `res/roe_categories.lua`): the names, goals, categories and rewards of Records of Eminence objectives, read by MogWatch on your PC.
+- **Windower's resource files** (`res/key_items.lua` and `res/spells.lua`): the names and categories of key items, and the names, kinds and job levels of spells and trusts, for the Checklist (1.12.0), read by MogWatch on your PC.
 - **Windower** and its Lua libraries, including the packets library's field definitions (Windower team and contributors). Game commands read party invites using the invite packet's layout from those definitions, with MogWatch's own code. The same definitions name the requests behind the map's Party button (Party Marker Request) and the currency lists (Currency Menu). The Counter (1.11.0) uses them to tell drops from items you bought, traded for, took from the delivery box, moved in from another bag or synthesized (Move Item, Buy Item, Shop Buy Response, the bazaar, Auction House, delivery box and trade packets, Synth and Synth Result).
 - **Inventory sort order:** how the game's sort groups items (usable items first, then weapons, then armor from head to feet) follows what players described in the FFXIAH forum thread "[Dev] Sorting Inventory".
+- **Tailscale** ([tailscale.com](https://tailscale.com)): the free private network app the phone & tablet page can be used through away from home (1.12.0). MogWatch only accepts its address ranges (100.64.0.0/10 and fd7a:115c:a1e0::/48, from Tailscale's documentation). No Tailscale code is used or included.
 - **LuaSocket** by **Diego Nehab** (MIT licence), which comes with Windower: the addon uses it to send its updates to MogWatch on your PC.
 - The viewer is written in **Python** with **Tkinter**, uses **Pillow** for map images, and is packaged into `MogWatch.exe` with **PyInstaller**.
 

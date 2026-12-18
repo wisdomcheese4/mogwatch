@@ -7,6 +7,8 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-1120">New in 1.12.0</a> ·
+  <a href="#new-in-1111">New in 1.11.1</a> ·
   <a href="#new-in-1110">New in 1.11.0</a> ·
   <a href="#new-in-1100">New in 1.10.0</a> ·
   <a href="#new-in-191">New in 1.9.1</a> ·
@@ -33,6 +35,52 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.12.0
+
+A Checklist of what you've done and what's left, filled in from the game, the phone & tablet page away from home through Tailscale, and a fix for the map in Riverne - Site #B01.
+
+To update, use **Install now** in MogWatch, or download **MogWatch.exe** (the app) and **MogWatch-Addon.zip** (the addon), then reload the addon in game (`//lua reload mogwatch`).
+
+### Checklist (PC and phone)
+
+RoE > **Checklist**. Pick a section, and each area shows how far along you are, with a progress bar. Tap an area to open or close it. Search finds names across every area and opens the areas with matches (tap one to close it again). The second box shows only one status (say, only **Not started** or only **Missing**) and leaves each area open or closed as it was.
+
+![Checklist: quests by area on the PC and the phone](docs/images/checklist.png)
+
+- **Quests:** done, in progress or not started, for San d'Oria, Bastok, Windurst, Jeuno, Other Areas, Outlands, Aht Urhgan, Crystal War, Abyssea, Adoulin and Coalition. Read from the game's own quest log, which it sends each time you zone in. If you load the addon after logging in, zone once and the lists fill in.
+- **Missions:** each storyline, from the game's mission log, with the mission you're on marked **Current**. The game keeps a done list for the nation missions, Rise of the Zilart, Treasures of Aht Urhgan and Wings of the Goddess. For Chains of Promathia, the three add-on scenarios, Seekers of Adoulin, Rhapsodies of Vana'diel and The Voracious Resurgence it only says which mission you're on, so every mission before that one counts as done.
+- **Key items:** owned or missing, grouped the way the game groups them (Permanent Key Items, **Mounts**, Magical Maps, Claim Slips, Voidwatch, Abyssea, Geas Fete, Mog Garden and the rest). The game takes the lower Voidwatch stratum abyssites away when you get a higher one, so every stratum below the highest one you have in that colour counts as owned. Where the game's key item list has the same name more than once (voidstone, for one), it's listed once and counts as owned if you have any of them. Quests that share a name (each nation's **Lure of the Wildcat**, say) are different quests, so they're all listed.
+- **Spells:** every job's spells, learned or missing, by kind: White Magic, Black Magic, Songs, Ninjutsu, Summoning, Blue Magic and Geomancy. Under each spell are the jobs that learn it and at what level (job point gifts show as JP), so a search for "sch" or "rdm" lists one job's spells. Spells no player can learn are left out.
+- **Trusts:** learned or missing, in their own section. Only trusts you can still get are listed: the Unity Concord (UC) trusts and the special ones given to everyone for a limited time (Cornelia, Matsui-P) are left out.
+- **Daily & weekly:** your own to-do list. Add a name, pick Daily or Weekly and tap **Tick** when it's done. Daily ones untick at midnight Japan time. Weekly ones untick at midnight Japan time on the day you pick (Monday to start with). If you give one a key item, it ticks itself while you have that key item. Right-click one on the PC, or press and hold it on the phone, to remove it. Ticks are kept for each character.
+
+The game's lists are kept for each character on your PC (`mogwatch_checklist.json` next to MogWatch.exe), so they're there when you start MogWatch again before you've zoned. MogWatch only reads what the game sends; it never asks the game for anything here, and nothing is sent to the game.
+
+**Not included:** home points and survival guides. The game only tells your client which teleports you have inside the teleport menu itself, and MogWatch couldn't confirm it can read that reliably, so they're left out rather than guessed. Assault missions aren't listed yet either: the public game data MogWatch uses doesn't have their names.
+
+![Checklist: your daily and weekly to-dos on the PC and the phone](docs/images/checklist-todos.png)
+
+### Phone & tablet away from home, through Tailscale (PC and phone)
+
+The phone & tablet page can now work away from home, on mobile data or someone else's Wi-Fi, through **[Tailscale](https://tailscale.com)**. Tailscale is a free app that links your own devices in a private network of their own. Your PC isn't opened to the internet, and there's nothing to set up on your router.
+
+1. Install **Tailscale** on the PC and sign in.
+2. Install **Tailscale** on the phone or tablet and sign in to the **same Tailscale account**.
+3. In MogWatch: **Menu ▾ → Phone & tablet...**, tick **Let phones and tablets connect**, then tick **Also allow Tailscale**.
+4. Scan the QR code. Pick **QR code for: Tailscale** if it isn't picked already. Then enter the 6-digit code if asked, as usual.
+
+![The Tailscale setting in Phone & tablet: the Tailscale address and its QR code](docs/images/phone-tailscale.png)
+
+The tick box is off to start with. The phone page now only answers this PC and your home network, plus Tailscale addresses (100.64.0.0/10 and fd7a:115c:a1e0::/48) while the box is ticked. Requests from anywhere else are turned away before pairing. The 6-digit pairing code and the game commands PIN work the same over Tailscale. If the phone can't connect over Tailscale, Windows Firewall may be blocking MogWatch on the Tailscale network: allow MogWatch there.
+
+### Bug fixes
+- **Map: wrong position in Riverne - Site #B01.** The B01 map picture shows the zone in two parts at different offsets: the south islands (Unstable Cluster, Boroka, Imdugud, the way to Misareaux Coast) and the north chain of displacements down to the Stone Monument. MogWatch always lined the picture up for the south part, so in the north part your dot was far off, even off the top of the map. It now uses the part you're in, on the PC and the phone, checked against the game's own positions of the zone's displacements, the Unstable Cluster ??? and the Stone Monument. Someone in the other part, 500+ yalms away, still shows at that part's offset.
+
+### Where the Checklist's names come from
+Quest and mission names and numbers come from the **[LandSandBoat](https://github.com/LandSandBoat/server)** project's public game data (GPL-3.0), built into a small file that comes with MogWatch (`mogwatch_checklist_data.json`) by MogWatch's own `tools/build_checklist.py`. That data writes names without apostrophes, so a few show as "Chocobos Wounds" rather than "Chocobo's Wounds". Key items, spells and trusts come from Windower's own resource files on your PC. The idea of a checklist that fills itself in comes from **Chronicle** by **Jintawk**, **FFXI Hub** by **Odin.Safa**, **FFXI Task Tracker** by **Cerberus.Warviper** and **[BG-Wiki](https://www.bg-wiki.com)**'s checklists; **Asura.Hinox** asked for it on the forum. MogWatch's Checklist is its own code; nothing was copied.
 
 ---
 
@@ -1094,7 +1142,7 @@ Make sure your phone or tablet is on the **same Wi-Fi** as the PC, not mobile da
 - Each device pairs **once**. After that it reconnects by itself whenever MogWatch is running.
 - **New code** in the Phone & tablet window signs every paired device out (handy if you paired someone else's phone).
 - Devices can only use the same controls the PC window has. They can't type commands into the game.
-- The phone/tablet page only works while MogWatch is running on your PC. It isn't reachable from outside your home network.
+- The phone/tablet page only works while MogWatch is running on your PC. It isn't reachable from outside your home network, unless you allow Tailscale (see **Phone & tablet away from home** under New in 1.12.0).
 
 | Problem | Fix |
 |---|---|
@@ -1547,6 +1595,8 @@ MogWatch builds on a lot of community work:
 - **Slow updates and lighter map dots (1.9.1):** reported on FFXIAH by **Shiva.Paulu**.
 - **Auto loot / pass (1.10.0):** suggested by **Row75** (GitHub issue #1). Lot, pass and drop lists are an idea the **Treasury** addon by **Ihina** had first; MogWatch's lists are its own code.
 - **Live hits and the heal alert (1.10.0):** asked for on FFXIAH by **macy85**. A live chart of your hits with heals in their own color is an idea the **AAEV** addon ("Auto Attacks Easily Visualized") by **darkwaffle** had first; MogWatch's chart is its own code.
+- **Tailscale (1.12.0):** the phone & tablet page can also answer devices on your own **[Tailscale](https://tailscale.com)** network. MogWatch only checks which address a request comes from, using the address ranges in Tailscale's documentation. It doesn't use or include any Tailscale code.
+- **Checklist (1.12.0):** inspired by **Chronicle** by **Jintawk**, **FFXI Hub** by **Odin.Safa**, **FFXI Task Tracker** by **Cerberus.Warviper** and **[BG-Wiki](https://www.bg-wiki.com)**'s checklists, and asked for on the forum by **Asura.Hinox** (MogWatch's own code, nothing copied). Quest and mission names come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_checklist_data.json` by MogWatch's own `tools/build_checklist.py`; key items, spells and trusts from Windower's resource files.
 - **Mob facts (1.10.0):** families, levels, detection, linking, weaknesses and immunities come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_mobdata.json.gz` by MogWatch's own `tools/build_mobdata.py`; the "too weak" levels come from LandSandBoat's experience table.
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.

@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.11.1', run = function(mw) setfenv(1, mw)
+return { version = '1.12.0', run = function(mw) setfenv(1, mw)
 -- How long each part of the last status frame took, so a slow frame can
 -- say what was slow (see the prerender handler in mainloop.lua).
 send_parts = {}
@@ -132,6 +132,9 @@ local function build_status()
         tro = warmed_up and game_commands.trust_out_frame() or nil,
         kow = warmed_up and ko_watch.frame() or nil,
         itm = instance_timer.frame(),
+        -- 1.12.0: quest and mission log, key items, learned spells for the Checklist (checklist.lua);
+        -- only when one changes, and every 15 seconds.
+        chk = checklist.frame(),
         -- Slow updates (over 50 ms), for the app's Menu > Slow updates (perfnotes.lua).
         perf = perf_notes.frame(),
         addonPath = windower.addon_path,
