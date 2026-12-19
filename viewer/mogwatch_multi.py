@@ -50,6 +50,12 @@ try:
 except ImportError:  # pragma: no cover
     fights = dotest = None
 try:
+    import mogwatch_curmob as curmob            # "Current mob" on the damage meter (1.12.1)
+    if fights is not None:
+        curmob.install(fights)
+except ImportError:  # pragma: no cover
+    curmob = None
+try:
     import mogwatch_tempitems as tempitems      # temporary items (1.6.0)
 except ImportError:  # pragma: no cover
     tempitems = None
@@ -135,6 +141,8 @@ class Character:
         if self.fights is not None:      # each fight saved by mob (mogwatch_fights.py)
             self.fights.set_name(self.name)
             self.fights.feed(battle + estimated, self.zone_id, self.zone_name, payload.get('fgt'), now_wall)
+            if curmob is not None:
+                curmob.track(self.fights, payload.get('target'), self.zone_id, now_wall)
         if battle:
             self.battle_history.extend(battle)
             del self.battle_history[:-3000]

@@ -15,7 +15,8 @@ target is matched exactly):
   - its family and ecosystem
   - how it detects you (sight, sound, magic, scent, low HP, job abilities)
     and whether that's true detection (sees through Sneak / Invisible)
-  - aggressive, links, always aggressive, notorious monster
+  - aggressive, links, always aggressive, notorious monster ('no_assist' mobs
+    don't link; a few mobs corrected in tools/mobdata_corrections.py)
   - its level range in that spot
   - elemental weaknesses / resistances (resistance ranks)
   - status immunities (sleep, bind, gravity, ...)
@@ -30,6 +31,9 @@ import re
 import sys
 
 import yaml
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mobdata_corrections  # noqa: E402  mobs LandSandBoat marks wrong, checked on BG-Wiki (1.12.1)
 
 LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
 ELEMENTS = ['fire', 'ice', 'wind', 'earth', 'thunder', 'water', 'light', 'dark']
@@ -113,6 +117,7 @@ def build(lsb, exp_lua):
     templates, tindex, mobs = [], {}, {}
     for path in sorted(glob.glob(os.path.join(lsb, 'data', 'zones', '**', 'mobs.yaml'), recursive=True)):
         d = load(path) or {}
+        zone = os.path.basename(os.path.dirname(path))
         tpls = d.get('templates') or {}
         for ent_id, sp in (d.get('spawns') or {}).items():
             if not isinstance(sp, dict) or not isinstance(ent_id, int):
@@ -126,10 +131,14 @@ def build(lsb, exp_lua):
             fi, fa, sa = spec
             ta = t.get('attributes') or {}
             m = merge_attrs(fa, sa, ta)
-            beh = ta.get('behaviors') or {}
+            beh = mobdata_corrections.apply(zone, sp.get('template'), ta.get('behaviors') or {})
+            if isinstance(beh.get('detects'), list):            # corrected detection (BG-Wiki)
+                m['detects'] = beh['detects']
+            # 'no_assist': the server never lets it join a fight, so it doesn't link whatever 'links' says
+            links = beh.get('links') and 'no_assist' not in (beh.get('flags') or [])
             mods = ta.get('mob_mods') or {}
             types = t.get('type') or []
-            flags = ((1 if beh.get('aggressive') else 0) | (2 if beh.get('links') else 0)
+            flags = ((1 if beh.get('aggressive') else 0) | (2 if links else 0)
                      | (4 if beh.get('true_detection') else 0)
                      | (8 if beh.get('always_aggro') or mods.get('always_aggro') else 0)
                      | (16 if 'notorious' in types else 0))

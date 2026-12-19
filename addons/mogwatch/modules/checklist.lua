@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.0', run = function(mw) setfenv(1, mw)
+return { version = '1.12.1', run = function(mw) setfenv(1, mw)
 -- The app's Checklist (mogwatch_checklist.py) shows quests, missions, key
 -- items, spells and trusts as done / in progress / not started, or owned /
 -- learned / missing. This sends it the game's own records, as they are:

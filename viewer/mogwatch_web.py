@@ -375,7 +375,7 @@ class WebServer:
         rows = []
         for a, share in meter.rows():
             rows.append({'n': a.name, 'total': a.total, 'share': round(share, 4), 'acc': a.accuracy,
-                         'crit': a.crit_rate, 'ws': a.ws_count, 'wsavg': a.ws_average, 'wsbest': a.ws_best,
+                         'crit': a.crit_rate, 'ws': a.ws_count, 'wstotal': a.ws_total, 'wsavg': a.ws_average, 'wsbest': a.ws_best,
                          'wsacc': a.ws_accuracy, 'sc': a.sc_total, 'magic': a.magic_total,
                          'est': getattr(a, 'est_total', 0),     # estimated Helix / Kaustra (mogwatch_dotest.py)
                          'byws': [[w, n, int(total / n) if n else 0] for w, (n, total)

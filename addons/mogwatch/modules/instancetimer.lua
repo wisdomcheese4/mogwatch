@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.0', run = function(mw) setfenv(1, mw)
+return { version = '1.12.1', run = function(mw) setfenv(1, mw)
 -- The app shows a big countdown of the time left in an instance. It comes
 -- first from the game's own on-screen timer: the packet (0x075) that starts,
 -- changes or ends it carries when it started and how long it runs, so this

@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.12.0'
+MOGWATCH_VERSION = '1.12.1'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -131,6 +131,7 @@ import mogwatch_mapparts as mapparts          # 1.12.0: one picture, several map
 import mogwatch_checklist as checklist        # 1.12.0: Checklist
 import mogwatch_tailscale as tailscale        # 1.12.0: phone & tablet page over Tailscale (off to start with)
 import mogwatch_mappins as mappins            # 1.10.0: map pins
+import mogwatch_mapkey as mapkey              # 1.12.1: the map's key can be minimized
 import mogwatch_targetinfo as targetinfo      # 1.10.0: target weaknesses
 import mogwatch_partymap as partymap
 import mogwatch_burstcolors as burstcolors
@@ -4600,7 +4601,7 @@ class MeterView(tk.Frame):
     critical hit rate and weapon skill averages, from the battle log."""
 
     COLUMNS = (('total', 'Damage', 80), ('share', 'Share', 56), ('acc', 'Accuracy', 66), ('crit', 'Crit', 50),
-               ('ws', 'WS', 36), ('wsavg', 'WS avg', 70), ('wsbest', 'WS best', 70), ('wsacc', 'WS acc', 58),
+               ('ws', 'WS', 36), ('wstotal', 'WS total', 76), ('wsavg', 'WS avg', 70), ('wsbest', 'WS best', 70), ('wsacc', 'WS acc', 58),
                ('sc', 'Skillchain', 70), ('magic', 'Magic', 64))
 
     def __init__(self, master, meter, on_reset):
@@ -4636,7 +4637,7 @@ class MeterView(tk.Frame):
 
     def refresh(self, force=False):
         rows = self.meter.rows()
-        sig = tuple((a.name, a.total, a.melee_hits, a.melee_misses, a.ws_count, a.ws_misses) for a, _s in rows)
+        sig = tuple((a.name, a.total, a.melee_hits, a.melee_misses, a.ws_count, a.ws_total, a.ws_misses) for a, _s in rows)
         self.since.config(text='since %s' % time.strftime('%H:%M', time.localtime(self.meter.started)))
         if sig == self._last_sig and not force:
             return
@@ -4653,7 +4654,8 @@ class MeterView(tk.Frame):
                         'right': '%s  %s' % (self._num(a.total) or '0', self._pct(share)),
                         'bar': (a.total or 0) / top,
                         'stats': ['Acc %s' % dash(self._pct(a.accuracy)), 'Crit %s' % dash(self._pct(a.crit_rate)),
-                                  'WS %s' % dash(a.ws_count or ''), 'WS avg %s' % dash(self._num(a.ws_average)),
+                                  'WS %s' % dash(a.ws_count or ''), 'WS total %s' % dash(self._num(a.ws_total)),
+                                  'WS avg %s' % dash(self._num(a.ws_average)),
                                   'WS best %s' % dash(self._num(a.ws_best)), 'WS acc %s' % dash(self._pct(a.ws_accuracy)),
                                   'SC %s' % dash(self._num(a.sc_total)), 'Magic %s' % dash(self._num(a.magic_total))]
                         # Helix / Kaustra ticks MogWatch estimated (mogwatch_dotest.py), part of the total
@@ -6402,6 +6404,7 @@ class ViewerApp:
             partymap.attach(view, self.game_cmds, self._current_char_key, self._show_game_commands)
             mapaggro.install(view, load_viewer_settings, save_viewer_settings)
             mappins.install(view, self.map_pins)
+            mapkey.install(view, load_viewer_settings, save_viewer_settings)     # last: folds every key line
             return view
         if key == 'counter':
             view = CounterView(parent, self.command_target)

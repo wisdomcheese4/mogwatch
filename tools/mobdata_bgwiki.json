@@ -1,0 +1,3860 @@
+{
+"fixes": {
+"abyssea_altepa/Ansherekh": {
+"true_detection": true
+},
+"abyssea_altepa/Arid_Limule": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_altepa/Battlerigged_Chariot": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_altepa/Cuijatender": {
+"true_detection": true
+},
+"abyssea_altepa/Hazhdiha": {
+"detects": [
+"sight"
+],
+"true_detection": true
+},
+"abyssea_altepa/Hedjedjet": {
+"true_detection": true
+},
+"abyssea_altepa/Ironclad_Smiter": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_altepa/Long-Barreled_Chariot": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_altepa/Nannakola": {
+"links": true
+},
+"abyssea_altepa/Ouzelum": {
+"true_detection": true
+},
+"abyssea_altepa/Sand_Sweeper": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"abyssea_altepa/Vadleany": {
+"aggressive": true,
+"detects": [
+"hearing",
+"magic",
+"scent"
+]
+},
+"abyssea_attohwa/Amun": {
+"true_detection": true
+},
+"abyssea_attohwa/Chasm_Gnat": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"abyssea_attohwa/Entozoon": {
+"aggressive": true
+},
+"abyssea_attohwa/Gieremund": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_attohwa/Gullycampa": {
+"detects": [
+"sight"
+]
+},
+"abyssea_attohwa/Ironclad_Cleaver": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_attohwa/Tunga": {
+"true_detection": true
+},
+"abyssea_attohwa/Warbler": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"abyssea_attohwa/Yaanei": {
+"true_detection": true
+},
+"abyssea_grauberg/Fleshflayer_Killakriq": {
+"true_detection": true
+},
+"abyssea_grauberg/Fuath": {
+"true_detection": true
+},
+"abyssea_grauberg/Ironclad_Sunderer": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_grauberg/Jaculus": {
+"true_detection": true
+},
+"abyssea_grauberg/Raja": {
+"true_detection": true
+},
+"abyssea_grauberg/Rencounter_Chariot": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_grauberg/Stream_Limule": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_konschtat/Bakka": {
+"true_detection": true
+},
+"abyssea_konschtat/Depths_Digester": {
+"aggressive": true,
+"true_detection": true
+},
+"abyssea_konschtat/Dybbuk": {
+"detects": [
+"hearing",
+"magic",
+"lowhp"
+]
+},
+"abyssea_konschtat/Dybbuk_Small": {
+"detects": [
+"hearing",
+"magic",
+"lowhp"
+]
+},
+"abyssea_konschtat/Gangly_Gean": {
+"aggressive": true
+},
+"abyssea_konschtat/Licorice": {
+"detects": [
+"hearing",
+"ability"
+]
+},
+"abyssea_konschtat/Licorice_Small": {
+"detects": [
+"hearing",
+"ability"
+]
+},
+"abyssea_konschtat/Meanderer": {
+"aggressive": true,
+"true_detection": true
+},
+"abyssea_konschtat/Raskovnik": {
+"aggressive": true
+},
+"abyssea_konschtat/Sods_Limule": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_konschtat/Sods_Limule_Small": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_konschtat/Tonberry_Lieje": {
+"aggressive": true,
+"true_detection": true
+},
+"abyssea_la_theine/Black_Merino": {
+"detects": [
+"hearing"
+]
+},
+"abyssea_la_theine/Chasmic_Hornet": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Farfadet": {
+"detects": [
+"hearing"
+]
+},
+"abyssea_la_theine/Geier": {
+"detects": [
+"hearing"
+]
+},
+"abyssea_la_theine/Hadhayosh": {
+"detects": [
+"sight",
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Irate_Sheep": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"abyssea_la_theine/Irrlicht": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Keesha_Poppo": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Lugarhoo": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Mangy-tailed_Marvin": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Megamaw_Mikey": {
+"true_detection": true
+},
+"abyssea_la_theine/Piasa": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_la_theine/Psychopomp": {
+"detects": [
+"hearing",
+"magic",
+"lowhp"
+]
+},
+"abyssea_misareaux/Abyssic_Cluster": {
+"true_detection": true
+},
+"abyssea_misareaux/Asanbosam": {
+"true_detection": true
+},
+"abyssea_misareaux/Athamas": {
+"true_detection": true
+},
+"abyssea_misareaux/Dusk_Lizard": {
+"detects": [
+"sight"
+]
+},
+"abyssea_misareaux/Flame_Skimmer": {
+"true_detection": true
+},
+"abyssea_misareaux/Gukumatz": {
+"true_detection": true
+},
+"abyssea_misareaux/Heqet": {
+"true_detection": true
+},
+"abyssea_misareaux/Ironclad_Severer": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_misareaux/Kutharei": {
+"true_detection": true
+},
+"abyssea_misareaux/Overking_Apkallu": {
+"detects": [
+"sight"
+]
+},
+"abyssea_misareaux/Squib": {
+"detects": [
+"sight"
+]
+},
+"abyssea_tahrongi/Cannered_Noz": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_tahrongi/Canyon_Eft": {
+"detects": [
+"sight"
+]
+},
+"abyssea_tahrongi/Caoineag": {
+"detects": [
+"hearing",
+"magic",
+"lowhp"
+]
+},
+"abyssea_tahrongi/Chukwa": {
+"true_detection": true
+},
+"abyssea_tahrongi/Cuelebre": {
+"true_detection": true
+},
+"abyssea_tahrongi/Gulch_Limule": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_tahrongi/Gulch_Limule_2": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_tahrongi/Iratham": {
+"true_detection": true
+},
+"abyssea_tahrongi/Manananggal": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_tahrongi/Mictlantecuhtli": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_tahrongi/Minhocao": {
+"true_detection": true
+},
+"abyssea_tahrongi/Nematocera": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"abyssea_uleguerand/Awahondo": {
+"true_detection": true
+},
+"abyssea_uleguerand/Crag_Limule": {
+"detects": [
+"lowhp"
+]
+},
+"abyssea_uleguerand/Empousa": {
+"true_detection": true
+},
+"abyssea_uleguerand/Impervious_Chariot": {
+"detects": [
+"hearing"
+]
+},
+"abyssea_uleguerand/Indrik": {
+"detects": [
+"sight"
+],
+"true_detection": true
+},
+"abyssea_uleguerand/Ironclad_Triturator": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_uleguerand/Kur": {
+"true_detection": true
+},
+"abyssea_uleguerand/Refitted_Chariot": {
+"detects": [
+"hearing"
+]
+},
+"abyssea_uleguerand/Sisyphus": {
+"true_detection": true
+},
+"abyssea_vunkerl/Ayravata": {
+"true_detection": true
+},
+"abyssea_vunkerl/Div-e_Sepid": {
+"true_detection": true
+},
+"abyssea_vunkerl/Hanuman": {
+"true_detection": true
+},
+"abyssea_vunkerl/Hrosshvalur": {
+"aggressive": true,
+"true_detection": true
+},
+"abyssea_vunkerl/Iktomi": {
+"true_detection": true
+},
+"abyssea_vunkerl/Ironclad_Executioner": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"abyssea_vunkerl/Lord_Varney": {
+"detects": [
+"sight",
+"lowhp"
+],
+"true_detection": true
+},
+"abyssea_vunkerl/Sippoy": {
+"true_detection": true
+},
+"al_zahbi/Assault_Bhoot": {
+"links": true
+},
+"al_zahbi/Assault_Bhoot_Small": {
+"links": true
+},
+"al_zahbi/Assault_Draugar_drg": {
+"links": true
+},
+"al_zahbi/Assault_Draugar_drk": {
+"links": true
+},
+"al_zahbi/Assault_Draugar_thf": {
+"links": true
+},
+"al_zahbi/Bhoot_Intruder": {
+"links": true
+},
+"al_zahbi/Bombshells": {
+"links": true
+},
+"al_zahbi/Dive-Puk": {
+"links": true
+},
+"al_zahbi/Fighting_Flan": {
+"links": true
+},
+"al_zahbi/Fighting_Flan_Small": {
+"links": true
+},
+"al_zahbi/Gere": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"al_zahbi/Illuyankas": {
+"links": true
+},
+"al_zahbi/Incendiary_Bombs": {
+"links": true
+},
+"al_zahbi/Incendiary_Bombs_Small": {
+"links": true
+},
+"al_zahbi/Lamia_Commandress": {
+"true_detection": true
+},
+"al_zahbi/Lamia_Commandress_Small": {
+"true_detection": true
+},
+"al_zahbi/Lamia_Immolator": {
+"true_detection": true
+},
+"al_zahbi/Lamia_Jaeger": {
+"true_detection": true
+},
+"al_zahbi/Lamia_Rover": {
+"true_detection": true
+},
+"al_zahbi/Lamia_Rover_Small": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Cataphract": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Cataphract_Small": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Entrancer": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Fetial": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Handler": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Hospitaler": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Hospitaler_Small": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Hussar": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Hussar_Small": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Ravager": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Sapper": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Sapper_Small": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Spotter": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Ja_Spotter_Small": {
+"true_detection": true
+},
+"al_zahbi/Mamool_Jas_Wyvern": {
+"aggressive": false,
+"links": false
+},
+"al_zahbi/Merrow_Cantatrice": {
+"true_detection": true
+},
+"al_zahbi/Merrow_Cantatrice_Small": {
+"true_detection": true
+},
+"al_zahbi/Merrow_Seafarer": {
+"true_detection": true
+},
+"al_zahbi/Merrow_Seafarer_Small": {
+"true_detection": true
+},
+"al_zahbi/Merrow_Shiranuhi": {
+"true_detection": true
+},
+"al_zahbi/Merrow_Shiranuhi_Small": {
+"true_detection": true
+},
+"al_zahbi/Nemean_Lion": {
+"links": true
+},
+"al_zahbi/Pining_Abazohn": {
+"links": true
+},
+"al_zahbi/Qutrub_Extortionist": {
+"links": true
+},
+"al_zahbi/Qutrub_Extortionist_Small": {
+"links": true
+},
+"al_zahbi/Qutrub_Forayer": {
+"links": true
+},
+"al_zahbi/Qutrub_Wastrel": {
+"links": true
+},
+"al_zahbi/Qutrub_Wastrel_Small": {
+"links": true
+},
+"al_zahbi/Scout_Puk": {
+"links": true
+},
+"al_zahbi/Scout_Puk_Small": {
+"links": true
+},
+"al_zahbi/Searing_Vogaal_Ja": {
+"true_detection": true
+},
+"al_zahbi/Thunderbolt_Piraal_Ja": {
+"true_detection": true
+},
+"al_zahbi/Troll_Cannoneer": {
+"true_detection": true
+},
+"al_zahbi/Troll_Cannoneer_Small": {
+"true_detection": true
+},
+"al_zahbi/Troll_Destroyer": {
+"true_detection": true
+},
+"al_zahbi/Troll_Destroyer_Small": {
+"true_detection": true
+},
+"al_zahbi/Troll_Forager": {
+"true_detection": true
+},
+"al_zahbi/Troll_Hoplite": {
+"true_detection": true
+},
+"al_zahbi/Troll_Hoplite_Small": {
+"true_detection": true
+},
+"al_zahbi/Troll_Paviser": {
+"true_detection": true
+},
+"al_zahbi/Troll_Pezhetairoi": {
+"true_detection": true
+},
+"al_zahbi/Troll_Stormer": {
+"true_detection": true
+},
+"al_zahbi/Troll_Stormer_Small": {
+"true_detection": true
+},
+"al_zahbi/Troll_Velites": {
+"true_detection": true
+},
+"altaieu/Aerns_Wynav": {
+"links": false
+},
+"altaieu/Aerns_Xzomit": {
+"detects": [
+"hearing"
+],
+"links": false,
+"true_detection": true
+},
+"altaieu/Jailer_of_Justice": {
+"detects": [
+"hearing"
+]
+},
+"altaieu/Omhpemde": {
+"links": false
+},
+"altaieu/Omhpemde_nodive": {
+"links": false
+},
+"altaieu/Omphuabo": {
+"detects": [
+"sight"
+]
+},
+"altaieu/Omxzomit_2978": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"altaieu/Omxzomit_7094": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"altaieu/Qnhpemde": {
+"true_detection": true
+},
+"altaieu/Qnxzomit": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"altaieu/Ulhpemde": {
+"links": false
+},
+"altaieu/Ulphuabo": {
+"detects": [
+"sight"
+]
+},
+"altaieu/Ulxzomit_2615": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"altaieu/Ulxzomit_4088": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"alzadaal_undersea_ruins/Boompadu": {
+"detects": [
+"hearing"
+]
+},
+"alzadaal_undersea_ruins/Oupire": {
+"detects": [
+"sight"
+]
+},
+"arrapago_reef/Arrapago_Apkallu": {
+"aggressive": true
+},
+"arrapago_reef/Bukki": {
+"true_detection": true
+},
+"arrapago_reef/Emperor_Apkallu": {
+"links": false
+},
+"arrapago_reef/Ephramadian_Shade_cor": {
+"links": true
+},
+"arrapago_reef/Ephramadian_Shade_mnk": {
+"links": true
+},
+"arrapago_reef/Ephramadian_Shade_rdm": {
+"links": true
+},
+"arrapago_reef/Ephramadian_Shade_rng": {
+"links": true
+},
+"arrapago_reef/Fallen_Imperial_Trooper": {
+"links": true
+},
+"arrapago_reef/Fallen_Imperial_Wizard": {
+"links": true
+},
+"arrapago_reef/Fallen_Volunteer": {
+"links": true
+},
+"arrapago_reef/Merrow_Typhoondancer_Large": {
+"links": true
+},
+"arrapago_reef/Seneschal_Imp_AR": {
+"links": false
+},
+"arrapago_remnants/Archaic_Chariot": {
+"links": false
+},
+"arrapago_remnants/Archaic_Rampart": {
+"detects": [
+"hearing"
+]
+},
+"arrapago_remnants/Vile_Wahzil": {
+"detects": [
+"hearing",
+"magic",
+"ability"
+],
+"links": false
+},
+"attohwa_chasm/Goblins_Gallinipper": {
+"links": false
+},
+"attohwa_chasm/Goblins_Ogrefly": {
+"links": false
+},
+"attohwa_chasm/Tulwar_Scorpion": {
+"links": true
+},
+"aydeewa_subterrane/Anautogenous_Slug": {
+"links": false
+},
+"aydeewa_subterrane/Aydeewa_Diremite": {
+"links": true
+},
+"aydeewa_subterrane/Pandemonium_Lamp": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Aa_Nawu_the_Thunderblade": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Aa_Nawu_the_Thunderblade_2": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Bitoso": {
+"true_detection": true
+},
+"balgas_dais/Buu_Xolo_the_Bloodfaced": {
+"detects": [
+"hearing"
+]
+},
+"balgas_dais/Chaa_Paqa_the_Profound": {
+"detects": [
+"hearing"
+]
+},
+"balgas_dais/Cuu_Doko_the_Blizzard": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Cuu_Doko_the_Blizzard_2": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Dromiceiomimus": {
+"true_detection": true
+},
+"balgas_dais/Dvorovoi": {
+"true_detection": true
+},
+"balgas_dais/Dvorovoi_2": {
+"true_detection": true
+},
+"balgas_dais/Gilagoge_Tlugvi": {
+"aggressive": true,
+"links": true
+},
+"balgas_dais/Goga_Tlugvi": {
+"aggressive": true,
+"links": true
+},
+"balgas_dais/Gola_Tlugvi": {
+"aggressive": true,
+"links": true
+},
+"balgas_dais/Juu_Zeni_the_Poisonmist": {
+"detects": [
+"hearing"
+]
+},
+"balgas_dais/Large_Box": {
+"aggressive": true
+},
+"balgas_dais/Macan_Gadangan": {
+"true_detection": true
+},
+"balgas_dais/Medium_Box": {
+"aggressive": true
+},
+"balgas_dais/Myrmidon_Apu-apu": {
+"true_detection": true
+},
+"balgas_dais/Myrmidon_Epa-epa": {
+"true_detection": true
+},
+"balgas_dais/Myrmidon_Spo-spo": {
+"true_detection": true
+},
+"balgas_dais/Nenaunir": {
+"true_detection": true
+},
+"balgas_dais/Nenaunirs_Wife": {
+"true_detection": true
+},
+"balgas_dais/Nuu_Kofu_the_Gentle": {
+"detects": [
+"hearing"
+]
+},
+"balgas_dais/Opo-opo_Heir": {
+"true_detection": true
+},
+"balgas_dais/Opo-opo_Monarch": {
+"true_detection": true
+},
+"balgas_dais/Small_Box": {
+"aggressive": true
+},
+"balgas_dais/Ulagohvsdi_Tlugvi": {
+"aggressive": true,
+"links": true
+},
+"balgas_dais/Voo_Tolu_the_Ghostfist": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Voo_Tolu_the_Ghostfist_2": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Yoo_Mihi_the_Haze": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Yoo_Mihi_the_Haze_2": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Zuu_Xowu_the_Darksmoke": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"balgas_dais/Zuu_Xowu_the_Darksmoke_2": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"bastok_markets_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"batallia_downs/Goblins_Dragonfly": {
+"links": false
+},
+"batallia_downs/Suparna": {
+"links": false
+},
+"batallia_downs/Suparna_Fledgling": {
+"links": false
+},
+"batallia_downs_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"batallia_downs_s/Tusked_Tigon": {
+"true_detection": true
+},
+"beadeaux_s/BaTho_Mercifulheart": {
+"true_detection": true
+},
+"beadeaux_s/Blifnix_Oilycheeks": {
+"detects": [
+"hearing"
+]
+},
+"beadeaux_s/DiMho_Platekeeper": {
+"true_detection": true
+},
+"beadeaux_s/Edible_Slug": {
+"aggressive": true
+},
+"beadeaux_s/Electrumcap": {
+"aggressive": false
+},
+"beadeaux_s/Observant_Zekka": {
+"detects": [
+"hearing"
+]
+},
+"beadeaux_s/Pitchy_Pudding": {
+"links": false
+},
+"beadeaux_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"beadeaux_s/RaDha_Scarscute": {
+"true_detection": true
+},
+"beadeaux_s/Seneschal_Imp_BS": {
+"links": false
+},
+"beadeaux_s/VaGho_Bloodbasked": {
+"true_detection": true
+},
+"beadeaux_s/ZiBhe_Gauntletkeeper": {
+"true_detection": true
+},
+"beadeaux_s/ZoBha_Helmkeeper": {
+"true_detection": true
+},
+"beaucedine_glacier_s/Amphiptere": {
+"links": false
+},
+"beaucedine_glacier_s/Count_Halphas": {
+"aggressive": true,
+"links": true
+},
+"beaucedine_glacier_s/Cyhiraeth": {
+"detects": [
+"hearing",
+"magic",
+"lowhp"
+]
+},
+"beaucedine_glacier_s/Fulminator": {
+"aggressive": true,
+"detects": [
+"hearing",
+"magic"
+]
+},
+"beaucedine_glacier_s/Gargouille": {
+"aggressive": true,
+"detects": [
+"sight",
+"scent"
+]
+},
+"beaucedine_glacier_s/Gawper": {
+"detects": [
+"hearing",
+"magic"
+],
+"links": false
+},
+"beaucedine_glacier_s/Glacial_Imp": {
+"detects": [
+"sight"
+],
+"links": false
+},
+"beaucedine_glacier_s/Ruszor": {
+"aggressive": true
+},
+"beaucedine_glacier_s/Ruszor_Large": {
+"aggressive": true
+},
+"beaucedine_glacier_s/Thawed_Bones_blm": {
+"aggressive": true
+},
+"beaucedine_glacier_s/Thawed_Bones_war": {
+"aggressive": true
+},
+"bhaflau_remnants/Archaic_Chariot": {
+"links": false
+},
+"bhaflau_remnants/Demented_Jalaawa": {
+"true_detection": true
+},
+"bhaflau_remnants/Reactionary_Rampart": {
+"aggressive": false,
+"links": false
+},
+"bhaflau_remnants/Tragopan": {
+"aggressive": true
+},
+"bhaflau_remnants/Zebra_Zachary": {
+"aggressive": false
+},
+"bhaflau_thickets/Dea": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"bhaflau_thickets/Fomor_Bard_WW_BT": {
+"links": true
+},
+"bhaflau_thickets/Fomor_Beastmaster_WW_BT": {
+"links": true
+},
+"bhaflau_thickets/Fomor_Paladin_WW_BT": {
+"links": true
+},
+"bhaflau_thickets/Fomor_Thief": {
+"links": true
+},
+"bhaflau_thickets/Fomors_Bats_Bhaflau_Thickets": {
+"links": false
+},
+"bhaflau_thickets/Incubus_Bats_BT": {
+"aggressive": true
+},
+"bhaflau_thickets/Mamool_Jas_Raptor": {
+"aggressive": false,
+"links": false
+},
+"bhaflau_thickets/Mamool_Jas_Wyvern": {
+"aggressive": false,
+"links": false
+},
+"bhaflau_thickets/Red_Osculator": {
+"links": false
+},
+"bhaflau_thickets/Red_Smoocher": {
+"links": false
+},
+"bibiki_bay/Goblins_Rarab": {
+"aggressive": false,
+"links": false
+},
+"bibiki_bay/Raven": {
+"detects": [
+"sight"
+]
+},
+"boneyard_gully/Race_Runner": {
+"true_detection": true
+},
+"boneyard_gully/Shikaree_Xs_Rabbit": {
+"true_detection": true
+},
+"boneyard_gully/Shikaree_Xs_Rabbit_2": {
+"true_detection": true
+},
+"bostaunieux_oubliette/Mousse_fished": {
+"links": false
+},
+"buburimu_peninsula/Zu": {
+"detects": [
+"sight"
+]
+},
+"caedarva_mire/Elder_Treant": {
+"links": false
+},
+"caedarva_mire/Ephramadian_Shade_cor": {
+"links": true
+},
+"caedarva_mire/Ephramadian_Shade_mnk": {
+"links": true
+},
+"caedarva_mire/Ephramadian_Shade_rdm": {
+"links": true
+},
+"caedarva_mire/Ephramadian_Shade_rng": {
+"links": true
+},
+"caedarva_mire/Marsh_Murre": {
+"detects": [
+"sight"
+]
+},
+"caedarva_mire/Orderly_Imp": {
+"links": false
+},
+"caedarva_mire/Ravin_Raven": {
+"aggressive": true
+},
+"caedarva_mire/Slough_Skua": {
+"detects": [
+"hearing"
+]
+},
+"cape_teriggan/Frostmane": {
+"links": true
+},
+"cape_teriggan/Goblins_Rabbit": {
+"links": false
+},
+"cape_teriggan/Stolas": {
+"links": false
+},
+"cape_teriggan/Terror_Pugil": {
+"links": true
+},
+"carpenters_landing/Cryptonberry_Assassin_4833": {
+"aggressive": false
+},
+"carpenters_landing/Cryptonberry_Assassin_4834": {
+"aggressive": false
+},
+"carpenters_landing/Cryptonberry_Assassin_847": {
+"aggressive": false
+},
+"carpenters_landing/Fosse_Pugil": {
+"aggressive": true
+},
+"carpenters_landing/Land_Pugil": {
+"aggressive": true
+},
+"castle_oztroja_s/Bastion_Bats_Castle_Oztroja_S": {
+"links": false
+},
+"castle_oztroja_s/Duu_Nazo_the_Spryfooted": {
+"true_detection": true
+},
+"castle_oztroja_s/Immolatory_Pugil": {
+"links": false
+},
+"castle_oztroja_s/Jii_Xai_the_Rimebladed": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"castle_oztroja_s/Roo_Beju_the_Eulogizer": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"castle_oztroja_s/Seneschal_Imp": {
+"links": false
+},
+"castle_oztroja_s/Soo_Luma_the_Ascended": {
+"detects": [
+"hearing"
+]
+},
+"castle_oztroja_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"castle_oztroja_s/Vee_Sejus_Elemental": {
+"aggressive": false
+},
+"castle_oztroja_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"castle_oztroja_s/Yuu_Mjuus_Elemental": {
+"aggressive": false
+},
+"castle_oztroja_s/Zjaa_Bao_the_Wrathherald": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"castle_zvahl_baileys/Goblins_Bats": {
+"links": false
+},
+"castle_zvahl_keep/Goblins_Bat": {
+"links": false
+},
+"castle_zvahl_keep_s/Gnarled_Gargouille": {
+"aggressive": true,
+"detects": [
+"sight",
+"scent"
+]
+},
+"castle_zvahl_keep_s/Shadowbreath": {
+"links": true
+},
+"ceizak_battlegrounds/Bounding_Chapuli": {
+"detects": [
+"hearing"
+]
+},
+"ceizak_battlegrounds/Colkhab": {
+"aggressive": true,
+"links": true
+},
+"ceizak_battlegrounds/Floodplain_Spider": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"ceizak_battlegrounds/Knobby_Treant": {
+"aggressive": true
+},
+"ceizak_battlegrounds/Lavender_Twitherym": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"ceizak_battlegrounds/Longclaw_Raptor": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"ceizak_battlegrounds/Mastop": {
+"aggressive": false,
+"links": false
+},
+"ceizak_battlegrounds/Molted_Mantis": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"ceizak_battlegrounds/Prosperous_Luckybug": {
+"links": true
+},
+"ceizak_battlegrounds/Supernal_Chapuli": {
+"aggressive": false
+},
+"ceizak_battlegrounds/Transcendent_Scorpion": {
+"aggressive": false,
+"links": false
+},
+"ceizak_battlegrounds/Unfettered_Twitherym": {
+"aggressive": false,
+"links": false
+},
+"ceizak_battlegrounds/Waggling_Wasp": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+]
+},
+"ceizak_battlegrounds/Waggling_Wasp_Small": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+]
+},
+"chamber_of_oracles/Maats_Wyvern": {
+"aggressive": true,
+"links": true
+},
+"cirdas_caverns/Asperous_Marolith": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"cirdas_caverns/Balas_Bats": {
+"links": false
+},
+"cirdas_caverns/Crepuscular_Worm": {
+"links": true
+},
+"cirdas_caverns/Foreboding_Funguar": {
+"links": false
+},
+"cirdas_caverns/Frightful_Funguar": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"cirdas_caverns/Fuliginous_Mandragora": {
+"detects": [
+"sight"
+],
+"links": true
+},
+"cirdas_caverns/Hefty_Marolith": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"cirdas_caverns/Invidious_Lizard": {
+"aggressive": true
+},
+"cirdas_caverns/Moldmouth_Attercop": {
+"aggressive": false
+},
+"cirdas_caverns/Molten_Clot": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+]
+},
+"cirdas_caverns/Oregorger_Worm": {
+"detects": [
+"sight",
+"hearing"
+],
+"links": false
+},
+"cirdas_caverns/Putrid_Funguar": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"cirdas_caverns/Pyre_Bat": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"cirdas_caverns/Sordid_Lizard": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"cirdas_caverns/Subterrane_Spider": {
+"aggressive": true
+},
+"cirdas_caverns/Tenebrous_Obdella": {
+"links": false
+},
+"cirdas_caverns/Tunnel_Lizard": {
+"aggressive": true
+},
+"cirdas_caverns/Umbril_Shadewarrior": {
+"detects": [
+"sight",
+"hearing",
+"magic"
+]
+},
+"cloister_of_frost/Dryad": {
+"true_detection": true
+},
+"cloister_of_gales/Ogmios": {
+"true_detection": true
+},
+"cloister_of_tremors/Galgalim": {
+"links": false
+},
+"crawlers_nest_s/Electrumcap": {
+"aggressive": false
+},
+"crawlers_nest_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"dangruf_wadi/Prim_Pika": {
+"links": true
+},
+"dangruf_wadi/Wadi_Crab": {
+"aggressive": true
+},
+"dangruf_wadi/Witchetty_Grub": {
+"aggressive": true,
+"links": false
+},
+"dho_gates/Blightdella": {
+"links": true
+},
+"dho_gates/Crevice_Tarichuk": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dho_gates/Duskprowlers": {
+"aggressive": true,
+"links": true
+},
+"dho_gates/Leafdancer_Twitherym": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dho_gates/Ripsaw_Jagil": {
+"links": true
+},
+"dho_gates/Trogloptera": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dho_gates/Twilight_Bat": {
+"aggressive": true
+},
+"dho_gates/Unyielding_Tarichuk": {
+"aggressive": true
+},
+"dynamis_beaucedine/Arch_Angra_Mainyu": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_beaucedine/Ascetox_Ratgums": {
+"true_detection": true
+},
+"dynamis_beaucedine/BeZhe_Keeprazer": {
+"true_detection": true
+},
+"dynamis_beaucedine/Bhuu_Wjato_the_Firepool": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Bordox_Kittyback": {
+"true_detection": true
+},
+"dynamis_beaucedine/Brewnix_Bittypupils": {
+"true_detection": true
+},
+"dynamis_beaucedine/Caa_Xaza_the_Madpiercer": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/DeBho_Pyrohand": {
+"true_detection": true
+},
+"dynamis_beaucedine/Deathcaller_Bidfbid": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Drakefeast_Wubmfub": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Draklix_Scalecrust": {
+"true_detection": true
+},
+"dynamis_beaucedine/Droprix_Granitepalms": {
+"true_detection": true
+},
+"dynamis_beaucedine/Elvaanlopper_Grokdok": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Foo_Peku_the_Bloodcloak": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/GaFho_Venomtouch": {
+"true_detection": true
+},
+"dynamis_beaucedine/Galkarider_Retzpratz": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Gibberox_Pimplebeak": {
+"true_detection": true
+},
+"dynamis_beaucedine/GoTyo_Magenapper": {
+"true_detection": true
+},
+"dynamis_beaucedine/GuKhu_Dukesniper": {
+"true_detection": true
+},
+"dynamis_beaucedine/GuNha_Wallstormer": {
+"true_detection": true
+},
+"dynamis_beaucedine/Guu_Waji_the_Preacher": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Heavymail_Djidzbad": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Hee_Mida_the_Meticulous": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Humegutter_Adzjbadj": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Jeunoraider_Gepkzip": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/JiFhu_Infiltrator": {
+"true_detection": true
+},
+"dynamis_beaucedine/JiKhu_Towercleaver": {
+"true_detection": true
+},
+"dynamis_beaucedine/Knii_Hoqo_the_Bisector": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Koo_Saxu_the_Everfast": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Kuu_Xuka_the_Nimble": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Lockbuster_Zapdjipp": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Maa_Zaua_the_Wyrmkeeper": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/MiRhe_Whisperblade": {
+"true_detection": true
+},
+"dynamis_beaucedine/Mithraslaver_Debhabob": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Moltenox_Stubthumbs": {
+"true_detection": true
+},
+"dynamis_beaucedine/Morblox_Chubbychin": {
+"true_detection": true
+},
+"dynamis_beaucedine/MuGha_Legionkiller": {
+"true_detection": true
+},
+"dynamis_beaucedine/NaHya_Floodmaker": {
+"true_detection": true
+},
+"dynamis_beaucedine/Nee_Huxa_the_Judgmental": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/NuBhi_Spiraleye": {
+"true_detection": true
+},
+"dynamis_beaucedine/Puu_Timu_the_Phantasmal": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Rearguard_Eye": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_beaucedine/Routsix_Rubbertendon": {
+"true_detection": true
+},
+"dynamis_beaucedine/Ryy_Qihi_the_Idolrobber": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Shisox_Widebrow": {
+"true_detection": true
+},
+"dynamis_beaucedine/Skinmask_Ugghfogg": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Slinkix_Trufflesniff": {
+"true_detection": true
+},
+"dynamis_beaucedine/SoGho_Adderhandler": {
+"true_detection": true
+},
+"dynamis_beaucedine/SoZho_Metalbender": {
+"true_detection": true
+},
+"dynamis_beaucedine/Soo_Jopo_the_Fiendking": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Spinalsucker_Galflmall": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Swypestix_Tigershins": {
+"true_detection": true
+},
+"dynamis_beaucedine/TaHyu_Gallanthunter": {
+"true_detection": true
+},
+"dynamis_beaucedine/Taruroaster_Biggsjig": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Tocktix_Thinlids": {
+"true_detection": true
+},
+"dynamis_beaucedine/Ultrasonic_Zeknajak": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Whistrix_Toadthroat": {
+"true_detection": true
+},
+"dynamis_beaucedine/Wraithdancer_Gidbnod": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Xaa_Chau_the_Roctalon": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_beaucedine/Xhoo_Fuza_the_Sublime": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_buburimu/Aitvaras": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dynamis_buburimu/Alklha": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dynamis_buburimu/Apocalyptic_Beast": {
+"detects": [
+"sight"
+]
+},
+"dynamis_buburimu/Barong": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dynamis_buburimu/Lost_Aitvaras": {
+"detects": [
+"sight"
+]
+},
+"dynamis_buburimu/Lost_Alklha": {
+"detects": [
+"sight"
+]
+},
+"dynamis_buburimu/Lost_Barong": {
+"detects": [
+"sight"
+]
+},
+"dynamis_buburimu/Lost_Stihi": {
+"detects": [
+"sight"
+]
+},
+"dynamis_buburimu/Nightmare_Raven": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_buburimu/Nightmare_Raven_HI": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_buburimu/Stihi": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"dynamis_qufim/Nightmare_Snoll": {
+"detects": [
+"sight"
+]
+},
+"dynamis_qufim/Nightmare_Snoll_HI": {
+"detects": [
+"sight"
+]
+},
+"dynamis_qufim/Nightmare_Weapon": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_qufim/Nightmare_Weapon_HI": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_san_doria/Battlechoir_Gitchfotch": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"dynamis_san_doria/Djokvukks_Wyvern": {
+"aggressive": false
+},
+"dynamis_san_doria/Kratzvatzs_Hecteyes": {
+"aggressive": false
+},
+"dynamis_san_doria/Reapertongue_Gadgquok": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_san_doria/Soulsender_Fugbrag": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"dynamis_san_doria/Voidstreaker_Butchnotch": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_san_doria/Wyrmgnasher_Bjakdek": {
+"detects": [
+"hearing",
+"scent"
+],
+"true_detection": true
+},
+"dynamis_tavnazia/Nightmare_Cluster": {
+"detects": [
+"sight"
+]
+},
+"dynamis_valkurm/Nightmare_Hippogryph": {
+"true_detection": true
+},
+"dynamis_valkurm/Nightmare_Hippogryph_HI": {
+"true_detection": true
+},
+"dynamis_windurst/Haa_Pevi_the_Stentorian": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_windurst/Loo_Hepe_the_Eyepiercer": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_windurst/Maa_Febi_the_Steadfast": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_windurst/Muu_Febi_the_Steadfast": {
+"detects": [
+"hearing"
+]
+},
+"dynamis_windurst/Wuu_Qoho_the_Razorclaw": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_windurst/Xoo_Kaza_the_Solemn": {
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"dynamis_xarcabard/Vanguard_Dragon": {
+"detects": [
+"sight"
+]
+},
+"east_ronfaure/Mouse_Bat_Ronf": {
+"links": true
+},
+"east_ronfaure/Pugil_fished": {
+"aggressive": false
+},
+"east_ronfaure_s/Goblins_Ladybug": {
+"aggressive": false,
+"links": false
+},
+"east_ronfaure_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"east_ronfaure_s/Pugil": {
+"links": true
+},
+"east_ronfaure_s/Queenbug": {
+"true_detection": true
+},
+"eastern_altepa_desert/Doom_Scorpion": {
+"links": true
+},
+"eastern_altepa_desert/Flesh_Eater_EAD": {
+"links": false
+},
+"eastern_altepa_desert/Goblins_Spider": {
+"links": false
+},
+"eastern_altepa_desert/Sabotender": {
+"links": false
+},
+"escha_ruaun/Eschan_Amoeban": {
+"aggressive": false
+},
+"escha_ruaun/Eschan_Clionid": {
+"aggressive": true
+},
+"escha_ruaun/Eschan_Euvhi": {
+"aggressive": true
+},
+"escha_ruaun/Eschan_Gargouille": {
+"detects": [
+"sight",
+"scent"
+],
+"links": true
+},
+"escha_ruaun/Eschan_Hpemde": {
+"aggressive": true
+},
+"escha_ruaun/Eschan_Limule": {
+"aggressive": true,
+"detects": [
+"hearing",
+"lowhp"
+]
+},
+"escha_ruaun/Eschan_Murex": {
+"aggressive": true
+},
+"escha_ruaun/Eschan_Yovra": {
+"aggressive": true
+},
+"escha_zitah/Eschan_Coeurl": {
+"links": true
+},
+"escha_zitah/Eschan_Corse": {
+"links": true
+},
+"escha_zitah/Eschan_Goobbue": {
+"links": true
+},
+"escha_zitah/Eschan_Opo-Opo": {
+"links": true
+},
+"escha_zitah/Eschan_Puk": {
+"links": true
+},
+"escha_zitah/Eschan_Snapweed": {
+"links": true
+},
+"escha_zitah/Eschan_Warrior": {
+"links": true
+},
+"escha_zitah/Eschan_Weapon": {
+"links": true
+},
+"escha_zitah/Eschan_Yztarg": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"everbloom_hollow/Goblin_Reaver": {
+"aggressive": true
+},
+"feiyin/Vampire_Bat_FY": {
+"links": true
+},
+"foret_de_hennetiel/Bellicose_Tarichuk": {
+"aggressive": true,
+"links": true
+},
+"foret_de_hennetiel/Blood_Toad": {
+"detects": [
+"sight"
+]
+},
+"foret_de_hennetiel/Divagating_Jagil": {
+"aggressive": false,
+"links": false
+},
+"foret_de_hennetiel/Nerrivik": {
+"aggressive": false,
+"links": false
+},
+"foret_de_hennetiel/Perfidious_Crab": {
+"aggressive": false
+},
+"foret_de_hennetiel/Primrose_Jagil": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"foret_de_hennetiel/Skinsipper_Chigoe": {
+"detects": [
+"sight"
+]
+},
+"foret_de_hennetiel/Tchakka": {
+"links": true
+},
+"foret_de_hennetiel/Wetlands_Orobon": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"fort_karugo_narugo_s/Amaranth": {
+"true_detection": true
+},
+"fort_karugo_narugo_s/Count_Furfur": {
+"aggressive": true
+},
+"fort_karugo_narugo_s/Count_Murmur": {
+"aggressive": true
+},
+"fort_karugo_narugo_s/Death_Jacket_FKNS": {
+"aggressive": true
+},
+"fort_karugo_narugo_s/Dragonfly_MMS_FKNS": {
+"aggressive": false
+},
+"fort_karugo_narugo_s/Honey_Fly": {
+"true_detection": true
+},
+"fort_karugo_narugo_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"fort_karugo_narugo_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"fort_karugo_narugo_s/Yuu_Mjuus_Elemental": {
+"aggressive": false
+},
+"full_moon_fountain/Yali": {
+"true_detection": true
+},
+"garlaige_citadel/Borer_Beetle": {
+"links": true
+},
+"garlaige_citadel/Guardian_Statue": {
+"detects": [
+"sight",
+"magic"
+]
+},
+"garlaige_citadel/Hovering_Hotpot": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"garlaige_citadel_s/Khadem_Quemquoma": {
+"true_detection": true
+},
+"garlaige_citadel_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"garlaige_citadel_s/Vee_Sejus_Elemental": {
+"aggressive": false
+},
+"garlaige_citadel_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"ghelsba_outpost/Carrion_Dragon": {
+"links": true
+},
+"ghelsba_outpost/Kalamainu": {
+"true_detection": true
+},
+"ghelsba_outpost/Kilioa": {
+"true_detection": true
+},
+"ghelsba_outpost/Toadbolster": {
+"true_detection": true
+},
+"ghelsba_outpost/Toadcushion": {
+"true_detection": true
+},
+"ghelsba_outpost/Toadpillow": {
+"true_detection": true
+},
+"ghelsba_outpost/Toadsquab": {
+"true_detection": true
+},
+"ghoyus_reverie/Trained_Bat": {
+"aggressive": true
+},
+"ghoyus_reverie/Trained_Crab": {
+"aggressive": true
+},
+"ghoyus_reverie/Yagudo_Carrier": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"ghoyus_reverie/Yagudo_Stormer": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"grand_palace_of_huxzoi/Aerns_Euvhi": {
+"links": false
+},
+"grand_palace_of_huxzoi/Aerns_Wynav": {
+"links": false
+},
+"grand_palace_of_huxzoi/Eoeuvhi": {
+"aggressive": true,
+"true_detection": true
+},
+"grand_palace_of_huxzoi/Eoeuvhi_closed": {
+"aggressive": true,
+"true_detection": true
+},
+"grand_palace_of_huxzoi/Jailer_of_Temperance": {
+"detects": [
+"hearing"
+]
+},
+"grauberg_s/Migratory_Hippogryph": {
+"true_detection": true
+},
+"grauberg_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"grauberg_s/Sentinel_Wivre": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"gustav_tunnel/Goblins_Leech": {
+"links": false
+},
+"gustav_tunnel/Nanoplasm": {
+"true_detection": true
+},
+"halvung/Ebony_Pudding": {
+"links": false
+},
+"halvung/Troll_Cuirasser_H": {
+"links": true
+},
+"horlais_peak/Armsmaster_Dekbuk": {
+"true_detection": true
+},
+"horlais_peak/Armsmaster_Dekbuk_2": {
+"true_detection": true
+},
+"horlais_peak/Bisan": {
+"true_detection": true
+},
+"horlais_peak/Chlevnik": {
+"detects": [
+"hearing"
+]
+},
+"horlais_peak/Cottontail": {
+"true_detection": true
+},
+"horlais_peak/Cottontail_2": {
+"true_detection": true
+},
+"horlais_peak/Fighting_Sheep": {
+"true_detection": true
+},
+"horlais_peak/Gerjis": {
+"true_detection": true
+},
+"horlais_peak/Helltail_Harry": {
+"true_detection": true
+},
+"horlais_peak/Helltail_Harry_2": {
+"true_detection": true
+},
+"horlais_peak/Houndfly": {
+"true_detection": true
+},
+"horlais_peak/Huntfly": {
+"true_detection": true
+},
+"horlais_peak/Invulnerable_Mazzgozz": {
+"true_detection": true
+},
+"horlais_peak/Invulnerable_Mazzgozz_2": {
+"true_detection": true
+},
+"horlais_peak/Keeneyed_Aufwuf": {
+"true_detection": true
+},
+"horlais_peak/Keeneyed_Aufwuf_2": {
+"true_detection": true
+},
+"horlais_peak/Longarmed_Gottditt": {
+"true_detection": true
+},
+"horlais_peak/Longarmed_Gottditt_2": {
+"true_detection": true
+},
+"horlais_peak/Minds-eyed_Klugwug": {
+"true_detection": true
+},
+"horlais_peak/Minds-eyed_Klugwug_2": {
+"true_detection": true
+},
+"horlais_peak/Orcish_Onager": {
+"true_detection": true
+},
+"horlais_peak/Orcs_Wyvern_SW": {
+"aggressive": true,
+"links": true
+},
+"horlais_peak/Pilwiz": {
+"true_detection": true
+},
+"horlais_peak/Reaper_Clan_Warmachine": {
+"true_detection": true
+},
+"horlais_peak/Undefeatable_Sappdapp": {
+"true_detection": true
+},
+"horlais_peak/Undefeatable_Sappdapp_2": {
+"true_detection": true
+},
+"horlais_peak/Wolf_Clan_Warmachine": {
+"true_detection": true
+},
+"ifrits_cauldron/Ash_Dragon": {
+"true_detection": true
+},
+"ifrits_cauldron/Goblins_Bats": {
+"links": false
+},
+"ifrits_cauldron/Sulfur_Scorpion": {
+"links": true
+},
+"ilrusi_atoll/Carrion_Crab": {
+"aggressive": false
+},
+"ilrusi_atoll/Carrion_Leech": {
+"aggressive": false
+},
+"ilrusi_atoll/Carrion_Slime": {
+"links": false
+},
+"ilrusi_atoll/Carrion_Toad": {
+"links": false
+},
+"ilrusi_atoll/Fallen_Imperial_Trooper": {
+"links": true
+},
+"ilrusi_atoll/Fallen_Imperial_Wizard": {
+"links": true
+},
+"ilrusi_atoll/Fallen_Volunteer": {
+"links": true
+},
+"ilrusi_atoll/Undead_Crab": {
+"links": false
+},
+"ilrusi_atoll/Undead_Leech": {
+"aggressive": false
+},
+"ilrusi_atoll/Undead_Slime": {
+"links": false
+},
+"ilrusi_atoll/Undead_Toad": {
+"links": false
+},
+"jade_sepulcher/Mocking_Colibri": {
+"links": true
+},
+"jade_sepulcher/Phantom_Puk": {
+"links": false
+},
+"jugner_forest/Land_Pugil": {
+"aggressive": true
+},
+"jugner_forest_s/Decrepit_Gnole": {
+"links": true
+},
+"jugner_forest_s/Jugner_Funguar_Small": {
+"aggressive": true
+},
+"jugner_forest_s/Land_Pugil_Small": {
+"aggressive": true
+},
+"jugner_forest_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"jugner_forest_s/Snipper_Small": {
+"aggressive": true
+},
+"kamihr_drifts/Cicatricose_Raaz": {
+"aggressive": true,
+"detects": [
+"sight"
+]
+},
+"kamihr_drifts/Gnarring_Yztarg": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"king_ranperres_tomb/Pey": {
+"true_detection": true
+},
+"king_ranperres_tomb/Rock_Eater_KRT": {
+"links": true
+},
+"king_ranperres_tomb/Tomb_Bat": {
+"links": false
+},
+"konschtat_highlands/Strolling_Sapling_LTP_KH": {
+"links": true
+},
+"korroloka_tunnel/Gigass_Spider": {
+"links": false
+},
+"kuftal_tunnel/Amemet": {
+"aggressive": false
+},
+"kuftal_tunnel/Cancer": {
+"aggressive": true
+},
+"kuftal_tunnel/Kuftal_Delver": {
+"links": true
+},
+"la_theine_plateau/Strolling_Sapling_LTP_KH": {
+"links": true
+},
+"la_theine_plateau/Thickshell_fished": {
+"aggressive": false
+},
+"la_vaule_s/Agrios": {
+"detects": [
+"hearing"
+]
+},
+"la_vaule_s/All-Seeing_Onyx_Eye": {
+"detects": [
+"hearing"
+]
+},
+"la_vaule_s/Brradhods_Donzel": {
+"true_detection": true
+},
+"la_vaule_s/Brradhods_Fletcher": {
+"true_detection": true
+},
+"la_vaule_s/Galarhigg": {
+"true_detection": true
+},
+"la_vaule_s/La_Vaule_Pugil": {
+"links": false
+},
+"la_vaule_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"la_vaule_s/Seneschal_Imp": {
+"links": false
+},
+"labyrinth_of_onzozo/Goblins_Leech": {
+"links": false
+},
+"labyrinth_of_onzozo/Wyvern": {
+"links": false
+},
+"laloff_amphitheater/Ark_Angels_Mandragora": {
+"true_detection": true
+},
+"laloff_amphitheater/Ark_Angels_Mandragora_2": {
+"true_detection": true
+},
+"laloff_amphitheater/Ark_Angels_Tiger": {
+"true_detection": true
+},
+"laloff_amphitheater/Ark_Angels_Tiger_2": {
+"true_detection": true
+},
+"lebros_cavern/Jorporbor_the_Hellraker": {
+"true_detection": true
+},
+"leujaoam_sanctum/Cursed_Doppelganger": {
+"aggressive": true,
+"detects": [
+"hearing"
+],
+"true_detection": true
+},
+"leujaoam_sanctum/Mineral_Eater": {
+"links": false
+},
+"lower_delkfutts_tower/Ancient_Bat_LDT_MoS": {
+"links": true
+},
+"lower_delkfutts_tower/Disaster_Idol": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"lower_delkfutts_tower/Gigass_Bat": {
+"links": false
+},
+"lower_delkfutts_tower/Gigass_Bats": {
+"links": false
+},
+"lufaise_meadows/Abraxas": {
+"links": true
+},
+"lufaise_meadows/Crimson_Knight_Crab": {
+"aggressive": true
+},
+"lufaise_meadows/Fomor_Ninja": {
+"links": true
+},
+"lufaise_meadows/Fomor_Ranger": {
+"links": true
+},
+"lufaise_meadows/Fomor_Samurai": {
+"links": true
+},
+"lufaise_meadows/Fomor_Summoner": {
+"links": true
+},
+"lufaise_meadows/Fomors_Bat": {
+"links": false
+},
+"lufaise_meadows/Fomors_Wyvern": {
+"links": false
+},
+"lufaise_meadows/Gigass_Sheep": {
+"links": false
+},
+"lufaise_meadows/Tavnazian_Ram": {
+"links": false
+},
+"mamook/Mamool_Ja_Bloodsucker": {
+"links": false
+},
+"mamook/Mamool_Jas_Lizard": {
+"aggressive": false,
+"links": false
+},
+"mamook/Mamool_Jas_Raptor": {
+"aggressive": false,
+"links": false
+},
+"mamook/Mamool_Jas_Wyvern": {
+"aggressive": false,
+"links": false
+},
+"mamook/Shadelurking_Zolool_Ja": {
+"true_detection": true
+},
+"mamool_ja_training_grounds/Mamool_Ja_Recruit": {
+"true_detection": true
+},
+"mamool_ja_training_grounds/Mamool_Ja_Trainer": {
+"true_detection": true
+},
+"mamool_ja_training_grounds/Molted_Puk": {
+"links": false
+},
+"mamool_ja_training_grounds/Pit_Puk": {
+"links": false
+},
+"mamool_ja_training_grounds/Puk_Executioner": {
+"links": false
+},
+"manaclipper/Cutter_Manaclipper": {
+"aggressive": true
+},
+"marjami_ravine/Canyon_Apkallu": {
+"detects": [
+"sight"
+]
+},
+"marjami_ravine/Cliffclinger_Toad": {
+"links": true
+},
+"marjami_ravine/Embattled_Roc": {
+"detects": [
+"sight",
+"hearing"
+],
+"links": true
+},
+"marjami_ravine/Foraging_Apkallu": {
+"links": false
+},
+"marjami_ravine/Gorge_Vulture": {
+"detects": [
+"sight",
+"hearing"
+],
+"links": false
+},
+"marjami_ravine/Lapinion": {
+"links": true
+},
+"marjami_ravine/Lapiniontrap": {
+"aggressive": false,
+"links": true
+},
+"marjami_ravine/Precipice_Vulture": {
+"detects": [
+"sight",
+"hearing"
+],
+"links": false
+},
+"marjami_ravine/Preening_Tulfaire": {
+"links": false
+},
+"marjami_ravine/Resilient_Colibri": {
+"detects": [
+"sight",
+"hearing"
+],
+"links": true
+},
+"marjami_ravine/Stryx": {
+"links": true
+},
+"marjami_ravine/Trembling_Tulfaire": {
+"links": false
+},
+"marjami_ravine/Tulfaire": {
+"detects": [
+"sight"
+]
+},
+"marjami_ravine/Undaunted_Colibri": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"marjami_ravine/Vinelash_Vulture": {
+"aggressive": false,
+"links": true
+},
+"maze_of_shakhrami/Goblins_Bat": {
+"links": false
+},
+"maze_of_shakhrami/Labyrinth_Scorpion": {
+"links": true
+},
+"maze_of_shakhrami/Maze_Scorpion": {
+"links": true
+},
+"meriphataud_mountains_s/Brummbar": {
+"true_detection": true
+},
+"meriphataud_mountains_s/Brummer": {
+"true_detection": true
+},
+"meriphataud_mountains_s/Dragonfly_MMS_FKNS": {
+"aggressive": false
+},
+"meriphataud_mountains_s/Nuu_Gazo_the_Dirgerimer": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"meriphataud_mountains_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"meriphataud_mountains_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"meriphataud_mountains_s/Yii_Haqi_the_Threnodist": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"middle_delkfutts_tower/Gigass_Bat": {
+"links": false
+},
+"middle_delkfutts_tower/Gigass_Bats": {
+"links": false
+},
+"middle_delkfutts_tower/Goblins_Bat": {
+"links": false
+},
+"mine_shaft_2716/Bugbby": {
+"true_detection": true
+},
+"mine_shaft_2716/Fantoccini_Wyvern": {
+"links": true
+},
+"misareaux_coast/Alsha": {
+"aggressive": true,
+"links": true
+},
+"misareaux_coast/Bloody_Coffin": {
+"aggressive": true
+},
+"misareaux_coast/Crimson_Knight_Crab": {
+"aggressive": true
+},
+"misareaux_coast/Fomor_Bard": {
+"links": true
+},
+"misareaux_coast/Fomor_Black_Mage": {
+"links": true
+},
+"misareaux_coast/Fomor_Dark_Knight": {
+"links": true
+},
+"misareaux_coast/Fomor_Dragoon": {
+"links": true
+},
+"misareaux_coast/Fomor_Monk": {
+"links": true
+},
+"misareaux_coast/Fomor_Ninja": {
+"links": true
+},
+"misareaux_coast/Fomor_Paladin": {
+"links": true
+},
+"misareaux_coast/Fomor_Ranger": {
+"links": true
+},
+"misareaux_coast/Fomor_Red_Mage": {
+"links": true
+},
+"misareaux_coast/Fomor_Samurai": {
+"links": true
+},
+"misareaux_coast/Fomor_Summoner": {
+"links": true
+},
+"misareaux_coast/Fomors_Wyvern": {
+"links": false
+},
+"misareaux_coast/Gigass_Sheep": {
+"links": false
+},
+"misareaux_coast/Overgrown_Rose_MC": {
+"links": false
+},
+"moh_gates/Blustering_Twitherym": {
+"detects": [
+"hearing"
+]
+},
+"moh_gates/Cave_Panopt": {
+"detects": [
+"sight"
+]
+},
+"moh_gates/Conflagrant_Eruca": {
+"aggressive": true,
+"links": true
+},
+"moh_gates/Cthonic_Chapuli_MG": {
+"aggressive": true,
+"detects": [
+"sight",
+"hearing"
+]
+},
+"moh_gates/Disturbed_Matamata": {
+"detects": [
+"hearing"
+]
+},
+"moh_gates/Erythemic_Eft": {
+"aggressive": true
+},
+"moh_gates/Nachtschatten": {
+"aggressive": false,
+"links": false
+},
+"moh_gates/Repugnant_Twitherym": {
+"detects": [
+"hearing"
+]
+},
+"moh_gates/Writhing_Obdella": {
+"links": false
+},
+"morimar_basalt_fields/Basalt_Lizard": {
+"aggressive": true
+},
+"morimar_basalt_fields/Emberflash_Matamata": {
+"detects": [
+"hearing"
+]
+},
+"morimar_basalt_fields/Felsic_Eruca": {
+"aggressive": true,
+"links": true
+},
+"morimar_basalt_fields/Kurma": {
+"aggressive": false
+},
+"morimar_basalt_fields/Mafic_Spider": {
+"aggressive": true
+},
+"morimar_basalt_fields/Mountain_Peiste": {
+"aggressive": true
+},
+"morimar_basalt_fields/Outlands_Peiste": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"morimar_basalt_fields/Perdurable_Raptor": {
+"aggressive": false
+},
+"morimar_basalt_fields/Sinewy_Matamata": {
+"detects": [
+"hearing"
+]
+},
+"morimar_basalt_fields/Tephra_Lizard": {
+"detects": [
+"sight"
+]
+},
+"morimar_basalt_fields/Tundra_Eft": {
+"aggressive": true,
+"links": true
+},
+"morimar_basalt_fields/Volatile_Matamata": {
+"aggressive": false
+},
+"morimar_basalt_fields/Volcanic_Wivre": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"mount_zhayolm/Ebony_Pudding": {
+"links": false
+},
+"mount_zhayolm/Fahrafahr_the_Bloodied": {
+"links": true
+},
+"mount_zhayolm/Zhayolm_Apkallu": {
+"links": false
+},
+"newton_movalpolos/Goblins_Bat_Tier1_Newton Movalpo": {
+"links": false
+},
+"newton_movalpolos/Goblins_Bat_Tier2_Newton Movalpo": {
+"links": false
+},
+"newton_movalpolos/Nightmare_Bats_Newton_Movalpolos": {
+"aggressive": true
+},
+"north_gustaberg/Fledermaus": {
+"links": true
+},
+"north_gustaberg/Lamprey_Lord": {
+"aggressive": true
+},
+"north_gustaberg/Vulture": {
+"links": true
+},
+"north_gustaberg_s/Lamprey_Lord": {
+"aggressive": true
+},
+"north_gustaberg_s/Lesser_Wivre": {
+"detects": [
+"sight",
+"scent"
+]
+},
+"north_gustaberg_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"north_gustaberg_s/Vulture": {
+"links": true
+},
+"nyzul_isle/Battledressed_Chariot": {
+"detects": [
+"hearing"
+],
+"links": false
+},
+"nyzul_isle/Carnero": {
+"aggressive": true
+},
+"nyzul_isle/Long-Gunned_Chariot": {
+"detects": [
+"hearing"
+],
+"links": false
+},
+"nyzul_isle/Long-Horned_Chariot": {
+"detects": [
+"hearing"
+],
+"links": false
+},
+"nyzul_isle/Mokka": {
+"links": false
+},
+"nyzul_isle/Mokke": {
+"links": false
+},
+"nyzul_isle/Mokku": {
+"links": false
+},
+"nyzul_isle/Racing_Chariot": {
+"detects": [
+"hearing"
+],
+"links": false
+},
+"nyzul_isle/Shielded_Chariot": {
+"detects": [
+"hearing"
+],
+"links": false
+},
+"nyzul_isle/Vile_Ineef": {
+"links": false
+},
+"nyzul_isle/Vile_Wahdaha": {
+"links": false
+},
+"nyzul_isle/Vile_Yabeewa": {
+"links": false
+},
+"oldton_movalpolos/Goblins_Bat_Tier1_Oldton_Movalpo": {
+"links": false
+},
+"oldton_movalpolos/Goblins_Bat_Tier2_Oldton_Movalpo": {
+"links": false
+},
+"ordelles_caves/Bombast": {
+"links": false
+},
+"ordelles_caves/Buds_Bunny": {
+"links": true
+},
+"ordelles_caves/Clipper": {
+"aggressive": true,
+"links": true
+},
+"ordelles_caves/Goblins_Bats": {
+"links": false
+},
+"ordelles_caves/Slash_Pine": {
+"aggressive": true
+},
+"ordelles_caves/Stalking_Sapling_OC": {
+"links": true
+},
+"ordelles_caves/Swagger_Spruce": {
+"links": true
+},
+"ordelles_caves/Thread_Leech_fished": {
+"aggressive": false,
+"links": true
+},
+"outer_rakaznar/Bristlehair_Bat": {
+"links": true
+},
+"outer_rakaznar/Debauched_Unseelie": {
+"aggressive": true,
+"links": false
+},
+"pashhow_marshlands/Bog_Dog": {
+"links": false
+},
+"pashhow_marshlands/Lamprey_Lord": {
+"aggressive": true
+},
+"pashhow_marshlands/Land_Pugil": {
+"aggressive": true
+},
+"pashhow_marshlands/Marsh_Funguar": {
+"aggressive": true
+},
+"pashhow_marshlands_s/Electrumcap": {
+"aggressive": false
+},
+"pashhow_marshlands_s/Groot_Slang": {
+"true_detection": true
+},
+"pashhow_marshlands_s/Lamprey_Lord": {
+"aggressive": true
+},
+"pashhow_marshlands_s/Lou_Carcolh": {
+"links": false
+},
+"pashhow_marshlands_s/Mousse_DoR_PMS": {
+"links": false
+},
+"pashhow_marshlands_s/Poison_Peiste": {
+"true_detection": true
+},
+"pashhow_marshlands_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"pashhow_marshlands_s/Sanguine_Bat": {
+"links": false
+},
+"pashhow_marshlands_s/Snipper": {
+"aggressive": true
+},
+"periqia/Arrapago_Crab": {
+"links": true
+},
+"periqia/King_Goldemar": {
+"aggressive": true
+},
+"periqia/Lamia_No14": {
+"true_detection": true
+},
+"periqia/Lamia_No17": {
+"true_detection": true
+},
+"periqia/Merrow_No16": {
+"true_detection": true
+},
+"periqia/Putrid_Immortal_Guard": {
+"links": true
+},
+"phanauet_channel/Orcs_Wyvern": {
+"aggressive": true,
+"links": true
+},
+"phomiuna_aqueducts/Big_Jaw_noaggro": {
+"aggressive": true
+},
+"phomiuna_aqueducts/Diremite": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Bard": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Beastmaster": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Black_Mage": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Dark_Knight": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Dragoon": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Monk": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Ninja": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Paladin": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Ranger": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Red_Mage": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Samurai": {
+"links": true
+},
+"phomiuna_aqueducts/Fomor_Summoner": {
+"links": true
+},
+"phomiuna_aqueducts/Fomors_Bat": {
+"links": false
+},
+"phomiuna_aqueducts/Fomors_Wyvern": {
+"links": false
+},
+"phomiuna_aqueducts/Makara_PA": {
+"links": true
+},
+"promyvion_vahzl/Offspring": {
+"links": false
+},
+"psoxja/Camazotz_PX": {
+"links": true
+},
+"psoxja/Diremite": {
+"links": true
+},
+"psoxja/Diremite_Assaulter": {
+"links": true
+},
+"psoxja/Diremite_Stalker": {
+"links": true
+},
+"psoxja/Goblins_Bat_PsoXja": {
+"links": false
+},
+"psoxja/Nunyunuwi": {
+"links": false
+},
+"qubia_arena/Death_Clan_Destroyer": {
+"true_detection": true
+},
+"qubia_arena/Generic_Doll": {
+"links": true
+},
+"qubia_arena/Generic_Doll_Small": {
+"links": true
+},
+"qubia_arena/Generic_Doll_XLarge": {
+"links": true
+},
+"qubia_arena/Seed_Quadav": {
+"aggressive": true
+},
+"qubia_arena/Vassago": {
+"links": false
+},
+"qufim_island/Gigass_Leech": {
+"links": false
+},
+"qufim_island/Greater_Pugil_QI": {
+"aggressive": true,
+"links": false
+},
+"rala_waterways/Barnacle_Crab": {
+"links": false
+},
+"rala_waterways/Depthswalker_Crab": {
+"aggressive": true
+},
+"rala_waterways/Pewter_Diremite": {
+"links": true
+},
+"rala_waterways/Weatherworn_Leech": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"rala_waterways_u/Balamor": {
+"detects": [
+"sight",
+"hearing"
+],
+"true_detection": true
+},
+"ranguemont_pass/Goblins_Bats": {
+"links": false
+},
+"reisenjima/Ascended_Faaz": {
+"aggressive": true
+},
+"reisenjima/Ascended_Poroggo": {
+"aggressive": true
+},
+"reisenjima/Ascended_Ungeweder": {
+"aggressive": true
+},
+"reisenjima/Indomitable_Faaz": {
+"aggressive": true,
+"detects": [
+"sight"
+]
+},
+"reisenjima/Lentic_Toad_fished": {
+"aggressive": false
+},
+"reisenjima/Rampaging_Beetle": {
+"links": false
+},
+"riverne_site_a01/Arcane_Phantasm": {
+"links": true
+},
+"riverne_site_a01/Riverne_Vulture": {
+"links": true
+},
+"rolanberry_fields/Goblins_Bee": {
+"links": false
+},
+"rolanberry_fields_s/Dragonfly_VIS_RFS": {
+"aggressive": false
+},
+"rolanberry_fields_s/Goblins_Crawler": {
+"links": false
+},
+"rolanberry_fields_s/Gummy_Guillaume": {
+"links": false
+},
+"rolanberry_fields_s/Kloesse": {
+"links": false
+},
+"rolanberry_fields_s/Quadav_Turret": {
+"aggressive": false,
+"links": false
+},
+"rolanberry_fields_s/Scabrous_Slug": {
+"aggressive": true
+},
+"romaeve/Apocalyptic_Weapon": {
+"links": false
+},
+"romaeve/Infernal_Weapon": {
+"links": false
+},
+"romaeve/Killing_Weapon": {
+"links": false
+},
+"romaeve/Ominous_Weapon": {
+"links": false
+},
+"ruaun_gardens/Despot": {
+"detects": [
+"sight",
+"magic"
+]
+},
+"ruhotz_silvermines/Quadav_Carrier": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+]
+},
+"ruhotz_silvermines/Quadav_Stormer": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+]
+},
+"sacrarium/Azren_Kuba": {
+"aggressive": false,
+"links": false
+},
+"sacrarium/Azren_Kuguza": {
+"aggressive": false,
+"links": false
+},
+"sacrarium/Fomor_Bard": {
+"links": true
+},
+"sacrarium/Fomor_Beastmaster": {
+"links": true
+},
+"sacrarium/Fomor_Black_Mage": {
+"links": true
+},
+"sacrarium/Fomor_Dark_Knight": {
+"links": true
+},
+"sacrarium/Fomor_Dragoon": {
+"links": true
+},
+"sacrarium/Fomor_Monk": {
+"links": true
+},
+"sacrarium/Fomor_Ninja": {
+"links": true
+},
+"sacrarium/Fomor_Paladin": {
+"links": true
+},
+"sacrarium/Fomor_Ranger": {
+"links": true
+},
+"sacrarium/Fomor_Red_Mage": {
+"links": true
+},
+"sacrarium/Fomor_Samurai": {
+"links": true
+},
+"sacrarium/Fomor_Summoner": {
+"links": true
+},
+"sacrarium/Fomors_Bats_Sacrarium": {
+"links": false
+},
+"sacrarium/Fomors_Wyvern": {
+"links": false
+},
+"sacrarium/Old_Professor_Mariselle": {
+"links": true
+},
+"sacrificial_chamber/Sahagins_Wyvern": {
+"aggressive": true,
+"links": true
+},
+"sacrificial_chamber/Sahagins_Wyvern_2": {
+"aggressive": true,
+"links": true
+},
+"sauromugue_champaign/Goblins_Beetle": {
+"links": false
+},
+"sauromugue_champaign/Sabertooth_Tiger_SC": {
+"links": false
+},
+"sauromugue_champaign_s/Goblins_Beetle": {
+"links": false
+},
+"sauromugue_champaign_s/Iqi-Balam": {
+"true_detection": true
+},
+"sauromugue_champaign_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"sauromugue_champaign_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"sea_serpent_grotto/Masan": {
+"aggressive": false
+},
+"sea_serpent_grotto/Pond_Sahagin": {
+"links": true
+},
+"sea_serpent_grotto/Sahagins_Wyvern": {
+"aggressive": true,
+"links": true
+},
+"sih_gates/Bonaria": {
+"links": true
+},
+"sih_gates/Burrowing_Chapuli": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"sih_gates/Fetid_Twitherym": {
+"detects": [
+"hearing"
+]
+},
+"sih_gates/Fulvous_Jagil": {
+"links": true
+},
+"sih_gates/Furious_Arundmite": {
+"detects": [
+"sight"
+],
+"true_detection": true
+},
+"sih_gates/Loathsome_Leech": {
+"aggressive": false,
+"links": false
+},
+"sih_gates/Malodorous_Twitherym": {
+"detects": [
+"hearing"
+]
+},
+"sih_gates/Mighty_Craklaw": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"silver_sea_remnants/Deadpan_Devilet": {
+"links": false
+},
+"silver_sea_remnants/Gyroscopic_Gear": {
+"detects": [
+"hearing"
+]
+},
+"silver_sea_remnants/Gyroscopic_Gears": {
+"detects": [
+"hearing"
+]
+},
+"silver_sea_remnants/Hammerblow_Majanun": {
+"links": true
+},
+"silver_sea_remnants/Powderkeg_Yanadahn": {
+"links": true
+},
+"south_gustaberg/Fledermaus": {
+"links": true
+},
+"south_gustaberg/Land_Crab_fished": {
+"aggressive": false
+},
+"south_gustaberg/Vulture": {
+"links": true
+},
+"southern_san_doria_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"spire_of_dem/Offspring": {
+"links": false
+},
+"spire_of_dem/Wanderer_enm": {
+"links": true
+},
+"spire_of_holla/Weeper": {
+"links": true
+},
+"spire_of_mea/Seether": {
+"links": true
+},
+"spire_of_vahzl/Agonizer": {
+"aggressive": true
+},
+"spire_of_vahzl/Cumulator": {
+"aggressive": true
+},
+"spire_of_vahzl/Ingurgitator": {
+"links": true
+},
+"spire_of_vahzl/Neoingurgitator": {
+"links": true
+},
+"spire_of_vahzl/Offspring": {
+"links": false
+},
+"spire_of_vahzl/Procreator": {
+"aggressive": true
+},
+"spire_of_vahzl/Repiner": {
+"links": true
+},
+"tahrongi_canyon/Strolling_Sapling": {
+"links": true
+},
+"talacca_cove/Angler_Orobon": {
+"links": false
+},
+"temple_of_uggalepih/Bouncing_Ball_fished": {
+"links": false
+},
+"temple_of_uggalepih/Nio-A": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"temple_of_uggalepih/Nio-Hum": {
+"detects": [
+"hearing",
+"magic"
+],
+"links": true
+},
+"temple_of_uggalepih/Temple_Guardian": {
+"aggressive": true
+},
+"temple_of_uggalepih/Yallery_Brown": {
+"links": false
+},
+"the_boyahda_tree/Bouncing_Ball_fished": {
+"links": false
+},
+"the_eldieme_necropolis_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"the_garden_of_ruhmet/Aerns_Euvhi": {
+"links": false
+},
+"the_garden_of_ruhmet/Aerns_Wynav": {
+"links": false
+},
+"the_garden_of_ruhmet/Aweuvhi": {
+"links": true
+},
+"the_garden_of_ruhmet/Aweuvhi_closed": {
+"aggressive": true
+},
+"the_garden_of_ruhmet/Ixzdei_BLM": {
+"links": false
+},
+"the_garden_of_ruhmet/Ixzdei_RDM": {
+"links": false
+},
+"the_garden_of_ruhmet/Qnzdei": {
+"links": false
+},
+"the_sanctuary_of_zitah/Goblins_Leech_SoZT": {
+"links": false
+},
+"the_sanctuary_of_zitah/Guardian_Treant": {
+"detects": [
+"sight"
+]
+},
+"the_shrine_of_ruavitau/Aura_Gear": {
+"links": false
+},
+"the_shrine_of_ruavitau/Faust": {
+"detects": [
+"sight",
+"magic"
+]
+},
+"the_shrine_of_ruavitau/Olla_Grande": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"the_shrine_of_ruavitau/Olla_Media": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"the_shrine_of_ruavitau/Olla_Pequena": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"throne_room/Henchman_Moogle": {
+"detects": [
+"sight"
+]
+},
+"toraimarai_canal/Deviling_Bats": {
+"aggressive": true
+},
+"toraimarai_canal/Mousse_fished": {
+"links": false
+},
+"uleguerand_range/Esbat": {
+"links": true
+},
+"uleguerand_range/Fachan": {
+"links": true
+},
+"uleguerand_range/Polar_Hare": {
+"links": true
+},
+"uleguerand_range/Smolenkos": {
+"links": true
+},
+"uleguerand_range/Succubus_Bats_Uleguerand_Range": {
+"links": true
+},
+"uleguerand_range/Uleguerand_Tiger": {
+"links": false
+},
+"uleguerand_range/Variable_Hare": {
+"links": true
+},
+"upper_delkfutts_tower/Gigass_Bat": {
+"links": false
+},
+"upper_delkfutts_tower/Gigass_Bat_2": {
+"links": false
+},
+"upper_delkfutts_tower/Gigass_Bats": {
+"links": false
+},
+"valkurm_dunes/Beach_Pugil_fished": {
+"links": false
+},
+"velugannon_palace/Caretaker": {
+"links": false
+},
+"velugannon_palace/Steam_Cleaner": {
+"detects": [
+"hearing",
+"magic"
+]
+},
+"vunkerl_inlet_s/Dragonfly_VIS_RFS": {
+"aggressive": false
+},
+"vunkerl_inlet_s/Goblins_Bat_Vunkerl_Inlet_S": {
+"links": false
+},
+"vunkerl_inlet_s/Orcish_Turret": {
+"aggressive": false,
+"links": false
+},
+"wajaom_woodlands/Fomor_Bard_WW_BT": {
+"links": true
+},
+"wajaom_woodlands/Fomor_Beastmaster_WW_BT": {
+"links": true
+},
+"wajaom_woodlands/Fomor_Paladin_WW_BT": {
+"links": true
+},
+"wajaom_woodlands/Fomor_Thief": {
+"links": true
+},
+"wajaom_woodlands/Fomors_Bats_Wajaom_Woodlands": {
+"links": false
+},
+"wajaom_woodlands/Red_Osculator": {
+"links": false
+},
+"wajaom_woodlands/Red_Smoocher": {
+"links": false
+},
+"walk_of_echoes/Anguis": {
+"detects": [
+"sight"
+]
+},
+"walk_of_echoes/Ironclad_Harbinger": {
+"detects": [
+"hearing"
+]
+},
+"walk_of_echoes/Ironclad_Vaporizer": {
+"detects": [
+"hearing"
+]
+},
+"walk_of_echoes/Tapana": {
+"detects": [
+"sight"
+]
+},
+"waughroon_shrine/DaShu_Knightslayer": {
+"true_detection": true
+},
+"waughroon_shrine/GoBha_Slaughterer": {
+"true_detection": true
+},
+"waughroon_shrine/KuJhu_Graniteskin": {
+"true_detection": true
+},
+"waughroon_shrine/Maats_Pet": {
+"detects": [
+"sight"
+],
+"true_detection": true
+},
+"waughroon_shrine/Metsanhaltija": {
+"true_detection": true
+},
+"waughroon_shrine/Metsanneitsyt": {
+"true_detection": true
+},
+"waughroon_shrine/Osschaarts_Automaton": {
+"aggressive": true,
+"links": true
+},
+"waughroon_shrine/Osschaarts_Bat": {
+"aggressive": true
+},
+"waughroon_shrine/Osschaarts_Wyvern": {
+"aggressive": true,
+"links": true
+},
+"waughroon_shrine/SaNha_Soulsaver": {
+"true_detection": true
+},
+"waughroon_shrine/The_Waughroon_Kid": {
+"true_detection": true
+},
+"west_ronfaure/Mouse_Bat_Ronf": {
+"links": true
+},
+"west_sarutabaruta/Nunyenunc": {
+"detects": [
+"hearing"
+]
+},
+"west_sarutabaruta_s/Cosmos_Cocora": {
+"true_detection": true
+},
+"west_sarutabaruta_s/Cosmos_Stamen": {
+"true_detection": true
+},
+"west_sarutabaruta_s/Giganotaur": {
+"detects": [
+"hearing"
+]
+},
+"west_sarutabaruta_s/Goblins_Rarab": {
+"aggressive": false,
+"links": false
+},
+"west_sarutabaruta_s/Poroggo_Gent": {
+"links": true
+},
+"west_sarutabaruta_s/Ramponneau": {
+"detects": [
+"sight"
+]
+},
+"west_sarutabaruta_s/Tiny_Lycopodium": {
+"aggressive": false
+},
+"west_sarutabaruta_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"west_sarutabaruta_s/Yagudo_Parivir": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"west_sarutabaruta_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"western_altepa_desert/King_Vinegarroon": {
+"aggressive": true
+},
+"western_altepa_desert/Phorusrhacos": {
+"links": true
+},
+"western_altepa_desert/Sabotender_Enamorado": {
+"links": true
+},
+"western_altepa_desert/Tulwar_Scorpion": {
+"links": true
+},
+"windurst_waters_s/Vee_Qiqas_Elemental": {
+"aggressive": false
+},
+"windurst_waters_s/Yagudo_Turret": {
+"aggressive": false,
+"links": false
+},
+"woh_gates/Cliffclinger_Toad": {
+"links": true
+},
+"woh_gates/Metalcruncher_Worm": {
+"aggressive": false
+},
+"woh_gates/Serac_Rabbit": {
+"aggressive": false,
+"links": true
+},
+"woh_gates/Soundsplitter_Bat": {
+"aggressive": true
+},
+"xarcabard/Koenigstiger": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+],
+"links": false
+},
+"xarcabard_s/Caracal": {
+"links": true
+},
+"xarcabard_s/Dire_Gargouille": {
+"aggressive": true,
+"detects": [
+"sight",
+"scent"
+]
+},
+"xarcabard_s/Fusty_Gnole": {
+"aggressive": true
+},
+"xarcabard_s/Greater_Amphiptere": {
+"links": false
+},
+"xarcabard_s/Harum-scarum": {
+"aggressive": true,
+"detects": [
+"hearing",
+"magic"
+]
+},
+"xarcabard_s/Savage_Ruszor": {
+"aggressive": true
+},
+"xarcabard_s/Savage_Ruszor_Large": {
+"aggressive": true
+},
+"xarcabard_s/Zirnitra": {
+"detects": [
+"hearing"
+],
+"links": false
+},
+"yahse_hunting_grounds/Beady_Panopt": {
+"detects": [
+"sight"
+]
+},
+"yahse_hunting_grounds/Canopycrusher_Beetle": {
+"aggressive": false
+},
+"yahse_hunting_grounds/Hinterland_Peiste": {
+"detects": [
+"hearing"
+]
+},
+"yahse_hunting_grounds/Nettled_Wasp": {
+"aggressive": false
+},
+"yahse_hunting_grounds/Shrubshredder_Chapuli": {
+"aggressive": false
+},
+"yahse_hunting_grounds/Startled_Uragnite": {
+"true_detection": true
+},
+"yahse_hunting_grounds/Verdant_Treant": {
+"aggressive": true
+},
+"yorcia_weald/Cheeky_Opo-opo": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"yorcia_weald/Droughted_Treant": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"yorcia_weald/Fervid_Funguar": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"yorcia_weald/Furibund_Rafflesia": {
+"detects": [
+"sight",
+"hearing"
+]
+},
+"yorcia_weald/Loyal_Snapweed": {
+"detects": [
+"sight",
+"hearing",
+"scent"
+]
+},
+"yorcia_weald/Morseiu": {
+"aggressive": false,
+"links": false
+},
+"yorcia_weald/Nascent_Sapling": {
+"detects": [
+"hearing",
+"scent"
+]
+},
+"yorcia_weald/Twitherym_Windstorm": {
+"detects": [
+"hearing"
+]
+},
+"yorcia_weald/Underwood_Eruca": {
+"aggressive": true,
+"links": true
+},
+"yorcia_weald/Uprooted_Sapling": {
+"aggressive": true
+},
+"yorcia_weald/Yumcax": {
+"links": true
+},
+"zhayolm_remnants/Fourth_Rampart": {
+"aggressive": true,
+"links": true
+},
+"zhayolm_remnants/Jakko": {
+"links": false
+},
+"zhayolm_remnants/Mamool_Jas_Wyvern": {
+"aggressive": false,
+"links": false
+},
+"zhayolm_remnants/Mamool_Jas_Wyvern_2": {
+"aggressive": false,
+"links": false
+},
+"zhayolm_remnants/Second_Rampart": {
+"links": true
+},
+"zhayolm_remnants/Third_Rampart": {
+"links": true
+},
+"zhayolm_remnants/Wyvern": {
+"links": false
+},
+"zhayolm_remnants/Wyvern_2": {
+"links": false
+},
+"zhayolm_remnants/Wyvern_3": {
+"links": false
+}
+},
+"source": "BG-Wiki (www.bg-wiki.com) mob pages, checked by tools/check_mobdata_bgwiki.py"
+}

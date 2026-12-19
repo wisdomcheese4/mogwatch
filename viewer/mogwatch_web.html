@@ -1514,7 +1514,7 @@ function renderMeter(force) {
     top.appendChild(el('span', 'dmg', n0(r.total) + '  ' + pct(r.share))); row.appendChild(top);
     var bar = el('div', 'share'), fill = el('i'); fill.style.width = (r.share * 100).toFixed(1) + '%'; bar.appendChild(fill); row.appendChild(bar);
     var stats = el('div', 'stats');
-    [['Acc', pct(r.acc)], ['Crit', pct(r.crit)], ['WS', r.ws || '–'], ['WS avg', n0(r.wsavg)], ['WS best', n0(r.wsbest)],
+    [['Acc', pct(r.acc)], ['Crit', pct(r.crit)], ['WS', r.ws || '–'], ['WS total', n0(r.wstotal)], ['WS avg', n0(r.wsavg)], ['WS best', n0(r.wsbest)],
      ['WS acc', pct(r.wsacc)], ['SC', n0(r.sc)], ['Magic', n0(r.magic)]].concat(r.est ? [['DoT est.', n0(r.est)]] : []).forEach(function (s) {
       var sp = el('span', null, s[0] + ' '); sp.appendChild(el('b', null, String(s[1]))); stats.appendChild(sp);
     });

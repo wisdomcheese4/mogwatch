@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-1121">New in 1.12.1</a> ·
   <a href="#new-in-1120">New in 1.12.0</a> ·
   <a href="#new-in-1111">New in 1.11.1</a> ·
   <a href="#new-in-1110">New in 1.11.0</a> ·
@@ -35,6 +36,33 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.12.1
+
+### Map key
+- **The map's colour key can be minimized.** Click **Key ▾** at the top of the key in the map's bottom-right corner to fold it down to one small line; click **Key ▸** to open it again. MogWatch remembers which way you left it, for every map window. (On the phone the key is in Settings, not on the map.)
+
+<p align="center">
+  <img src="docs/images/map-key.png" width="98%" alt="The map key open (left) and folded down to Key ▸ (right), in Escha - Zi'Tah">
+</p>
+
+### Damage meter
+- **Total weapon skill damage.** The damage meter now shows each person's **WS total** (all their weapon skill damage added up), between **WS** and **WS avg**, on the PC and the phone.
+- **Current mob.** The damage meter's **Show** list has a new **Current mob** choice: just the fight against the mob you're on, fresh numbers for each mob. It moves to a new mob by itself once the party hits the mob you've targeted, and when a fight ends the result stays on screen until the next one starts (if you're not targeting anything, it follows the party's next pull). Saved fights and the **Current meter (since Reset)** view are unchanged. On the PC and the phone.
+
+<p align="center">
+  <img src="docs/images/meter-current-mob.png" width="49%" alt="Damage meter on Current mob: Eschan Yztarg, Rhaek's WS 2 · WS total 21,335 · WS avg 10,668">
+  <img src="docs/images/meter-current-mob-list.png" width="49%" alt="The Show list with Current mob: Eschan Yztarg second">
+  <img src="docs/images/phone-meter-current-mob.png" width="24%" alt="Phone: the damage meter on Current mob, with WS total">
+</p>
+
+### Bug fixes
+- **Map: mobs shown as aggressive, linking or not when the game says otherwise.** The map's aggro and link marks came only from LandSandBoat's public mob data, which has some mobs wrong (Locus Dire Bats showed as aggressive and linking; they're neither). Every mob on the maps is now checked against its BG-Wiki page, zone by zone, and corrected where BG-Wiki says otherwise: about 7,500 of the 80,000 mobs MogWatch knows changed, among them whether they're aggressive (about 1,800), whether they link (about 3,700) and how they detect you. Where BG-Wiki has no clear answer the mob keeps LandSandBoat's value. Vrtra no longer shows as linking either.
+
+### Where the map's aggro facts come from
+- Each mob's facts start from **LandSandBoat**'s data, then **BG-Wiki**'s page for that mob: its Aggro and Link for that zone, and its Detects line (only for mobs found in one zone, and only to add true detection, since some places give every mob true detection). `tools/check_mobdata_bgwiki.py` reads BG-Wiki's mob pages and writes the corrections to `tools/mobdata_bgwiki.json`; a few checked by hand are in `tools/mobdata_corrections.py`. Only facts are taken (yes / no, sight / sound), no text. If a mark still looks wrong in game, please report it.
 
 ---
 
