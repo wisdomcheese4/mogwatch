@@ -2,7 +2,8 @@
 
 Type an item's name (from Windower's item list, mogwatch_itemnames.py),
 pick it, and MogWatch reads the recipes that make it from the item's
-FFXIAH page (mogwatch_ffxiah.py): the crystal, the ingredients, and the
+FFXIAH page (mogwatch_ffxiah.py) and its own recipe book
+(mogwatch_recipebook.py: FFXIAH's page leaves many out): the crystal, the ingredients, and the
 craft levels (skill caps) it needs. Ingredients you have are marked (your
 addon counts them in every bag it can reach: modules/bagcount.lua), and
 the ones you're missing make a shopping list with FFXIAH's median prices
@@ -22,6 +23,7 @@ from tkinter import ttk
 
 import mogwatch_ffxiah as ffxiah
 import mogwatch_gamecmd as gamecmd
+import mogwatch_recipebook as recipebook
 import mogwatch_rows as rows
 import mogwatch_itemnames as itemnames
 import mogwatch_fontsize as fontsize
@@ -41,18 +43,19 @@ gamecmd.EXTRA_CHECKS['synth'] = check
 
 
 def recipes_making(result, item_id):
-    """The recipes on an item's page that make it (its page also lists the
-    ones it's an ingredient in)."""
+    """The recipes that make an item: those on its page (which also lists the
+    ones it's an ingredient in), then the recipe book's others."""
     out = []
     for r in result.get('recipes') or []:
         ids = [m['id'] for m in r['results']]
         if item_id in ids:
             out.append(r)
-    return out
+    return recipebook.merge(out, item_id, result)
 
 
 def skill_text(r):
-    return ', '.join('%s %s' % (s['craft'], s['level']) for s in r['skills']) or 'no craft level listed'
+    text = ', '.join('%s %s' % (s['craft'], s['level']) for s in r['skills']) or 'no craft level listed'
+    return text + (' (desynthesis of %s)' % r['ingredients'][0]['name'] if r.get('desynth') else '') + (' + guild key item' if r.get('key_item') else '')
 
 
 def spec(r):
@@ -85,6 +88,7 @@ class RecipeView(tk.Frame):
         self.item = None            # (id, name)
         self.result = None          # the FFXIAH page
         self.recipes = []
+        self.price_note = ''        # why there are no prices, when only the recipe book answered
         self.have = {}              # id -> {'inv', 'all'}
         tk.Label(self, text='RECIPES', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9, 'bold'),
                  anchor='w').pack(fill='x', padx=10, pady=(10, 4))
@@ -134,7 +138,7 @@ class RecipeView(tk.Frame):
         self.result_label = gamecmd.ResultLabel(actions, game_cmds) if game_cmds is not None else None
         if self.result_label is not None:
             self.result_label.pack(side='left', padx=(10, 0), fill='x', expand=True)
-        tk.Label(self, text='Recipes and prices from FFXIAH.com (on your server: Menu > AH price server). Synth sends '
+        tk.Label(self, text='Recipes from FFXIAH.com and LandSandBoat, prices from FFXIAH.com (on your server: Menu > AH price server). Synth sends '
                             'one synthesis, once, only with game commands on and everything in your inventory. Each '
                             'recipe needs one synthesis done by hand in game first, so MogWatch can learn the game\'s '
                             'check for it.', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
@@ -179,7 +183,7 @@ class RecipeView(tk.Frame):
         q = self.query.get().strip()
         if self.item is not None and q == self.item[1]:
             return
-        hits = itemnames.search(q, 30) if len(q) >= 2 else []
+        hits = itemnames.search(q, 30, recipebook.has) if len(q) >= 2 else []
         self.matches.delete(0, 'end')
         self._match_ids = [iid for iid, _n in hits]
         for _iid, n in hits:
@@ -210,6 +214,10 @@ class RecipeView(tk.Frame):
     # -- FFXIAH -----------------------------------------------------------
     def lookup(self):
         if self.item is None:
+            return
+        if ffxiah.server() is None and self._from_book(
+                'Pick your AH price server for prices: Menu (top right) > AH price server.'):
+            self._await_server(self.item[0])
             return
         if ffxiah.server() is None:
             # 1.10.0: say so here too (the screen stayed blank after the box), and show the recipe by
@@ -256,13 +264,30 @@ class RecipeView(tk.Frame):
     def _got(self, iid, result, error):
         if self.item is None or self.item[0] != iid:
             return
+        if error and self._from_book('No prices: %s.' % error):
+            return
         if error:
             self.skill.configure(text='No recipe: %s.' % error)
             return
         self.result = result
-        self.recipes = recipes_making(result, iid)
+        self._found(recipes_making(result, iid))
+
+    def _from_book(self, note):
+        """No FFXIAH page: the recipe book's recipes, if it has any."""
+        found = recipebook.making(self.item[0])
+        if not found:
+            return False
+        self.result = None
+        self.title.configure(text=self.item[1])
+        self.tree.set_rows([])
+        self.choose.pack_forget()
+        self._found(found, note)
+        return True
+
+    def _found(self, found, note=''):
+        self.recipes, self.price_note = found, note
         if not self.recipes:
-            self.skill.configure(text='FFXIAH lists no recipe that makes %s.' % self.item[1])
+            self.skill.configure(text='No recipe found that makes %s.' % self.item[1])
             return
         if len(self.recipes) > 1:
             self.choose.configure(values=['%d. %s' % (k + 1, skill_text(r)) for k, r in enumerate(self.recipes)])
@@ -309,7 +334,8 @@ class RecipeView(tk.Frame):
         if r is None:
             return
         made = ' / '.join('%s%s' % (m['name'], ' x%d' % m['n'] if m['n'] > 1 else '') for m in r['results'])
-        self.skill.configure(text='Skill: %s\nMakes: %s  (NQ, then the HQ tiers)' % (skill_text(r), made))
+        self.skill.configure(text='Skill: %s\nMakes: %s  (NQ, then the HQ tiers)' % (skill_text(r), made)
+                             + ('\n' + self.price_note if self.price_note else ''))
         all_have = {k: v['all'] for k, v in self.have.items()}
         ready = True
         th = gamecmd.THEME

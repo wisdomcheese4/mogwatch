@@ -2,16 +2,19 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.1', run = function(mw) setfenv(1, mw)
+return { version = '1.12.2', run = function(mw) setfenv(1, mw)
 -- ---------------------------------------------------------------------------
 -- Shared bag reader (used by the Inventory tab and Counter)
 -- ---------------------------------------------------------------------------
 -- Reading a bag copies all its items out of game memory into Lua tables,
 -- on the game's own thread, so reading every bag every second makes the
 -- game hitch. Instead, once a second this re-reads your inventory (where
--- drops land) plus the next few other bags in turn, so every bag is fresh
--- within a few seconds. A full read (which also gives gil) happens at the
--- start, every 30 seconds, and after zoning.
+-- drops land) and the temporary items bag (small, and Counter waits on
+-- it) plus the next few other bags in turn, so every bag is fresh
+-- within a few seconds. A full read (every bag at once, which also gives
+-- gil) happens at the start, after zoning and every 5 minutes; it used to
+-- be every 30 seconds, but copying every bag in one go made the game hitch
+-- (1.12.2). Gil in between comes from the game's own item packets.
 bags = (function()
     local IDS = {
         { 0, 'inventory' }, { 1, 'safe' }, { 2, 'storage' }, { 3, 'temporary' }, { 4, 'locker' },
@@ -19,8 +22,9 @@ bags = (function()
         { 10, 'wardrobe2' }, { 11, 'wardrobe3' }, { 12, 'wardrobe4' }, { 13, 'wardrobe5' },
         { 14, 'wardrobe6' }, { 15, 'wardrobe7' }, { 16, 'wardrobe8' },
     }
+    local TEMPORARY = 4             -- IDS[4]: the temporary items bag
     local OTHERS_PER_TICK = 3
-    local FULL_EVERY = 30
+    local FULL_EVERY = 300
     local data, stamp = {}, {}
     local gil = nil
     local pos, sweeps = 1, 0
@@ -55,8 +59,10 @@ bags = (function()
             if full_read() then return end
         end
         read_one(IDS[1])
+        read_one(IDS[TEMPORARY])
         for _ = 1, OTHERS_PER_TICK do
             pos = pos + 1
+            if pos == TEMPORARY then pos = pos + 1 end
             if pos > #IDS then
                 pos = 2
                 sweeps = sweeps + 1
@@ -66,6 +72,19 @@ bags = (function()
     end
 
     windower.register_event('zone change', function() last_full, last_tick = -1e9, -1e9 end)
+    -- Gil is item 65535 in your inventory's slot 0: the game sends it in an
+    -- Item Assign (0x01F) or Item Update (0x020) whenever it changes.
+    -- Only those with item 65535 are parsed (the item id is at 0x08 in
+    -- 0x01F and at 0x0C in 0x020), as zoning brings hundreds of the rest.
+    windower.register_event('incoming chunk', function(id, data)
+        if (id ~= 0x01F and id ~= 0x020) or not packets or type(data) ~= 'string' then return end
+        local at = (id == 0x01F) and 9 or 13
+        if data:byte(at) ~= 0xFF or data:byte(at + 1) ~= 0xFF then return end
+        local ok, p = pcall(packets.parse, 'incoming', data)
+        if ok and type(p) == 'table' and p['Item'] == 65535 and p['Bag'] == 0 and tonumber(p['Count']) then
+            gil = tonumber(p['Count'])
+        end
+    end)
     return {
         ids = IDS,
         tick = tick,

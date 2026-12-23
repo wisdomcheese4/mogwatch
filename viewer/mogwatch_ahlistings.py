@@ -533,5 +533,4 @@ class AhListingsView(tk.Frame):
         self.after(100, poll)
 
     def update_payload(self, payload):
-        if payload.get('ahl') is not None:
-            self.refresh()
+        self.refresh()          # redraws only when the book changed

@@ -10,16 +10,18 @@ kept.
     ensure(done=None)            start reading (done() when there)
     ready()
     name(id) / stack(id)
-    search(text, limit=40)       [(id, name)] best matches first
+    search(text, limit=40)       [(id, name)] best matches first; finds the full name too
+                                 ("Arrowwood Lumber" is "Arrowwood Lbr." in the item list)
 """
 import os
 import re
 import threading
 
 _LINE = re.compile(r'^\s*\[(\d+)\]\s*=\s*\{id=\d+,en="((?:[^"\\]|\\.)*)"(.*)$')
+_FULL = re.compile(r'[,{]enl="((?:[^"\\]|\\.)*)"')
 _STACK = re.compile(r'[,{]stack=(\d+)')
 
-_state = {'root': None, 'names': None, 'stack': None, 'loading': False, 'waiting': []}
+_state = {'root': None, 'names': None, 'full': {}, 'stack': None, 'loading': False, 'waiting': []}
 _lock = threading.Lock()
 
 
@@ -57,7 +59,7 @@ def ready():
 
 
 def _read():
-    names, stacks = {}, {}
+    names, full, stacks = {}, {}, {}
     root = _state['root']
     if root:
         try:
@@ -68,12 +70,15 @@ def _read():
                         continue
                     iid = int(m.group(1))
                     names[iid] = m.group(2).replace('\\"', '"')
+                    f = _FULL.search(m.group(3))
+                    if f:
+                        full[iid] = f.group(1).replace('\\"', '"').lower()
                     s = _STACK.search(m.group(3))
                     if s:
                         stacks[iid] = int(s.group(1))
         except OSError:
             pass
-    return names, stacks
+    return names, full, stacks
 
 
 def ensure(done=None):
@@ -91,9 +96,10 @@ def ensure(done=None):
         _state['loading'] = True
 
     def work():
-        names, stacks = _read()
+        names, full, stacks = _read()
         with _lock:
-            _state['names'], _state['stack'] = (names or None), stacks
+            _state['full'], _state['stack'] = full, stacks
+            _state['names'] = names or None
             _state['loading'] = False
             waiting, _state['waiting'] = _state['waiting'], []
         for fn in waiting:
@@ -114,18 +120,22 @@ def stack(iid):
     return (_state['stack'] or {}).get(iid)
 
 
-def search(text, limit=40):
+def search(text, limit=40, prefer=None):
     q = (text or '').strip().lower()
-    names = _state['names'] or {}
+    names, full = _state['names'] or {}, _state['full']
     if not q:
         return []
     words = q.split()
     hits = []
     for iid, n in names.items():
-        low = n.lower()
-        if all(w in low for w in words):
-            hits.append((0 if low == q else 1 if low.startswith(q) else 2, len(n), n, iid))
-    hits.sort()
+        low, long_ = n.lower(), full.get(iid, '')
+        if all(w in low for w in words) or all(w in long_ for w in words):
+            hits.append((0 if q in (low, long_) else 1 if low.startswith(q) or long_.startswith(q) else 2,
+                         len(n), n, iid))
+    if prefer is not None:      # two items with one name: the one the caller wants (one with a recipe) first
+        hits.sort(key=lambda h: h[:3] + (not prefer(h[3]), h[3]))
+    else:
+        hits.sort()
     seen, out = set(), []
     for _rank, _len, n, iid in hits:
         if n in seen:           # the same name twice (an older copy of the item): keep the first

@@ -224,8 +224,9 @@ class SynthLogView(tk.Frame):
         self.list.set_rows(out)
 
     def update_payload(self, payload):
-        if payload.get('syn') is not None:
-            self.refresh()
+        # every frame (it redraws only when the book changed): the addon sends 'syn' only after a synth
+        # since it loaded, so waiting for it left the saved history off the page
+        self.refresh()
 
 
 def install_counter(counter_class, render_section_args=None):

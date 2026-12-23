@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-1122">New in 1.12.2</a> ·
   <a href="#new-in-1121">New in 1.12.1</a> ·
   <a href="#new-in-1120">New in 1.12.0</a> ·
   <a href="#new-in-1111">New in 1.11.1</a> ·
@@ -38,6 +39,19 @@
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
 
 ---
+
+## New in 1.12.2
+
+### Bug fixes
+- **The game stuttered with the addon loaded.** Every 0.4 seconds the addon read everyone and everything near you for the map. Each read makes a new table in Windower, and in a busy zone that was thousands a second. Lua's garbage collector then had to clean them all up, and the game hitched now and then. Now NPCs and objects (they don't move) are read every 2 seconds, and other players and mobs more than 60 yalms away every 0.8 seconds. Mobs within 60 yalms and your party are still read every 0.4 seconds, and the app still glides the dots in between. Other changes:
+  - Loading the gear descriptions for **Gear stats** after a reload took up to 15 ms a frame; it now uses at most 2 ms a frame.
+  - The full read of every bag at once now happens every 5 minutes instead of every 30 seconds. Bags are still read a few at a time every second, and your gil comes from the game's own updates in between.
+- **Craft: recipes couldn't be found, and recent crafts didn't show** (reported on the forum by **Quetzalcoatl.Mrsnafu**).
+  - **Recipes:** MogWatch read recipes only from the item's FFXIAH page, which lists five at most, and for common materials those are mostly recipes that *use* the item. Bronze Ingot, for example, said there was no recipe. MogWatch now also has its own recipe book, so those are found, with or without an AH price server picked. Prices still come from FFXIAH when it has them. The search also finds an item by its full name now ("Arrowwood Lumber", not only the game's short "Arrowwood Lbr.").
+  - **Synth log:** after MogWatch or the addon restarted, the page on the PC stayed on "No synths yet." until your next synth, though your crafts were saved. They now show right away. **Craft skills**, **AH listings** and **Bazaar sales** had the same problem.
+
+### Measuring stutter yourself
+- Type **//mogwatch perf** in game, then play as usual for a minute (**//mogwatch perf 120** for two minutes). The addon writes what it measured to `data/perf-<date>-<time>.txt` in the addon's folder. Nothing appears in the chat log. The file lists every frame that took over 60 ms and what MogWatch did in it, how long each of MogWatch's parts and each Windower call took, and how much memory it used. If the game still stutters with MogWatch, please send that file with your report.
 
 ## New in 1.12.1
 
@@ -1626,6 +1640,7 @@ MogWatch builds on a lot of community work:
 - **Tailscale (1.12.0):** the phone & tablet page can also answer devices on your own **[Tailscale](https://tailscale.com)** network. MogWatch only checks which address a request comes from, using the address ranges in Tailscale's documentation. It doesn't use or include any Tailscale code.
 - **Checklist (1.12.0):** inspired by **Chronicle** by **Jintawk**, **FFXI Hub** by **Odin.Safa**, **FFXI Task Tracker** by **Cerberus.Warviper** and **[BG-Wiki](https://www.bg-wiki.com)**'s checklists, and asked for on the forum by **Asura.Hinox** (MogWatch's own code, nothing copied). Quest and mission names come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_checklist_data.json` by MogWatch's own `tools/build_checklist.py`; key items, spells and trusts from Windower's resource files.
 - **Mob facts (1.10.0):** families, levels, detection, linking, weaknesses and immunities come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_mobdata.json.gz` by MogWatch's own `tools/build_mobdata.py`; the "too weak" levels come from LandSandBoat's experience table.
+- **Recipes (1.12.2):** every crafting recipe comes from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_recipes_data.json.gz` by MogWatch's own `tools/build_recipes.py`. The missing recipes were reported on the forum by **Quetzalcoatl.Mrsnafu**.
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).

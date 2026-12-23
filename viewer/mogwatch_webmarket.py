@@ -11,7 +11,7 @@ sales, AH listings) and its AH price sheet get their data from here:
 
     GET  /api/ahprice?item=&stack=     last 10 FFXIAH sales on your server, and how many are up now
     GET  /api/recipes/search?q=        item names (Windower's item list)
-    GET  /api/recipes/item?item=       the recipes that make it (FFXIAH)
+    GET  /api/recipes/item?item=       the recipes that make it (FFXIAH, and the recipe book)
     POST /api/have {char, ids}         ask the addon what's in your bags
     POST /api/ahlist/refresh {char}    look for your sales on FFXIAH
     POST /api/ahlist/clear {char}      drop the listings that are over
@@ -27,6 +27,7 @@ import mogwatch_ahlistings as ahlistings
 import mogwatch_bazaarprice as bazaarprice
 import mogwatch_ffxiah as ffxiah
 import mogwatch_itemnames as itemnames
+import mogwatch_recipebook as recipebook
 import mogwatch_recipes as recipes
 import mogwatch_synthlog as synthlog
 
@@ -119,21 +120,24 @@ class Market:
                 if not itemnames._state['root']:
                     return 200, {'error': "Windower's item list wasn't found on the PC (it comes from Windower's res folder).", 'hits': []}
                 return 200, {'loading': True, 'hits': []}
-            return 200, {'hits': [[i, n] for i, n in itemnames.search(one('q') or '', 30)]}
+            return 200, {'hits': [[i, n] for i, n in itemnames.search(one('q') or '', 30, recipebook.has)]}
         if path == '/api/recipes/item':
             item = _int(one('item'))
             if item is None or item <= 0:
                 return 400, {'error': 'bad item'}
+            r, note = {}, ''
             if ffxiah.server() is None:
-                return 200, {'error': NO_SERVER}
-            try:
-                r = ffxiah.fetch(item)
-            except ffxiah.FfxiahError as e:
-                return 200, {'error': 'No recipe: %s.' % e}
-            out = []
-            for rc in recipes.recipes_making(r, item):
-                out.append(dict(rc, skill=recipes.skill_text(rc), spec=recipes.spec(rc)))
-            return 200, {'recipes': out, 'name': itemnames.name(item) or r.get('name') or ''}
+                error = note = NO_SERVER
+            else:
+                try:
+                    r, error = ffxiah.fetch(item), None
+                except ffxiah.FfxiahError as e:
+                    error, note = 'No recipe: %s.' % e, 'No prices: %s.' % e
+            found = recipes.recipes_making(r, item)
+            if error and not found:
+                return 200, {'error': error}
+            out = [dict(rc, skill=recipes.skill_text(rc), spec=recipes.spec(rc)) for rc in found]
+            return 200, {'recipes': out, 'name': itemnames.name(item) or r.get('name') or '', 'note': note}
         return None
 
     def post(self, path, body):

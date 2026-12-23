@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.1', run = function(mw) setfenv(1, mw)
+return { version = '1.12.2', run = function(mw) setfenv(1, mw)
 -- The lists are kept by the MogWatch app, per character (Treasure pool >
 -- Auto loot / pass, Inventory > Auto toss). Turning one on is a game
 -- command: the app asks "Turn on...?" first, then sends the lists here with

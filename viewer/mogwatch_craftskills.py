@@ -169,5 +169,4 @@ class CraftSkillsView(tk.Frame):
         self.list.set_rows(out)
 
     def update_payload(self, payload):
-        if payload.get('csk') is not None or payload.get('syn') is not None:
-            self.refresh()
+        self.refresh()          # redraws only when the book changed

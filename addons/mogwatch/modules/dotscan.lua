@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.1', run = function(mw) setfenv(1, mw)
+return { version = '1.12.2', run = function(mw) setfenv(1, mw)
 -- Until 1.9.0 the map dots came from one get_mob_array() call every 0.4 s.
 -- That call copies every entity in the zone out of game memory in one go,
 -- on the game's own thread, so in a crowded town or on a slower PC it held
@@ -15,9 +15,14 @@ return { version = '1.12.1', run = function(mw) setfenv(1, mw)
 --   * each index keeps one small table that is updated in place, so the
 --     reading makes almost no garbage for Lua to clean up later;
 --   * an index that was well out of range last time is read only every
---     third pass (someone that far away can't reach the edge of the map's
---     range between two reads), and an empty or hidden one every other
---     pass, so a big zone costs less;
+--     fourth pass (someone that far away can't reach the edge of the map's
+--     range between two reads), an empty or hidden one every third pass,
+--     an NPC or object (they don't walk about) every fifth, and another
+--     player or a mob more than 60 y away every other pass, so a big zone
+--     costs less (1.12.2: each read makes a new table in Windower, and all
+--     those tables kept Lua's garbage collector busy enough to make the
+--     game hitch; mobs within 60 y and your party are still read every
+--     pass);
 --   * your own id and your party's ids come from what the status frame
 --     already read, instead of calling get_player() and get_party() again;
 --   * only the nearest dots (at most map_dots_max_count) become tables for
@@ -39,7 +44,11 @@ map_dots_interval = 0.4         -- how often the app gets a new list (it glides 
 dot_scan = {
     budget = 0.0015,            -- seconds of reading per frame, at most
     last_index = 0x8FF,         -- entity indexes run 0..2303: NPCs and mobs, players, then pets and trusts
-    far_every = 3,              -- indexes well out of range: read every this many passes
+    far_every = 4,              -- indexes well out of range: read every this many passes
+    empty_every = 3,            -- empty or hidden indexes: every this many passes (a mob that pops shows within about a second)
+    npc_every = 5,              -- NPCs and objects in range: they stay put
+    pc_every = 2,               -- other players in range (the app glides their dots in between)
+    mid_every = 2,              -- mobs more than 60 y away: every other pass (nearer ones every pass)
     party = nil,                -- the last get_party() the status frame made (payload.lua sets it)
 }
 
@@ -60,7 +69,7 @@ local function read_index(get, i, px, py, max_sq)
     local mob = get(i)
     if not mob or not mob.valid_target or not mob.x or not mob.y or not mob.name or mob.name == '' then
         seen[i] = nil
-        skip[i] = pass + 2          -- every other pass: a mob that pops here shows up within about a second
+        skip[i] = pass + dot_scan.empty_every
         return
     end
     local e = seen[i]
@@ -75,6 +84,12 @@ local function read_index(get, i, px, py, max_sq)
     local dx, dy = mob.x - px, mob.y - py
     if dx * dx + dy * dy > max_sq * 1.44 then          -- well out of range (120 y): look again later
         skip[i] = pass + dot_scan.far_every
+    elseif mob.is_npc and mob.spawn_type ~= 16 and not e.ours then   -- an NPC or object: it stays put
+        skip[i] = pass + dot_scan.npc_every
+    elseif not mob.is_npc and not e.ours then                        -- another player
+        skip[i] = pass + dot_scan.pc_every
+    elseif not e.ours and dx * dx + dy * dy > max_sq * 0.36 then     -- a mob more than 60 y away
+        skip[i] = pass + dot_scan.mid_every
     else
         skip[i] = nil
     end

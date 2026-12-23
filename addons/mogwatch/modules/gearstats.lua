@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.1', run = function(mw) setfenv(1, mw)
+return { version = '1.12.2', run = function(mw) setfenv(1, mw)
 -- --- Player stats (the Player panel's Stats section) ----------------------
 --
 -- Exact totals come from the game itself: STR-CHR from packet 0x061, and
@@ -127,10 +127,12 @@ gearstats = (function()
     local watch_sig = nil
     -- Item descriptions: only the English text, as plain strings (Windower's
     -- full item_descriptions table is large and slows Lua's garbage
-    -- collector for as long as it's loaded). Read a slice at a time over a
-    -- few seconds, so loading it never stalls the game.
+    -- collector for as long as it's loaded). Read a slice at a time, at
+    -- most DESC_BUDGET seconds of it per status frame (1.12.2: it was 400
+    -- lines a frame, which took long enough to make the game hitch for the
+    -- first seconds after loading), so loading it never stalls the game.
     local descs, desc_loader = nil, nil
-    local DESC_LINES_PER_TICK = 400
+    local DESC_BUDGET = 0.002
 
     local function unescape(s)
         return (s:gsub('\\(.)', function(c)
@@ -139,16 +141,23 @@ gearstats = (function()
         end))
     end
 
-    function M.load_descriptions(path, step)
+    -- step: yield every this many lines; budget: or after this many seconds
+    -- (checked every 25 lines). Neither: read it all at once.
+    function M.load_descriptions(path, step, budget)
         local out = {}
         local f = io.open(path, 'r')
         if not f then return out end
         local n = 0
+        local t0 = budget and os.clock()
         for line in f:lines() do
             local id, en = line:match('^%s*%[(%d+)%] = {id=%d+,en="(.-)",ja="')
             if id then out[tonumber(id)] = unescape(en) end
             n = n + 1
             if step and n % step == 0 then coroutine.yield() end
+            if budget and n % 25 == 0 and os.clock() - t0 >= budget then
+                coroutine.yield()
+                t0 = os.clock()
+            end
         end
         f:close()
         return out
@@ -158,7 +167,7 @@ gearstats = (function()
         if descs then return true end
         if not desc_loader then
             local path = (windower.windower_path or '') .. 'res/item_descriptions.lua'
-            desc_loader = coroutine.create(function() return M.load_descriptions(path, DESC_LINES_PER_TICK) end)
+            desc_loader = coroutine.create(function() return M.load_descriptions(path, nil, DESC_BUDGET) end)
         end
         local ok, result = coroutine.resume(desc_loader)
         if not ok then

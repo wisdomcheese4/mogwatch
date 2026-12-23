@@ -60,7 +60,7 @@
 
 _addon.name = 'MogWatch'
 _addon.author = 'wisdomcheese4'
-_addon.version = '1.12.1'
+_addon.version = '1.12.2'
 _addon.commands = {'mogwatch', 'counter', 'cnt'}
 
 -- ---------------------------------------------------------------------------
@@ -81,6 +81,7 @@ _addon.commands = {'mogwatch', 'counter', 'cnt'}
 -- ---------------------------------------------------------------------------
 
 local MODULES = {
+    'perfwatch',     -- first: it wraps the handlers the others register (//mogwatch perf)
     'text', 'protocol', 'crypto', 'transport', 'bridge', 'connection', 'status', 'dotscan', 'widescan',
     'partymarkers', 'battle', 'fights', 'livehits', 'treasure', 'inventory', 'pinstore', 'gamecmd', 'partytarget', 'lookset', 'trustset', 'kowatch', 'instancetimer', 'checklist', 'lotpass', 'bagmove',
     'toss', 'putback', 'mhmove', 'tossany', 'autoloot', 'tempitems', 'widescancmd', 'partymapcmd', 'autosort', 'exptrack', 'exemplar', 'currency', 'currencymenu', 'roe', 'roecmd', 'synthlog', 'craftskills',

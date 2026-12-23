@@ -276,8 +276,7 @@ class BazaarView(tk.Frame):
         self.refresh(force=True)
 
     def update_payload(self, payload):
-        if payload.get('baz') is not None or payload.get('inv') is not None:
-            self.refresh()
+        self.refresh()          # redraws only when the book or the bags changed
 
 
 def bazaarprice_for_sale(store):

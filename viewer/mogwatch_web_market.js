@@ -150,7 +150,7 @@ function rcPick(id, name) {
   box.appendChild(el('div', 'muted', 'Asking FFXIAH…'));
   api('/api/recipes/item?item=' + id).then(function (r) { return r.json(); }).then(function (j) {
     if (!MK.item || MK.item[0] !== id) return;
-    MK.recipes = j.error ? { error: j.error } : j.recipes;
+    MK.recipes = j.error ? { error: j.error } : j.recipes; MK.note = j.note || '';
     rcAskHave(); renderRecipe(true);
   }).catch(function () { MK.recipes = { error: 'No connection to the PC.' }; renderRecipe(true); });
 }
@@ -169,7 +169,7 @@ function renderRecipe(force) {
   box.appendChild(el('div', 'label', MK.item[1]));
   if (!MK.recipes) { box.appendChild(el('div', 'muted', 'Asking FFXIAH…')); return; }
   if (MK.recipes.error) { box.appendChild(el('div', 'muted', MK.recipes.error)); return; }
-  if (!MK.recipes.length) { box.appendChild(el('div', 'muted', 'FFXIAH lists no recipe that makes ' + MK.item[1] + '.')); return; }
+  if (!MK.recipes.length) { box.appendChild(el('div', 'muted', 'No recipe found that makes ' + MK.item[1] + '.')); return; }
   if (MK.recipes.length > 1) {
     var sel = el('select'); sel.style.width = '100%';
     MK.recipes.forEach(function (r, i) { var o = el('option', null, (i + 1) + '. ' + r.skill); o.value = i; sel.appendChild(o); });
@@ -180,6 +180,7 @@ function renderRecipe(force) {
   var r = rcRecipe();
   box.appendChild(el('div', 'muted', 'Skill: ' + r.skill));
   box.appendChild(el('div', 'muted', 'Makes: ' + r.results.map(function (m) { return m.name + (m.n > 1 ? ' x' + m.n : ''); }).join(' / ')));
+  if (MK.note) box.appendChild(el('div', 'muted', MK.note));
   var known = true, shop = [], total = 0, priced = true, move = [];
   [Object.assign({}, r.crystal, { n: 1 })].concat(r.ingredients).forEach(function (it) {
     var h = have[String(it.id)], line = el('div', 'mk-ing tap');
@@ -209,7 +210,7 @@ function renderRecipe(force) {
     sendCmd('synth', [String(r.crystal.id), r.spec], $('#tab-recipes .cmd-msg'));
   };
   box.appendChild(go);
-  box.appendChild(el('div', 'mk-credit', 'Recipes and prices from FFXIAH.com. Each recipe needs one synthesis done by hand in game first. Tap an ingredient for its AH price.'));
+  box.appendChild(el('div', 'mk-credit', 'Recipes from FFXIAH.com and LandSandBoat, prices from FFXIAH.com. Each recipe needs one synthesis done by hand in game first. Tap an ingredient for its AH price.'));
 }
 
 // ------------------------------------------------------------------ AH price sheet
