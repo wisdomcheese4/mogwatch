@@ -43,15 +43,12 @@
 ## New in 1.12.2
 
 ### Bug fixes
-- **The game stuttered with the addon loaded.** Every 0.4 seconds the addon read everyone and everything near you for the map. Each read makes a new table in Windower, and in a busy zone that was thousands a second. Lua's garbage collector then had to clean them all up, and the game hitched now and then. Now NPCs and objects (they don't move) are read every 2 seconds, and other players and mobs more than 60 yalms away every 0.8 seconds. Mobs within 60 yalms and your party are still read every 0.4 seconds, and the app still glides the dots in between. Other changes:
-  - Loading the gear descriptions for **Gear stats** after a reload took up to 15 ms a frame; it now uses at most 2 ms a frame.
-  - The full read of every bag at once now happens every 5 minutes instead of every 30 seconds. Bags are still read a few at a time every second, and your gil comes from the game's own updates in between.
+- **Game stuttered with the addon loaded:** MogWatch was doing too much work in busy zones, which could make the game hitch now and then. It now does that work less often, so the game should run smoothly with MogWatch loaded.
 - **Craft: recipes couldn't be found, and recent crafts didn't show** (reported on the forum by **Quetzalcoatl.Mrsnafu**).
   - **Recipes:** MogWatch read recipes only from the item's FFXIAH page, which lists five at most, and for common materials those are mostly recipes that *use* the item. Bronze Ingot, for example, said there was no recipe. MogWatch now also has its own recipe book, so those are found, with or without an AH price server picked. Prices still come from FFXIAH when it has them. The search also finds an item by its full name now ("Arrowwood Lumber", not only the game's short "Arrowwood Lbr.").
   - **Synth log:** after MogWatch or the addon restarted, the page on the PC stayed on "No synths yet." until your next synth, though your crafts were saved. They now show right away. **Craft skills**, **AH listings** and **Bazaar sales** had the same problem.
 
-### Measuring stutter yourself
-- Type **//mogwatch perf** in game, then play as usual for a minute (**//mogwatch perf 120** for two minutes). The addon writes what it measured to `data/perf-<date>-<time>.txt` in the addon's folder. Nothing appears in the chat log. The file lists every frame that took over 60 ms and what MogWatch did in it, how long each of MogWatch's parts and each Windower call took, and how much memory it used. If the game still stutters with MogWatch, please send that file with your report.
+---
 
 ## New in 1.12.1
 
