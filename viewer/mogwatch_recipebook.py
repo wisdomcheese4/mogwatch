@@ -13,6 +13,9 @@ connection too.
                                      form as mogwatch_ffxiah.parse gives them
     merge(found, item_id, page)      FFXIAH's recipes for it and the book's others
     has(item_id)                     whether the book has a recipe that makes it
+
+Sets, crafting shields and newer gear that list lacks: mogwatch_recipes_more.py
+(1.12.3), which also answers for guild kits.
 """
 import gzip
 import json
@@ -21,10 +24,11 @@ import sys
 import threading
 
 import mogwatch_itemnames as itemnames
+import mogwatch_recipes_more as more
 
 FILE = 'mogwatch_recipes_data.json.gz'
 _lock = threading.Lock()
-_book = {'by_result': None}
+_book = {'by_result': None, 'rows': []}
 
 
 def _path():
@@ -45,6 +49,8 @@ def _load():
                     rows = json.load(f)['recipes']
             except (OSError, ValueError, KeyError):
                 rows = []
+            rows = rows + more.rows()
+            _book['rows'] = rows
             for row in rows:
                 for iid in {r[0] for r in row[5]}:
                     by_result.setdefault(iid, []).append(row)
@@ -70,13 +76,16 @@ def _item(iid, n, prices):
 def making(item_id, prices=None):
     prices = prices or {}
     out = []
-    for desynth, key_item, skills, crystal, ingredients, results in _load().get(int(item_id), []):
+    item_id = more.item(int(item_id))
+    found = _load().get(item_id, [])
+    kit = [] if found else more.kit_rows(item_id, _book['rows'])
+    for desynth, key_item, skills, crystal, ingredients, results in found or kit:
         out.append({'id': None, 'crystal': _item(crystal, 1, prices),
                     'ingredients': [_item(i, n, prices) for i, n in ingredients],
                     'results': [_item(i, n, prices) for i, n in results],
                     'skills': [{'craft': c, 'level': lv} for c, lv in skills],
-                    'desynth': bool(desynth), 'key_item': bool(key_item)})
-    return sorted(out, key=_order)
+                    'desynth': bool(desynth), 'key_item': bool(key_item), 'other': bool(kit)})
+    return out if kit else sorted(out, key=_order)
 
 
 def has(item_id):
@@ -86,7 +95,8 @@ def has(item_id):
 
 def _order(r):
     """Synths before desynths, then the easiest first."""
-    return bool(r.get('desynth')), max([s['level'] or 0 for s in r['skills']] or [0])
+    # a set needs a rank ("Expert"), not a level: above every level up to 100
+    return bool(r.get('desynth')), max([100 if isinstance(s['level'], str) else s['level'] or 0 for s in r['skills']] or [0])
 
 
 def _same(r):

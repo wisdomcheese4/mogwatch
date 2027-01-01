@@ -2,7 +2,7 @@
 -- Part of the MogWatch addon (mogwatch.lua loads it). Runs with the
 -- addon's shared table as its globals, so names shared between files
 -- are fields of that table; everything else is local to this file.
-return { version = '1.12.2', run = function(mw) setfenv(1, mw)
+return { version = '1.12.3', run = function(mw) setfenv(1, mw)
 -- Addons run on the game's own thread, so anything MogWatch does in a frame
 -- makes that frame longer. "//mogwatch perf" (or "//mogwatch perf 120" for
 -- a longer one) measures for 60 seconds while you play:

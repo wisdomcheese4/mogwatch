@@ -23,6 +23,7 @@ from tkinter import ttk
 
 import mogwatch_gamecmd as gamecmd
 import mogwatch_rows as rows
+import mogwatch_recipeicons as recipeicons
 import mogwatch_fontsize as fontsize
 
 SETTING = 'synthLog'
@@ -183,10 +184,11 @@ def skillup_text(e):
 
 
 class SynthLogView(tk.Frame):
-    def __init__(self, master, book_for):
+    def __init__(self, master, book_for, icons=None):
         th = gamecmd.THEME
         super().__init__(master, bg=th['BG'])
         self.book_for = book_for
+        self.icons = icons          # item pictures (mogwatch_icons.TkIcons), or None
         tk.Label(self, text='SYNTH LOG', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9, 'bold'),
                  anchor='w').pack(fill='x', padx=10, pady=(10, 2))
         self.summary = tk.Label(self, text='', bg=th['BG'], fg=th['GOLD_LIGHT'], font=(th['FONT'], 9),
@@ -214,7 +216,7 @@ class SynthLogView(tk.Frame):
             ok = e.get('r') == 0
             made = '%s%s' % (e.get('name') or '', ' x%d' % e['n'] if ok and (e.get('n') or 0) > 1 else '')
             lost = lost_text(e)
-            out.append({'key': i, 'name': made or result_text(e), 'right': result_text(e),
+            out.append({'key': i, 'icon': recipeicons.row_icon(self.icons, e.get('it')), 'name': made or result_text(e), 'right': result_text(e),
                         'right_color': None if ok else th.get('BAD'),
                         'stats': [rows.when_text(e.get('at')), ('Lost: ' + lost) if lost else '', skillup_text(e)]})
         if book is None:

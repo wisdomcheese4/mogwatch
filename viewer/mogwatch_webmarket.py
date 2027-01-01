@@ -29,6 +29,7 @@ import mogwatch_ffxiah as ffxiah
 import mogwatch_itemnames as itemnames
 import mogwatch_recipebook as recipebook
 import mogwatch_recipes as recipes
+import mogwatch_recipes_more as more
 import mogwatch_synthlog as synthlog
 
 ROWS = 60
@@ -137,6 +138,7 @@ class Market:
             if error and not found:
                 return 200, {'error': error}
             out = [dict(rc, skill=recipes.skill_text(rc), spec=recipes.spec(rc)) for rc in found]
+            note = ' '.join(t for t in (more.note(item), note) if t)
             return 200, {'recipes': out, 'name': itemnames.name(item) or r.get('name') or '', 'note': note}
         return None
 

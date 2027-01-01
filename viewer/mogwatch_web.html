@@ -161,7 +161,9 @@ body.show-bts #battle .ts { display: inline; }
 .mrow.ahs-on .dmg, .mrow.ahs-on .stats span:first-child { color: #e8c95a; }
 .mrow.ahs-unsold .dmg, .mrow.ahs-unsold .stats span:first-child { color: #e8995a; }
 .mrow.ahs-returned .dmg, .mrow.ahs-returned .stats span:first-child { color: var(--bad); }
-.mk-hit { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+.mk-hit { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; margin-bottom: 4px; }
+.mk-hit .mk-ico, .mk-ing .mk-ico, .mk-title .mk-ico { width: 32px; height: 32px; flex: none; }
+.mk-title { display: flex; align-items: center; gap: 10px; }
 .mk-ing { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--inset-b); }
 .mk-ing .nm { flex: 1; } .mk-ing .have { color: var(--muted); font-size: 12px; text-align: right; }
 .mk-ing.ok .nm { color: var(--gold-l); } .mk-ing.miss .nm { color: var(--muted); }

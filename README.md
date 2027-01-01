@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download the latest release</b></a> ·
+  <a href="#new-in-1123">New in 1.12.3</a> ·
   <a href="#new-in-1122">New in 1.12.2</a> ·
   <a href="#new-in-1121">New in 1.12.1</a> ·
   <a href="#new-in-1120">New in 1.12.0</a> ·
@@ -37,6 +38,32 @@
 
 ![MogWatch dashboard](docs/images/dashboard.png)
 <sub>Fighting a Yagudo Initiate in East Sarutabaruta with the trust Shantotto II beside you. Pippaporo is out of live range, so their last known spot shows as a party map marker (◆) to the north, and Rhaek is in another area, so the <b>Party</b> tab's party list shows <i>in Southern San d'Oria</i> next to their name.</sub>
+
+---
+
+## New in 1.12.3
+
+### Craft
+- **Item pictures** in the **Synth log** and **Recipes** (search results, the recipe and the shopping list), on the PC and the phone, like the ones in Inventory.
+
+![Craft, Recipes with item pictures: Cloth. Kit 45, its ingredients and the shopping list](docs/images/craft-pictures.png)
+
+### Bug fixes
+- **Battle → EXP: capacity points stayed at 0** (reported on the forum by **Quetzalcoatl.Mrsnafu**). For a capacity chain, MogWatch read the chain number as the points, so the total hardly moved. It now adds the points you really gained, and checks them against the capacity point total the game sends after each gain.
+- **Craft → Recipes: recipes were missing** (reported on the forum by **Asura.Hinox**), on the PC and the phone.
+  - **Crafting shields:** every **set** for the guilds (*"Clothcraft Set 45"*, made with an Analysis Crystal), the **shields** themselves in all four phases, and the **spheres** for the last one.
+  - **Guild kits:** picking a kit said there was no recipe. Kits are sold by the guild, not made, so it now shows the set of that level and what the kit makes.
+  - **Newer gear and other recipes** that were missing, such as the Arasy, Blurred, Raetic and Kendatsuba gear, the Dynamis Divergence job weapons and automaton attachments. Where a craft level isn't known, it says so.
+
+### FFXI config
+- **Change your gamepad settings without restarting the game.** **Menu → FFXI config → Gamepad settings...** opens the game's own gamepad tool (buttons, movement and camera). When you save, every game that's open is told to use the new settings, however many you play at once.
+  - The game's own in-game gamepad config closes by itself under Windower, because it looks for a window called "FINAL FANTASY XI" and Windower names windows after your characters.
+  - **Use saved gamepad settings now** tells the open games to read the saved settings again, for when the camera or buttons change by themselves.
+- **Game settings...** opens FINAL FANTASY XI Config. The game reads those only when it starts.
+- Windows asks for administrator rights first: the tools can't save without them, and FFXI only listens to programs that have them.
+- MogWatch finds the tools through PlayOnline's registry entries, and tells you if it can't.
+
+![Menu > FFXI config: Gamepad settings, Use saved gamepad settings now, Game settings](docs/images/ffxi-config-menu.png)
 
 ---
 
@@ -1637,7 +1664,7 @@ MogWatch builds on a lot of community work:
 - **Tailscale (1.12.0):** the phone & tablet page can also answer devices on your own **[Tailscale](https://tailscale.com)** network. MogWatch only checks which address a request comes from, using the address ranges in Tailscale's documentation. It doesn't use or include any Tailscale code.
 - **Checklist (1.12.0):** inspired by **Chronicle** by **Jintawk**, **FFXI Hub** by **Odin.Safa**, **FFXI Task Tracker** by **Cerberus.Warviper** and **[BG-Wiki](https://www.bg-wiki.com)**'s checklists, and asked for on the forum by **Asura.Hinox** (MogWatch's own code, nothing copied). Quest and mission names come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_checklist_data.json` by MogWatch's own `tools/build_checklist.py`; key items, spells and trusts from Windower's resource files.
 - **Mob facts (1.10.0):** families, levels, detection, linking, weaknesses and immunities come from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_mobdata.json.gz` by MogWatch's own `tools/build_mobdata.py`; the "too weak" levels come from LandSandBoat's experience table.
-- **Recipes (1.12.2):** every crafting recipe comes from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_recipes_data.json.gz` by MogWatch's own `tools/build_recipes.py`. The missing recipes were reported on the forum by **Quetzalcoatl.Mrsnafu**.
+- **Recipes (1.12.2):** every crafting recipe comes from **[LandSandBoat](https://github.com/LandSandBoat/server)**'s game data (GPL-3.0), built into `mogwatch_recipes_data.json.gz` by MogWatch's own `tools/build_recipes.py`. Craft sets, crafting shields, spheres and newer gear (1.12.3) come from **[BG-Wiki](https://www.bg-wiki.com)**'s guild pages; **Asura.Hinox** reported those missing. The missing recipes were reported on the forum by **Quetzalcoatl.Mrsnafu**.
 - **Damage meter saved fights by mob and Export:** asked for on the forums by **Fenrir.Brimstonefox**.
 - **Helix and Kaustra estimates:** how their ticks work (how often, how much, the caps, Modus Veritas) is from **[BG-Wiki](https://www.bg-wiki.com)**.
 - **Sort Bag:** sending the game's own sort request is an idea from the **Treasury** addon by **Ihina** (MogWatch's own code).

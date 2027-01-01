@@ -67,7 +67,7 @@ function renderSynthLog(force) {
   if (!syn) { box.appendChild(el('div', 'muted', 'Waiting for the game…')); return; }
   if (!syn.rows.length) { box.appendChild(el('div', 'muted', 'No synths yet.')); return; }
   syn.rows.forEach(function (e) {
-    var row = mkRow(e.made || e.res, e.res, e.ok ? (e.q > 0 ? 'hq' : '') : 'brk', e.it);
+    var row = mkRow(e.made || e.res, e.res, e.ok ? (e.q > 0 ? 'hq' : '') : 'brk', e.it, true);
     mkStats(row, [mkWhen(e.at), e.lost ? 'Lost: ' + e.lost : '', e.su]);
     box.appendChild(row);
   });
@@ -137,7 +137,9 @@ function rcSearch() {
     if (j.loading) { box.appendChild(el('div', 'muted', 'Reading item names on the PC…')); setTimeout(rcSearch, 1500); return; }
     if (!j.hits.length) { box.appendChild(el('div', 'muted', 'No item called “' + q + '”.')); return; }
     j.hits.forEach(function (h) {
-      var b = el('button', 'mk-hit', h[1]);
+      var b = el('button', 'mk-hit'), ic = itemIcon(h[0], 'mk-ico');
+      if (ic) { ic.loading = 'lazy'; b.appendChild(ic); }
+      b.appendChild(el('span', null, h[1]));
       b.onclick = function () { rcPick(h[0], h[1]); };
       box.appendChild(b);
     });
@@ -166,7 +168,9 @@ function renderRecipe(force) {
   var have = (mkCraft() || {}).have || {};
   if (!mkChanged('rc', [MK.recipes, MK.pick, have, cmdOn()], force)) return;
   var box = $('#recipes'); box.textContent = '';
-  box.appendChild(el('div', 'label', MK.item[1]));
+  var title = el('div', 'label mk-title'), tic = itemIcon(MK.item[0], 'mk-ico');
+  if (tic) title.appendChild(tic);
+  title.appendChild(el('span', null, MK.item[1])); box.appendChild(title);
   if (!MK.recipes) { box.appendChild(el('div', 'muted', 'Asking FFXIAH…')); return; }
   if (MK.recipes.error) { box.appendChild(el('div', 'muted', MK.recipes.error)); return; }
   if (!MK.recipes.length) { box.appendChild(el('div', 'muted', 'No recipe found that makes ' + MK.item[1] + '.')); return; }
@@ -186,6 +190,7 @@ function renderRecipe(force) {
     var h = have[String(it.id)], line = el('div', 'mk-ing tap');
     var cls = !h ? '' : h.inv >= it.n ? 'ok' : 'miss';     // Synth takes them from the inventory only
     if (cls) line.classList.add(cls);
+    var pic = itemIcon(it.id, 'mk-ico'); if (pic) line.appendChild(pic);
     line.appendChild(el('span', 'nm', (cls === 'ok' ? '✓ ' : '') + it.name + (it.n > 1 ? ' x' + it.n : '')));
     var txt = h ? h.inv + ' in inventory' + (h.all > h.inv ? ' (+' + (h.all - h.inv) + ' elsewhere)' : '') : '?';
     line.appendChild(el('span', 'have', txt + (it.median ? ' · ' + mkGil(it.median) : '')));
@@ -194,13 +199,13 @@ function renderRecipe(force) {
     if (!h) known = false;
     else if (h.inv < it.n && h.all >= it.n) move.push(it.name);
     else if (h.all < it.n) {
-      shop.push([it.name, it.n - h.all, it.median]);
+      shop.push([it.name, it.n - h.all, it.median, it.id]);
       if (it.median) total += it.median * (it.n - h.all); else priced = false;
     }
   });
   if (known && shop.length) {
     box.appendChild(el('div', 'label', 'Shopping list'));
-    shop.forEach(function (s) { var row = mkRow(s[0] + ' x' + s[1], s[2] ? mkGil(s[2]) + ' each' : 'no price'); box.appendChild(row); });
+    shop.forEach(function (s) { var row = mkRow(s[0] + ' x' + s[1], s[2] ? mkGil(s[2]) + ' each' : 'no price', null, s[3], true); box.appendChild(row); });
     box.appendChild(el('div', 'xtotals', priced ? 'About ' + mkGil(total) + ' gil (FFXIAH medians)' : 'Some prices unknown'));
   }
   if (move.length) box.appendChild(el('div', 'muted', 'Move to your inventory first: ' + move.join(', ')));
@@ -210,7 +215,7 @@ function renderRecipe(force) {
     sendCmd('synth', [String(r.crystal.id), r.spec], $('#tab-recipes .cmd-msg'));
   };
   box.appendChild(go);
-  box.appendChild(el('div', 'mk-credit', 'Recipes from FFXIAH.com and LandSandBoat, prices from FFXIAH.com. Each recipe needs one synthesis done by hand in game first. Tap an ingredient for its AH price.'));
+  box.appendChild(el('div', 'mk-credit', 'Recipes from FFXIAH.com, LandSandBoat and BG-Wiki, prices from FFXIAH.com. Each recipe needs one synthesis done by hand in game first. Tap an ingredient for its AH price.'));
 }
 
 // ------------------------------------------------------------------ AH price sheet

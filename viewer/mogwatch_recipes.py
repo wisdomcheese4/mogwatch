@@ -15,7 +15,7 @@ commands on (Menu > Game commands: off until you turn them on, PIN, local
 network only), and goes ahead only when the crystal and every ingredient
 are in your inventory; otherwise it says what's missing.
 
-    RecipeView(master, game_cmds, current_char, open_settings, send_line, payload_for)
+    RecipeView(master, game_cmds, current_char, open_settings, send_line, payload_for, icons=None)
 """
 import re
 import tkinter as tk
@@ -24,6 +24,8 @@ from tkinter import ttk
 import mogwatch_ffxiah as ffxiah
 import mogwatch_gamecmd as gamecmd
 import mogwatch_recipebook as recipebook
+import mogwatch_recipes_more as more
+import mogwatch_recipeicons as recipeicons
 import mogwatch_rows as rows
 import mogwatch_itemnames as itemnames
 import mogwatch_fontsize as fontsize
@@ -54,7 +56,12 @@ def recipes_making(result, item_id):
 
 
 def skill_text(r):
-    text = ', '.join('%s %s' % (s['craft'], s['level']) for s in r['skills']) or 'no craft level listed'
+    text = ', '.join('%s %s' % (s['craft'], '(level not known)' if s['level'] == '?' else s['level'])
+                     for s in r['skills']) or 'no craft level listed'
+    if r['skills'] and r['skills'][0]['craft'] == 'Any craft':
+        text = 'Any craft, from ' + r['ingredients'][0]['name']
+    if r.get('other'):      # for a guild kit: recipes that make something else
+        text += ' (makes %s)' % r['results'][0]['name']
     return text + (' (desynthesis of %s)' % r['ingredients'][0]['name'] if r.get('desynth') else '') + (' + guild key item' if r.get('key_item') else '')
 
 
@@ -80,11 +87,12 @@ def shopping(r, have):
 
 
 class RecipeView(tk.Frame):
-    def __init__(self, master, game_cmds, current_char, open_settings, send_line, payload_for):
+    def __init__(self, master, game_cmds, current_char, open_settings, send_line, payload_for, icons=None):
         th = gamecmd.THEME
         super().__init__(master, bg=th['BG'])
         self.cmds, self.current_char, self.send_line, self.payload_for = game_cmds, current_char, send_line, payload_for
         self.open_settings = open_settings
+        self.icons = icons          # item pictures (mogwatch_icons.TkIcons), or None
         self.item = None            # (id, name)
         self.result = None          # the FFXIAH page
         self.recipes = []
@@ -102,11 +110,7 @@ class RecipeView(tk.Frame):
         self.entry.bind('<Down>', lambda e: (self.matches.focus_set(), self.matches.selection_set(0)) if self.matches.size() else None)
         self.note = tk.Label(bar, text='', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 9))
         self.note.pack(side='left', padx=(8, 0))
-        self.matches = tk.Listbox(self, height=5, bg=th['PANEL_BG'], fg=th['TEXT'], selectbackground=th['GOLD'],
-                                  selectforeground=th['BG'], font=(th['FONT'], 9), activestyle='none',
-                                  highlightthickness=0, bd=1, relief='solid')
-        self.matches.bind('<<ListboxSelect>>', lambda e: self._picked())
-        self.matches.bind('<Return>', lambda e: self._picked())
+        self.matches = recipeicons.PickList(self, icons, self._picked)     # with each item's picture
         self._match_ids = []
         cb = self.query.trace_add('write', lambda *_a: self._search())
         def gone(e, cb=cb):
@@ -121,7 +125,7 @@ class RecipeView(tk.Frame):
         head.pack(fill='x', padx=10, pady=(8, 2))
         self.title = tk.Label(head, text='', bg=th['BG'], fg=th['GOLD_LIGHT'], font=(th['FONT'], 11, 'bold'))
         self.title.pack(side='left')
-        self.choose = ttk.Combobox(head, state='readonly', width=34)
+        self.choose = ttk.Combobox(head, state='readonly', width=42)
         self.choose.bind('<<ComboboxSelected>>', lambda e: self._show())
         self.skill = tk.Label(self, text='', bg=th['BG'], fg=th['TEXT'], font=(th['FONT'], 9), anchor='w',
                               justify='left', wraplength=fontsize.px(620))
@@ -138,7 +142,7 @@ class RecipeView(tk.Frame):
         self.result_label = gamecmd.ResultLabel(actions, game_cmds) if game_cmds is not None else None
         if self.result_label is not None:
             self.result_label.pack(side='left', padx=(10, 0), fill='x', expand=True)
-        tk.Label(self, text='Recipes from FFXIAH.com and LandSandBoat, prices from FFXIAH.com (on your server: Menu > AH price server). Synth sends '
+        tk.Label(self, text='Recipes from FFXIAH.com, LandSandBoat and BG-Wiki, prices from FFXIAH.com (on your server: Menu > AH price server). Synth sends '
                             'one synthesis, once, only with game commands on and everything in your inventory. Each '
                             'recipe needs one synthesis done by hand in game first, so MogWatch can learn the game\'s '
                             'check for it.', bg=th['BG'], fg=th['MUTED'], font=(th['FONT'], 8), anchor='w',
@@ -184,10 +188,8 @@ class RecipeView(tk.Frame):
         if self.item is not None and q == self.item[1]:
             return
         hits = itemnames.search(q, 30, recipebook.has) if len(q) >= 2 else []
-        self.matches.delete(0, 'end')
         self._match_ids = [iid for iid, _n in hits]
-        for _iid, n in hits:
-            self.matches.insert('end', n)
+        self.matches.set_hits(hits)
         if hits:
             if not self.matches.winfo_ismapped():
                 self.matches.pack(fill='x', padx=10, pady=(2, 0), after=self.entry.master)
@@ -223,7 +225,7 @@ class RecipeView(tk.Frame):
             # 1.10.0: say so here too (the screen stayed blank after the box), and show the recipe by
             # itself once a server is picked
             import mogwatch_ahprice as ahprice
-            self.title.configure(text=self.item[1])
+            self._title()
             self.skill.configure(text='Pick your AH price server first: Menu (top right) > AH price server. '
                                       'The recipe shows here as soon as you do.')
             self.tree.set_rows([])
@@ -233,12 +235,16 @@ class RecipeView(tk.Frame):
             ahprice.need_server(self)
             return
         iid, name = self.item
-        self.title.configure(text=name)
+        self._title()
         self.skill.configure(text='Asking FFXIAH...')
         self.tree.set_rows([])
         self.choose.pack_forget()
         self.synth_button.configure(state='disabled')
         ffxiah.fetch_async(self, iid, False, lambda r, err, i=iid: self._got(i, r, err))
+
+    def _title(self):
+        pic = recipeicons.picture(self.icons, self.item[0])
+        self.title.configure(text=(' ' if pic else '') + self.item[1], image=pic or '', compound='left')
 
     def _await_server(self, iid):
         if getattr(self, '_awaiting', None) == iid:
@@ -278,14 +284,15 @@ class RecipeView(tk.Frame):
         if not found:
             return False
         self.result = None
-        self.title.configure(text=self.item[1])
+        self._title()
         self.tree.set_rows([])
         self.choose.pack_forget()
         self._found(found, note)
         return True
 
     def _found(self, found, note=''):
-        self.recipes, self.price_note = found, note
+        self.recipes = found
+        self.price_note = '\n'.join(t for t in (more.note(self.item[0]), note) if t)
         if not self.recipes:
             self.skill.configure(text='No recipe found that makes %s.' % self.item[1])
             return
@@ -351,7 +358,7 @@ class RecipeView(tk.Frame):
                 tag = 'have' if h['all'] >= it['n'] else 'missing'
                 ready = ready and h['inv'] >= it['n']
             price = ffxiah.gil(it.get('median')) if it.get('median') else '—'
-            out.append({'key': ('ing', i), 'name': ('✓ ' if tag == 'have' else '') + it['name']
+            out.append({'key': ('ing', i), 'icon': recipeicons.row_icon(self.icons, it['id']), 'name': ('✓ ' if tag == 'have' else '') + it['name']
                         + (' x%d' % it['n'] if it['n'] > 1 else ''),
                         'name_color': th['GOLD_LIGHT'] if tag == 'have' else th['MUTED'] if tag == 'missing' else None,
                         'tail': '%s  ·  %s' % (have_text, price)})
@@ -359,8 +366,9 @@ class RecipeView(tk.Frame):
         if shop_rows:
             out.append({'head': 'Shopping list', 'right': ('about %s gil' % ffxiah.gil(total)) if total is not None
                         else 'some prices unknown'})
+            ids = {it['name']: it['id'] for it in [r['crystal']] + r['ingredients']}
             for j, (name, missing, each, _stack) in enumerate(shop_rows):
-                out.append({'key': ('shop', j), 'name': '%s x%d' % (name, missing) if missing > 1 else name,
+                out.append({'key': ('shop', j), 'icon': recipeicons.row_icon(self.icons, ids.get(name)), 'name': '%s x%d' % (name, missing) if missing > 1 else name,
                             'right': ('%s each' % ffxiah.gil(each)) if each else 'no price', 'right_color': th['MUTED']})
         self.tree.set_rows(out)
         self.synth_button.configure(state='normal')
@@ -372,5 +380,5 @@ class RecipeView(tk.Frame):
             return
         report = self.result_label.show if self.result_label is not None else (lambda *_a: None)
         ok, message = self.cmds.request('synth', str(r['crystal']['id']), spec(r), char=self.current_char(),
-                                        what='synthesize %s' % (self.item[1] if self.item else 'that'), report=report)
+                                        what='synthesize %s' % (r['results'][0]['name'] if r.get('other') else self.item[1] if self.item else 'that'), report=report)
         report(message, None if ok else False)

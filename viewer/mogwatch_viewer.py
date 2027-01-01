@@ -43,7 +43,7 @@ from tkinter import ttk, messagebox, simpledialog
 
 # Bump this with every release. Compared against GitHub's latest release
 # tag to check for updates -- see check_for_updates() below.
-MOGWATCH_VERSION = '1.12.2'
+MOGWATCH_VERSION = '1.12.3'
 ADDON_REPAIR_EVERY = 5        # s: how often MogWatch checks the addon has all its files
 ADDON_SEARCH_EVERY = 600      # s: how often it searches the drives for Windower folders
 
@@ -117,6 +117,8 @@ import mogwatch_roefiling  # noqa: F401  (limited-time first, Vanabout hidden wh
 import mogwatch_currencymenu as currencymenu
 import mogwatch_widescan as widescan
 import mogwatch_hexid as hexid
+import mogwatch_ffxiconfig as ffxiconfig
+import mogwatch_padhelper as padhelper
 import mogwatch_perfnotes as perfnotes
 import mogwatch_livehits as livehits
 import mogwatch_trustsets as trustsets          # 1.11.0: Trust sets on the Party tab
@@ -5787,6 +5789,7 @@ class ViewerApp:
         self.app_menu.add_command(label='Phone & tablet...', command=self._show_phone_dialog)
         self.app_menu.add_command(label='Game commands...', command=self._show_game_commands)
         ahprice.install_menu(self, self.app_menu)     # AH price server (FFXIAH)
+        ffxiconfig.install_menu(self, self.app_menu)  # the game's own config tools (1.12.3)
         runvalue.install_menu(self.app_menu, self.run_value)   # Run value in Counter on/off (1.11.0)
         fontsize.install_menu(self, self.app_menu, load_viewer_settings, save_viewer_settings, dialogs, None)
         self.app_menu.add_checkbutton(label='Front page (Home tab)', variable=self.front.on_var,
@@ -6413,13 +6416,13 @@ class ViewerApp:
             view.item_menu_extra = lambda menu, i, n, report=None: self._auto_menu(view, menu, i, n, report)
             return view
         if key == 'synthlog':
-            return synthlog.SynthLogView(parent, lambda: self.roster.current.synth)
+            return synthlog.SynthLogView(parent, lambda: self.roster.current.synth, self._table_icons())
         if key == 'craftskills':
             return craftskills.CraftSkillsView(parent, lambda: self.roster.current.crafts)
         if key == 'recipes':
             return recipes.RecipeView(parent, self.game_cmds, self._current_char_key, self._show_game_commands,
                                       lambda line, char: self.command_server.send_command(line, char=char),
-                                      lambda: self.roster.current.payload)
+                                      lambda: self.roster.current.payload, self._table_icons())
         if key == 'bazaar':
             return bazaarlog.BazaarView(parent, lambda: self.roster.current.bazaar, self._table_icons(),
                                         lambda: self.roster.current.inventory,
@@ -6885,6 +6888,8 @@ class ViewerApp:
 
 
 def main():
+    if sys.argv[1:2] == [padhelper.FLAG]:     # Menu > FFXI config's helper: no window
+        sys.exit(padhelper.run(sys.argv[2] if len(sys.argv) > 2 else ''))
     parser = argparse.ArgumentParser(description='MogWatch Windows Viewer')
     parser.add_argument('--port', type=int, default=8099,
                          help='UDP port to listen on (must match //mogwatch '
